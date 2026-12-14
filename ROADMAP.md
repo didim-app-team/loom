@@ -14,6 +14,7 @@
 2. 파일럿 최소 entities / relationships 세트
 3. 파일럿 테넌트 `backend` (`hydra` \| `puppy`) 및 1순위 원천 DB(Puppy일 때, 예: PostgreSQL)
 4. 격리 정책 확인: Hydra `tenant_id` + `:PendingReview` 라벨 (ARCHITECTURE §1.11)
+5. Hydra ER/벡터 인덱스 정책 확인 (ARCHITECTURE §1.12): Postgres 파생 인덱스, Active 수동 승격, Rejected 별도 DB, 1홉 재임베딩
 
 ## 마일스톤
 
@@ -22,7 +23,7 @@
 | **M0a** | 로컬 인프라 스모크 | HydraDB + PuppyGraph (+ 필요 시 Postgres) compose 기동; 샘플 Cypher/`schema` 배포 1회 성공 (방언·포맷 확인) |
 | **M0** | 파일럿 Canonical YAML + demo catalog | compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings |
 | **M1** | `compiler/` TDD | golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / mcp descriptors; `backend`별 산출물 분기 |
-| **M2** | `pipeline/` | Hydra: 추출·reason별 pending·MERGE; Puppy: schema 배포만 |
+| **M2** | `pipeline/` | Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 동기화; Puppy: schema 배포만 |
 | **M3** | `mcp/` | 인스턴스 1:1 핀; exact filter; 단일 백엔드 조회·가드 |
 | **M4** | 테넌트 E2E | 선택한 모드로 Pipeline→MCP 스모크 (compose는 M0a에서 이미 존재) |
 
@@ -34,12 +35,27 @@
 - `tenant_id`를 hydra 템플릿·descriptors에 반영
 - 속성 타입: 파일럿에 `date` / `datetime` / `string[]` 필요 시 ontology 스키마·compiler 동시 확장
 
+### M2 체크리스트 (Hydra)
+
+- 노드 텍스트 + 1홉 관계 텍스트 임베딩 → Postgres 파생 인덱스
+- ER: `id_keys` 우선, 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(별도 DB)
+- Active 승격은 수동; 확정분만 Hydra 일괄 `MERGE` 후 인덱스 동기화
+- 이웃 1홉 변경 시 재임베딩; Puppy 경로에 ER/벡터 없음
+
 ## 이후
 
 - 온톨로지 관리 UI/API (정본은 YAML)
 - `backend: both` / 교차 다홉 (초기 제외분)
 - filters 부분 일치·범위
-- 추가 Puppy 커넥터, pending 승인 UI
+- 추가 Puppy 커넥터
+- ER Pending Active 승격·Rejected 검토 UI (스키마 `pending_review` 승인 UI 포함)
+- Puppy 원천 옆 외부 벡터 시드(Stage1 밖, 필요 시)
+
+## 결정됨 (설계)
+
+- Hydra: 그래프 = Active 정본, Postgres = ER/검색 파생 인덱스(+ Rejected 보관)
+- Active 승격 = 수동; Rejected = 별도 DB; 임베딩 재계산 = 이웃 1홉
+- ER·벡터 파이프라인 = Hydra-only (Puppy 네이티브 벡터 없음, Stage1 ER 없음)
 
 ## 미결정 (착수 전·직후)
 
@@ -47,3 +63,5 @@
 - 파일럿 `backend` 우선순위
 - 비정형 추출기(LLM vs 규칙) 1차 선택
 - 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
+- ER 유사도 임계값(중간/낮음 밴드) 수치
+- 임베딩 모델·차원

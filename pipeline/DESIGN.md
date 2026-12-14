@@ -1,10 +1,10 @@
 # pipeline — DESIGN
 
-Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §5.
+Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §5·§1.12.
 
 ## 역할
 
-테넌트 `backend`에 따라 Hydra 적재 또는 Puppy schema 배포를 수행한다. 에이전트 검색은 하지 않는다.
+테넌트 `backend`에 따라 Hydra 적재(ER·임베딩 동기화 포함) 또는 Puppy schema 배포를 수행한다. 에이전트 검색은 하지 않는다.
 
 ## 모드별 경로
 
@@ -15,17 +15,28 @@ flowchart TD
   In[Ingest]
   Ext[Extract]
   Norm[Normalize_Validate]
-  Split{Classify}
-  HydraLoad[Hydra_MERGE]
-  Pending[PendingReview_write]
-  In --> Ext --> Norm --> Split
-  Split -->|ok| HydraLoad
-  Split -->|unknown_or_validation| Pending
+  SchemaSplit{Schema_or_validation}
+  Embed[Embed_node_plus_1hop]
+  ER[Entity_resolution]
+  Active[Hydra_Active_MERGE]
+  ErPending[ER_Pending_Postgres]
+  Rejected[Rejected_DB]
+  SchemaPending[PendingReview_Hydra]
+  SyncIdx[Sync_Postgres_index]
+  In --> Ext --> Norm --> SchemaSplit
+  SchemaSplit -->|unknown_or_validation| SchemaPending
+  SchemaSplit -->|ok| Embed --> ER
+  ER -->|high_or_id_keys| Active --> SyncIdx
+  ER -->|mid_band| ErPending
+  ER -->|low_band| Rejected
 ```
 
 1. Ingest → Extract(`extract_schema` hints) → Normalize(`id_keys`, 타입)
-2. Classify → 본그래프 또는 `pending_review`
-3. Hydra `MERGE` (`tenant_id` + `id_keys`)
+2. 스키마/검증 실패 → Hydra `:PendingReview` (`unknown_*` / `validation_failure`)
+3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
+4. 확정분만 Hydra Active `MERGE` 후 Postgres 파생 인덱스 동기화
+5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동**
+6. Rejected는 **별도 DB**에 보관
 
 ### `backend: puppy`
 
@@ -36,10 +47,42 @@ flowchart TD
   In2 --> Deploy
 ```
 
-- 추출·Hydra 적재·`pending_review` **없음**
+- 추출·Hydra 적재·ER·임베딩·`pending_review` **없음**
 - `puppy_schema.json` + catalog secret 주입·배포만 (온톨로지/매핑 bump 또는 수동 트리거)
+- PuppyGraph 네이티브 벡터 검색 없음 → Stage1에서 외부 벡터 인덱스도 만들지 않음
 
-## `pending_review` (Hydra만)
+## 엔티티 해석 (ER) — Hydra만
+
+판정은 벡터 유사도만으로 끝내지 않는다. 권장 순서:
+
+1. `id_keys` 정확 매칭 → Active 병합 후보
+2. 이름 등 어휘 후보(필요 시)
+3. 컨텍스트 임베딩 유사도 + 타입 일치
+4. hard conflict가 있으면 병합 금지
+
+| 밴드 | 결과 | 보관 |
+|------|------|------|
+| 확정 (높은 유사도 또는 `id_keys`) | Active | Hydra 본그래프 + Postgres 인덱스 `status=Active` |
+| 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
+| 낮음 / 수동 거절 | Rejected | **별도 DB** (그래프 Active 미반영) |
+
+## 임베딩·Postgres 파생 인덱스 — Hydra만
+
+역할: 식별 조회·후보군 추론. **그래프가 정본**, Postgres는 파생 투영(두 번째 쓰기 원천 아님).
+
+| 컬럼(요지) | 설명 |
+|------------|------|
+| `id` / `tenant_id` | Hydra Active·Pending과 조인 가능한 키 |
+| 라벨, 이름 | 식별·필터 |
+| `status` | `Active` \| `Pending` \| `Rejected` |
+| embedding | 노드 텍스트 + **1홉 관계 텍스트** 결합 벡터 |
+| `source_version` / `updated_at` | 동기화·replay |
+
+재계산 트리거: 노드 변경 또는 **이웃 1홉** 변경 시 해당 노드(및 정책상 이웃) 재임베딩.
+
+일일 배치에서 1홉 텍스트는 당 배치의 관계 후보/직전 Active 스냅샷을 쓰며, Active MERGE 이후 인덱스를 맞춰 다음 배치에 반영한다.
+
+## `pending_review` (스키마·검증, Hydra)
 
 | 필드 | 설명 |
 |------|------|
@@ -52,17 +95,19 @@ flowchart TD
 - `unknown_*` → Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡
 - `validation_failure` → `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입
 
-격리: `:PendingReview` + `tenant_id`. 폐기 없음.
+격리: `:PendingReview` + `tenant_id`. 폐기 없음.  
+`identity_ambiguous`는 위 ER Pending 경로(Postgres)이며 Hydra `:PendingReview`와 저장 위치를 섞지 않는다.
 
 ## Hydra 적재
 
 - 템플릿의 `tenant_id`·복합 `id_keys` 바인딩을 그대로 사용
-- 관계 `MERGE`로 재실행 안전
+- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전)
 - 배치 크기·타임아웃은 self-host 한도에 맞춤
+- 적재 성공분 → Postgres 인덱스 upsert
 
 ## 관측
 
-`run_id`, `tenant_id`, `ontology_version`, `backend`, 성공/pending(reason별)/실패 카운트.
+`run_id`, `tenant_id`, `ontology_version`, `backend`, Active/ER-Pending/Rejected/스키마-pending(reason별)/실패 카운트, 임베딩 재계산 건수.
 
 ## Commands
 

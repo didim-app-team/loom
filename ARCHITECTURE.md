@@ -10,11 +10,12 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 4. **테넌트당 백엔드는 하나만 고른다 (Hydra-only 또는 Puppy-only).** `both`, Hydra↔Puppy 교차 다홉, Entity Linking/Stub 노드는 초기 범위(M0~M4)에서 제외한다.
 5. **Stage1 적재 구현체는 Pipeline이다.** Hydra-only면 온톨로지 정렬 추출·적재. Puppy-only면 추출 없이 `puppy_schema`/catalog 배포만.
 6. **Stage2 사용 구현체는 MCP이다.** 에이전트는 raw Cypher를 직접 치지 않고, 온톨로지 가드된 MCP 도구만 호출한다. **MCP 인스턴스 1개 = 테넌트 1개 + `ontology_version` 1개.**
-7. **`pending_review`는 폐기하지 않는다.** `reason`으로 원인을 구분한다: 스키마 미정의(`unknown_type` / `unknown_relationship`) vs 검증 실패(`validation_failure`). 재처리 경로는 reason별로 다르다(§5.4).
+7. **`pending_review`는 폐기하지 않는다.** `reason`으로 원인을 구분한다: 스키마 미정의(`unknown_type` / `unknown_relationship`), 검증 실패(`validation_failure`), 엔티티 해석 모호(`identity_ambiguous`). 재처리 경로는 reason별로 다르다(§5.4).
 8. **정형 데이터를 HydraDB에 이중 복사하지 않는다.** Puppy-only 테넌트는 원천 DB에 데이터를 두고 PuppyGraph로만 조회한다.
 9. **백엔드 제품은 self-host HydraDB와 self-host PuppyGraph다.** 테넌트가 모드를 고르고, Puppy 모드일 때 고객사별 적합 원천 DB를 catalog로 연결한다.
 10. **`compiler/`만 Canonical YAML + 테넌트 catalog를 해석해 산출물을 만든다.** Pipeline·MCP는 컴파일 산출물만 소비한다.
-11. **Hydra 격리는 `tenant_id` 속성으로 한다.** 본그래프·`PendingReview`의 모든 노드/관계에 `tenant_id`를 넣고, MERGE/조회 템플릿에 포함한다. `pending_review`는 동일 그래프 내 `:PendingReview` 라벨로 본그래프와 분리한다.
+11. **Hydra 격리는 `tenant_id` 속성으로 한다.** 본그래프·`PendingReview`의 모든 노드/관계에 `tenant_id`를 넣고, MERGE/조회 템플릿에 포함한다. 스키마/`validation` pending은 동일 그래프 내 `:PendingReview` 라벨로 본그래프와 분리한다.
+12. **엔티티 해석(ER)·벡터 인덱스는 Hydra-only다.** Active 노드/엣지의 정본은 HydraDB다. PostgreSQL은 식별·후보 추론용 **파생 인덱스**(및 Rejected 보관)이며 두 번째 쓰기 원천이 아니다. PuppyGraph는 네이티브 벡터 검색이 없고, Puppy Stage1에 ER/임베딩 파이프라인을 두지 않는다.
 
 ```mermaid
 flowchart LR
@@ -38,10 +39,11 @@ flowchart LR
 | `ontology/` | Canonical 논리 YAML 정본·버전 | 테넌트 매핑·런타임 |
 | `tenants/` | 백엔드 모드·catalog·source_mapping·버전 핀 | 논리 타입 정의 |
 | `compiler/` | ontology + tenant → 산출물 | 잡 실행·에이전트 I/O |
-| `pipeline/` | Stage1 (모드별 경로) | 에이전트 검색 |
+| `pipeline/` | Stage1 (모드별 경로; Hydra면 ER·임베딩 동기화 포함) | 에이전트 검색 |
 | `mcp/` | Stage2 가드 도구 (단일 백엔드) | 문서 추출·배치 적재 |
-| HydraDB | Hydra-only 테넌트 지식 그래프 | 정형 원본 저장 |
-| PuppyGraph | Puppy-only 테넌트 정형 그래프 조회 | 지식 쓰기 저장소 |
+| HydraDB | Hydra-only Active 지식 그래프 정본 | 정형 원본 저장·네이티브 벡터 ANN(가정하지 않음) |
+| PostgreSQL (Hydra 보조) | ER/검색용 파생 인덱스·Rejected 보관 | Active 그래프 정본 |
+| PuppyGraph | Puppy-only 테넌트 정형 그래프 조회 | 지식 쓰기 저장소·네이티브 벡터 검색 |
 
 내부 설계: [ontology/DESIGN.md](ontology/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [pipeline/DESIGN.md](pipeline/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
 
@@ -142,26 +144,29 @@ mappings:
 
 | `backend` | Pipeline 동작 |
 |-----------|----------------|
-| `hydra` | ingest → extract → normalize → 본그래프 MERGE 또는 `pending_review` |
-| `puppy` | `puppy_schema.json` + catalog 배포만 (추출·Hydra 적재 없음) |
+| `hydra` | ingest → extract → normalize → ER(임베딩·후보) → Active MERGE / ER Pending / Rejected / 스키마·검증 `pending_review` |
+| `puppy` | `puppy_schema.json` + catalog 배포만 (추출·ER·Hydra 적재·임베딩 없음) |
 
 ### 5.3 추출 payload (Hydra 모드)
 
 ARCHITECTURE 기존 골격과 동일하되, 적재 시 `tenant_id`를 모든 노드/관계에 부여한다.
 
-### 5.4 `pending_review` 분류 (Hydra 모드)
+### 5.4 `pending_review` / ER 분류 (Hydra 모드)
 
-| `reason` | 조건 | 재처리 |
-|----------|------|--------|
-| `unknown_type` / `unknown_relationship` | 온톨로지에 없는 타입·관계 | Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡 |
-| `validation_failure` | 필수 키 누락·타입 불일치 등 | `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입 (온톨로지 bump만으로 해결하지 않음) |
+| `reason` / 상태 | 조건 | 재처리·승격 |
+|-----------------|------|-------------|
+| `unknown_type` / `unknown_relationship` | 온톨로지에 없는 타입·관계 | Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡. 격리: `:PendingReview` + `tenant_id` |
+| `validation_failure` | 필수 키 누락·타입 불일치 등 | `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입. 격리: `:PendingReview` + `tenant_id` |
+| `identity_ambiguous` (ER Pending) | `id_keys` 불일치·벡터 유사도가 중간 밴드 | **수동** Active 승격 또는 Rejected. Active 본그래프를 오염시키지 않음 |
+| Rejected | 유사도가 낮은 밴드(또는 수동 거절) | 별도 DB에 보관. 그래프 Active에 넣지 않음 |
 
-폐기하지 않는다. 격리: `:PendingReview` 라벨 + `tenant_id`.
+스키마/`validation` pending과 ER Pending·Rejected는 폐기하지 않는다. Active 승격은 수동이다.
 
-### 5.5 적재 경계
+### 5.5 적재·인덱스 경계
 
-- **Hydra**: `MERGE`에 `tenant_id`와 `id_keys`(복합 키 포함)를 사용. 관계도 `MERGE`.
-- **Puppy**: 원천 ETL 없음. schema/catalog 배포만.
+- **Hydra Active**: `MERGE`에 `tenant_id`와 `id_keys`(복합 키 포함). 관계도 `MERGE`. 일괄 배치 로드.
+- **Hydra 파생 인덱스 (PostgreSQL)**: `id`, 라벨, 이름, 상태(`Active` \| `Pending` \| `Rejected`), 벡터 임베딩. 그래프 정본의 투영이며, 임베딩은 노드 텍스트 + **1홉 관계 텍스트**를 결합해 생성. 노드/이웃 1홉 변경 시 해당 범위 재임베딩. 동기화 메타(`source_version` / `updated_at`)로 replay 가능해야 한다.
+- **Puppy**: 원천 ETL·ER·벡터 인덱스 없음. schema/catalog 배포만.
 - 재실행 idempotent.
 
 상세: [pipeline/DESIGN.md](pipeline/DESIGN.md).
@@ -198,7 +203,7 @@ raw Cypher 도구 없음. `filters`는 **속성 exact match만** (부분 일치�
 
 - 테넌트 catalog의 `ontology_version`이 Pipeline 배치·MCP 인스턴스 핀과 같아야 한다.
 - bump: YAML 변경 → compiler(해당 테넌트 catalog 포함) → Pipeline/MCP 재배포.
-- `unknown_*` pending만 온톨로지 bump 후 재처리. `validation_failure`는 §5.4 경로.
+- `unknown_*` pending만 온톨로지 bump 후 재처리. `validation_failure`·`identity_ambiguous`·Rejected는 §5.4 경로(수동 승격 포함).
 
 ## 8. 관련 문서
 
