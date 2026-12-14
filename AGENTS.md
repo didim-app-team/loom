@@ -34,6 +34,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 - 코드가 처음 들어오는 컴포넌트는 그 폴더의 `DESIGN.md`를 함께 만들고, 이 파일의 §1 표 또는 `ARCHITECTURE.md` §1 계약사항을 필요 시 갱신한다.
 - 컴포넌트에 첫 코드가 들어오면, 해당 폴더의 `DESIGN.md`에 **`## Commands`** 섹션을 추가해 빌드/실행/테스트 방법을 기록한다. 그 전까지는 비워둔다(존재하지 않는 명령을 만들어 적지 않는다).
 - 개발은 TDD 방식으로 진행한다. (코드 스켈레톤 -> 테스트 코드 -> 기능 구현)
+- **런타임 언어:** `compiler/` · `pipeline/` · `mcp/` 는 **Python 모노레포**. 실행·테스트는 루트 **`.venv`** 를 사용한다 (존재하지 않는 Commands를 DESIGN에 미리 적지 않는다).
 - 한국어/영어 혼용을 허용한다. 한 문서 내 일관성만 지킨다(현재 AGENTS/ARCHITECTURE/ROADMAP/DESIGN은 한국어 본문 + 영어 식별자).
  
 ## 3. Status

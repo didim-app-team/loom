@@ -16,6 +16,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | Stage1 K8s = **Argo Workflows** (controller + CronWorkflow/WorkflowTemplate). **Argo Server/UI 없음** (`server.enabled=false`); `kubectl` / `argo` CLI. 내구성 = 스텝 재시도 + idempotent MERGE/`run_id` | ROADMAP 결정 |
 | 2026-12-14 | Hydra 보조 PG: **`aura` NS 우선** → 없으면 aura 동일 major/CNPG. 객체는 전부 **스키마 `loom`** | ARCHITECTURE §1.13 |
 | 2026-12-14 | 작성·배치는 **skill**: `skills/ontology-authoring` · `skills/tenant-provisioning`. 정본=`skills/`, `.cursor/skills`→심볼릭. **설계 미착수** | skills/README.md |
+| 2026-12-14 | 런타임 코드 = **Python 모노레포** (`compiler/` · `pipeline/` · `mcp/`). 공유 `.venv` / 워크스페이스(패키징은 M1 착수 시). Argo 스텝도 Python 이미지 | ROADMAP 결정 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
 
@@ -56,8 +57,9 @@ compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings.
 
 ## M1 — `compiler/` TDD
 
-golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / mcp descriptors; `backend`별 산출물 분기.
+golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / mcp descriptors; `backend`별 산출물 분기. **Python 모노레포** 패키징(루트 `pyproject`/워크스페이스 + `.venv`) 골격 포함.
 
+- [ ] Python 모노레포 골격 (`compiler` 패키지 · pytest · `.venv` · Commands 기록)
 - [ ] 임의/`복합` `id_keys` 파라미터 바인딩 일반화
 - [ ] `tenant_id`를 hydra 템플릿·descriptors에 반영
 - [ ] `pending_review_policy`에 `identity_ambiguous` 포함 (스키마/`validation`과 분리 — ARCHITECTURE §5.4)
