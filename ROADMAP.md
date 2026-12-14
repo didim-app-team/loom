@@ -21,7 +21,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | ARCHITECTURE §1 계약 **합의**(사람 사인오프) | 착수 조건 |
 | 2026-12-14 | 파일럿 `backend` = **`hydra`** (Puppy 원천 DB 불필요) | 착수 조건 |
 | 2026-12-14 | ER 중간 밴드 유사도 임계 ≈ **0.75** (낮음 밴드는 구현 시 하한만 분리) | 미결정→확정 |
-| 2026-12-14 | 파일럿 온톨로지 세트 = **보류** (entities/relationships 미확정) | 착수 조건 열림 |
+| 2026-12-14 | 파일럿 온톨로지 세트 = **M0 착수 조건**으로 이동 (M0a 게이트에서 제외) | ROADMAP 게이트 |
 | 2026-12-14 | 임베딩 = Ollama **`embeddinggemma-2:270m-mxfp8-text`**, 차원 **768** (`halfvec(768)`) | 미결정→확정 |
 | 2026-12-14 | Hydra 추출 = **C**: 규칙(결정적 필드) + Ollama LLM 스키마 추출(`format` JSON) + normalize/가드. Active 직행 금지(실패→`:PendingReview`). 1차 LLM = 로컬 `gemma4:e2b-mlx` | 미결정→확정 |
 
@@ -31,10 +31,9 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 착수 조건
 
-설계·파일럿 합의. **열린 항목이 모두** 닫힌 뒤 M0a로 간다. 구현 코드는 이 섹션에 `- [ ]`가 있는 동안 착수하지 않는다.
+설계·파일럿 합의. **이 섹션의 열린 항목이 모두** 닫힌 뒤 M0a로 간다. (파일럿 온톨로지 세트는 M0 게이트 — M0a 불필요.)
 
 - [x] ARCHITECTURE §1 계약 합의 (테넌트 단일 백엔드, mapping 테넌트 분리 포함) — 2026-12-14 사인오프
-- [ ] 파일럿 최소 entities / relationships 세트 — **보류**
 - [x] 파일럿 테넌트 `backend` = `hydra` (Puppy 원천 DB 해당 없음)
 - [x] 격리 정책 문서화: Hydra `tenant_id` + `:PendingReview` (ARCHITECTURE §1.11) — 결정 로그 반영
 - [x] Hydra ER/벡터 인덱스 정책 문서화 (§1.12–13): aura NS PG 우선·스키마 `loom`, Active 수동 승격, Rejected=`loom` 테이블, 1홉 재임베딩 — 결정 로그 반영
@@ -43,7 +42,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M0a — 로컬 인프라 스모크
 
-HydraDB + PuppyGraph (+ 필요 시 Postgres) compose 기동; 샘플 Cypher/`schema` 배포 1회 성공 (방언·포맷 확인).
+HydraDB + PuppyGraph (+ 필요 시 Postgres) compose 기동; 샘플 Cypher/`schema` 배포 1회 성공 (방언·포맷 확인). 온톨로지 세트 미확정이어도 진행 가능.
 
 - [ ] Compose로 HydraDB 기동·헬스
 - [ ] Compose로 PuppyGraph 기동·헬스
@@ -56,6 +55,9 @@ HydraDB + PuppyGraph (+ 필요 시 Postgres) compose 기동; 샘플 Cypher/`sche
 
 compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings.
 
+**M0 착수 조건:** 파일럿 최소 entities / relationships 세트 확정 후에만 Canonical YAML을 고정한다.
+
+- [ ] 파일럿 최소 entities / relationships 세트 확정
 - [ ] 파일럿 Canonical YAML (`ontology/`)
 - [ ] demo `tenants/<id>/catalog.yaml` (`backend` + Puppy면 mappings)
 - [ ] ARCHITECTURE/examples와 정합 확인
@@ -135,7 +137,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 평문 목록(sync 티켓 대상 아님). 확정 시 결정 로그 또는 해당 `##` 체크리스트로 옮긴다.
 
-- 파일럿 도메인 온톨로지 세트 (**보류** — 착수 조건 잔여)
+- 파일럿 도메인 온톨로지 세트 (**M0 게이트** — 확정 전 Canonical YAML 고정 금지)
 - ~~비정형 추출기~~ → 결정 로그 (**C**: 규칙 + Ollama LLM 스키마 + 가드; `gemma4:e2b-mlx`)
 - 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
 - 추출 LLM 운영 수치(temperature·배치 크기·타임아웃) · 전용 NER 전처리 추가 여부(초기 제외)
