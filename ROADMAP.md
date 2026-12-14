@@ -56,6 +56,7 @@
 - Hydra: 그래프 = Active 정본, Postgres = ER/검색 파생 인덱스(+ Rejected 보관)
 - Active 승격 = 수동; Rejected = 별도 DB; 임베딩 재계산 = 이웃 1홉
 - ER·벡터 파이프라인 = Hydra-only (Puppy 네이티브 벡터 없음, Stage1 ER 없음)
+- Stage1 K8s 오케스트레이션: **Argo Workflows** (controller + `CronWorkflow`/WorkflowTemplate). **Argo Server/UI는 두지 않음** (`server.enabled=false`); 제출·조회는 `kubectl` / `argo` CLI. 내구성은 스텝 재시도 + 앱 idempotent MERGE/`run_id`에 둠.
 
 ## 미결정 (착수 전·직후)
 
