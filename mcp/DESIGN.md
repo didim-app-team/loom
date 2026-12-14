@@ -79,6 +79,17 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 - 온톨로지 수정·Pipeline 트리거
 - exact filters의 부분 일치·범위 연산 (후속; `query` 의미 검색과 별개)
 
+## 향후 확장 (Defer): Action 도구
+
+M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 변경·외부 연동은 별도 가드 도구로 분리한다.
+
+- **도구(스케치):** `list_actions(entity_type?)`, `run_action(entity_type, action_name, id_keys?, params)`
+- **가드:**
+  1. `(entity_type, action_name)` ⊆ `mcp_tool_descriptors.actions` 검증 (미허용 시 거부 + 허용 목록 힌트)
+  2. `requires_entity_key: true`면 `id_keys` 누락 거부, `tenant_id` 컨텍스트 강제 주입
+  3. 바인딩된 API 어댑터(테넌트 `secret_ref`)로만 호출 — 임의 URL/DB 쓰기 불가
+- **미결정 ([ROADMAP.md](../ROADMAP.md)):** 고위험 액션(`write`/`destructive`) 승인·`dry_run` 정책, 실행 전 그래프 내 엔티티 존재 여부 검증 강제 여부
+
 ## Commands
 
 (코드 없음 — 구현 마일스톤에서 추가)

@@ -82,6 +82,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [ ] 인덱스 동기화 메타 `source_version` / `updated_at` — 실패 시 replay 가능
 - [ ] PG: aura NS 우선 · 없으면 aura 동버전 · 스키마 `loom`만
 - [ ] Active 수동 승격; 확정분만 Hydra 일괄 `MERGE` 후 인덱스 동기화
+- [ ] 수동 승격·거절용 최소 CLI/스크립트 (`:PendingReview` · `loom.er_pending` 조회/처리 — 리뷰 UI 전까지 사용)
 - [ ] 이웃 1홉 변경 시 재임베딩; Puppy 경로에 ER/벡터 없음
 - [ ] Puppy: `puppy_schema.json` + catalog 배포만
 - [ ] Argo Workflows controller + CronWorkflow/WorkflowTemplate (server/UI 비활성)
@@ -120,6 +121,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [~] 추가 Puppy 커넥터
 - [~] ER Pending Active 승격·Rejected 검토 UI (스키마 `pending_review` 승인 UI 포함)
 - [~] Puppy 원천 옆 외부 벡터 시드 (Stage1 밖, 필요 시)
+- [~] 온톨로지 기반 Action 레이어 — API 단일화 (`ontology/` entity 타입에 논리 액션 정의, `tenants/` catalog에 엔드포인트·`secret_ref` 바인딩, `compiler`→`mcp_tool_descriptors`, `mcp/` 가드 실행 도구; 읽기 전용 `run_cypher`와 분리)
 
 ---
 
@@ -134,6 +136,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - ER 유사도 임계값(중간/낮음 밴드) 수치
 - 임베딩 모델·차원
 - `skills/ontology-authoring` · `tenant-provisioning` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
+- Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
 
 ---
 

@@ -91,6 +91,26 @@ ontology는 저장소를 갖지 않는다.
 `unknown_type` / `unknown_relationship` 승인 시에만 이 YAML을 확장·bump한다.  
 `validation_failure`는 온톨로지 수정이 아니라 추출/보정 경로다 — [pipeline/DESIGN.md](../pipeline/DESIGN.md).
 
+## 향후 확장 (Defer): `entity.actions`
+
+M0~M4 범위 밖. 에이전트가 엔티티 맥락에서 도메인 API를 호출해야 할 때 `entities[]` 아래에 논리 액션만 선언한다.
+
+```yaml
+# entities[].actions[] (예정 스케치)
+actions:
+  - name: create_ticket
+    description: "해당 조직에 지원 티켓 생성"
+    requires_entity_key: true   # true면 id_keys 바인딩 필수
+    risk_level: write           # read | write | destructive (예시)
+    params:
+      - name: title
+        type: string
+        required: true
+```
+
+- `actions[].name`은 동일 `entity` 내 유일.
+- URL, HTTP 메서드, 헤더, `secret_ref`는 여기에 두지 않고 `tenants/<id>/catalog.yaml`로 분리한다.
+
 ## 샘플
 
 - 논리 골격: [examples/minimal.yaml](examples/minimal.yaml)

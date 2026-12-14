@@ -110,6 +110,14 @@ SET n += row.properties, n.tenant_id = $tenant_id
 3. `backend: puppy` → `puppy_schema.json` + `mcp_tool_descriptors` (extract/hydra 템플릿 미생성)
 4. 실패 시 부분 발행 금지
 
+## 향후 확장 (Defer): Action 컴파일
+
+M0~M4 범위 밖. Action 레이어 도입 시 `mcp_tool_descriptors`에 `actions` 섹션을 추가한다.
+
+- `ontology`의 `entities[].actions`와 `tenants/<id>/catalog.yaml`의 `actions` 바인딩(엔드포인트·메서드·`secret_ref`)을 교차 검증한다.
+- **테넌트 catalog에 바인딩된 액션만** `mcp_tool_descriptors`에 발행한다(미바인딩 액션은 비활성).
+- `backend: puppy`이면 `mappings`에 포함된 entity의 액션만 허용한다.
+
 ## Commands
 
 (코드 없음 — 구현 마일스톤에서 추가)

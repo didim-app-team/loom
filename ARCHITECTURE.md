@@ -207,7 +207,17 @@ ARCHITECTURE 기존 골격과 동일하되, 적재 시 `tenant_id`를 모든 노
 - bump: YAML 변경 → compiler(해당 테넌트 catalog 포함) → Pipeline/MCP 재배포.
 - `unknown_*` pending만 온톨로지 bump 후 재처리. `validation_failure`·`identity_ambiguous`·Rejected는 §5.4 경로(수동 승격 포함).
 
-## 8. 관련 문서
+## 8. 향후 확장 (Defer): Action 레이어
+
+M0~M4 초기 범위 밖([ROADMAP.md](ROADMAP.md))이며, 도입 시 아래 경계를 따른다.
+
+- **API 단일화:** 원천 DB 직접 쓰기를 두지 않고 도메인 API 호출로 통일해 `hydra`/`puppy` 백엔드와 무관하게 동작한다. 트랜잭션·권한·감사는 대상 API가 담당한다.
+- **논리/물리 분리:** `ontology/`는 `entity` 타입에 논리 액션(이름·입력 스키마)만 선언하고, `tenants/<id>/catalog.yaml`이 테넌트별 엔드포인트·`secret_ref`를 바인딩한다.
+- **컴파일/실행:** `compiler/`가 허용 `(entity_type, action)`만 `mcp_tool_descriptors`에 발행하고, `mcp/`는 읽기 전용 `run_cypher`와 분리된 가드 Action 도구로 실행한다.
+
+상세 스케치: [ontology/DESIGN.md](ontology/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
+
+## 9. 관련 문서
 
 - 일정: [ROADMAP.md](ROADMAP.md)
 - 소개: [README.md](README.md)
