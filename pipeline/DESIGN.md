@@ -64,11 +64,18 @@ flowchart TD
 |------|------|------|
 | 확정 (높은 유사도 또는 `id_keys`) | Active | Hydra 본그래프 + Postgres 인덱스 `status=Active` |
 | 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
-| 낮음 / 수동 거절 | Rejected | **별도 DB** (그래프 Active 미반영) |
+| 낮음 / 수동 거절 | Rejected | **`loom` 스키마 별도 테이블** (그래프 Active 미반영) |
 
 ## 임베딩·Postgres 파생 인덱스 — Hydra만
 
 역할: 식별 조회·후보군 추론. **그래프가 정본**, Postgres는 파생 투영(두 번째 쓰기 원천 아님).
+
+### 인스턴스·스키마
+
+1. **우선**: `aura` NS의 기존 PG(CNPG `aura-pg` + pooler DSN)에 연결
+2. **없으면**: aura와 **동일 major 버전·CNPG 계열**로 설치한 뒤 연결
+3. 모든 loom 객체는 **`CREATE SCHEMA loom`** 아래만 (`search_path`/`loom.*`). aura 앱 스키마·테이블과 섞지 않음
+4. Rejected도 별도 PG 클러스터가 아니라 **`loom` 스키마 내 별도 테이블**
 
 | 컬럼(요지) | 설명 |
 |------------|------|

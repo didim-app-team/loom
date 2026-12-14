@@ -16,6 +16,7 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 10. **`compiler/`만 Canonical YAML + 테넌트 catalog를 해석해 산출물을 만든다.** Pipeline·MCP는 컴파일 산출물만 소비한다.
 11. **Hydra 격리는 `tenant_id` 속성으로 한다.** 본그래프·`PendingReview`의 모든 노드/관계에 `tenant_id`를 넣고, MERGE/조회 템플릿에 포함한다. 스키마/`validation` pending은 동일 그래프 내 `:PendingReview` 라벨로 본그래프와 분리한다.
 12. **엔티티 해석(ER)·벡터 인덱스는 Hydra-only다.** Active 노드/엣지의 정본은 HydraDB다. PostgreSQL은 식별·후보 추론용 **파생 인덱스**(및 Rejected 보관)이며 두 번째 쓰기 원천이 아니다. PuppyGraph는 네이티브 벡터 검색이 없고, Puppy Stage1에 ER/임베딩 파이프라인을 두지 않는다.
+13. **Hydra 보조 PostgreSQL은 aura NS 인스턴스를 우선 사용한다.** `aura` 네임스페이스에 PG(예: CNPG `aura-pg` / pooler)가 있으면 그에 연결하고, 없으면 **aura와 동일 major 버전·동일 계열(CNPG)** 로 설치한다. loom 객체는 공용 인스턴스 안 **`loom` 스키마**에만 둔다(aura 앱 스키마와 분리).
 
 ```mermaid
 flowchart LR
@@ -42,7 +43,7 @@ flowchart LR
 | `pipeline/` | Stage1 (모드별 경로; Hydra면 ER·임베딩 동기화 포함) | 에이전트 검색 |
 | `mcp/` | Stage2 가드 도구 (단일 백엔드) | 문서 추출·배치 적재 |
 | HydraDB | Hydra-only Active 지식 그래프 정본 | 정형 원본 저장·네이티브 벡터 ANN(가정하지 않음) |
-| PostgreSQL (Hydra 보조) | ER/검색용 파생 인덱스·Rejected 보관 | Active 그래프 정본 |
+| PostgreSQL (Hydra 보조) | ER/검색·Rejected — aura NS PG 우선, 스키마 `loom` | Active 그래프 정본·aura 앱 스키마 |
 | PuppyGraph | Puppy-only 테넌트 정형 그래프 조회 | 지식 쓰기 저장소·네이티브 벡터 검색 |
 
 내부 설계: [ontology/DESIGN.md](ontology/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [pipeline/DESIGN.md](pipeline/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
@@ -158,14 +159,14 @@ ARCHITECTURE 기존 골격과 동일하되, 적재 시 `tenant_id`를 모든 노
 | `unknown_type` / `unknown_relationship` | 온톨로지에 없는 타입·관계 | Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡. 격리: `:PendingReview` + `tenant_id` |
 | `validation_failure` | 필수 키 누락·타입 불일치 등 | `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입. 격리: `:PendingReview` + `tenant_id` |
 | `identity_ambiguous` (ER Pending) | `id_keys` 불일치·벡터 유사도가 중간 밴드 | **수동** Active 승격 또는 Rejected. Active 본그래프를 오염시키지 않음 |
-| Rejected | 유사도가 낮은 밴드(또는 수동 거절) | 별도 DB에 보관. 그래프 Active에 넣지 않음 |
+| Rejected | 유사도가 낮은 밴드(또는 수동 거절) | `loom` 스키마 별도 테이블에 보관. 그래프 Active에 넣지 않음 |
 
 스키마/`validation` pending과 ER Pending·Rejected는 폐기하지 않는다. Active 승격은 수동이다.
 
 ### 5.5 적재·인덱스 경계
 
 - **Hydra Active**: `MERGE`에 `tenant_id`와 `id_keys`(복합 키 포함). 관계도 `MERGE`. 일괄 배치 로드.
-- **Hydra 파생 인덱스 (PostgreSQL)**: `id`, 라벨, 이름, 상태(`Active` \| `Pending` \| `Rejected`), 벡터 임베딩. 그래프 정본의 투영이며, 임베딩은 노드 텍스트 + **1홉 관계 텍스트**를 결합해 생성. 노드/이웃 1홉 변경 시 해당 범위 재임베딩. 동기화 메타(`source_version` / `updated_at`)로 replay 가능해야 한다.
+- **Hydra 파생 인덱스 (PostgreSQL)**: 배포는 §1.13(aura NS 우선 · 없으면 aura 동버전 설치 · 스키마 `loom`). 테이블은 `loom.*`에만: `id`, 라벨, 이름, 상태(`Active` \| `Pending` \| `Rejected`), 벡터 임베딩. 그래프 정본의 투영이며, 임베딩은 노드 텍스트 + **1홉 관계 텍스트**를 결합해 생성. 노드/이웃 1홉 변경 시 해당 범위 재임베딩. 동기화 메타(`source_version` / `updated_at`)로 replay 가능해야 한다. Rejected도 동일 인스턴스의 `loom` 스키마(별도 테이블)에 보관한다.
 - **Puppy**: 원천 ETL·ER·벡터 인덱스 없음. schema/catalog 배포만.
 - 재실행 idempotent.
 

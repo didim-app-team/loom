@@ -14,7 +14,7 @@
 2. 파일럿 최소 entities / relationships 세트
 3. 파일럿 테넌트 `backend` (`hydra` \| `puppy`) 및 1순위 원천 DB(Puppy일 때, 예: PostgreSQL)
 4. 격리 정책 확인: Hydra `tenant_id` + `:PendingReview` 라벨 (ARCHITECTURE §1.11)
-5. Hydra ER/벡터 인덱스 정책 확인 (ARCHITECTURE §1.12): Postgres 파생 인덱스, Active 수동 승격, Rejected 별도 DB, 1홉 재임베딩
+5. Hydra ER/벡터 인덱스 정책 확인 (ARCHITECTURE §1.12–13): Postgres 파생 인덱스(aura NS 우선·스키마 `loom`), Active 수동 승격, Rejected=`loom` 테이블, 1홉 재임베딩
 
 ## 마일스톤
 
@@ -38,7 +38,8 @@
 ### M2 체크리스트 (Hydra)
 
 - 노드 텍스트 + 1홉 관계 텍스트 임베딩 → Postgres 파생 인덱스
-- ER: `id_keys` 우선, 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(별도 DB)
+- ER: `id_keys` 우선, 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(`loom` 테이블)
+- PG: aura NS 우선 · 없으면 aura 동버전 · 스키마 `loom`만 사용
 - Active 승격은 수동; 확정분만 Hydra 일괄 `MERGE` 후 인덱스 동기화
 - 이웃 1홉 변경 시 재임베딩; Puppy 경로에 ER/벡터 없음
 
@@ -54,9 +55,10 @@
 ## 결정됨 (설계)
 
 - Hydra: 그래프 = Active 정본, Postgres = ER/검색 파생 인덱스(+ Rejected 보관)
-- Active 승격 = 수동; Rejected = 별도 DB; 임베딩 재계산 = 이웃 1홉
+- Active 승격 = 수동; Rejected = `loom` 스키마 내 별도 테이블; 임베딩 재계산 = 이웃 1홉
 - ER·벡터 파이프라인 = Hydra-only (Puppy 네이티브 벡터 없음, Stage1 ER 없음)
 - Stage1 K8s 오케스트레이션: **Argo Workflows** (controller + `CronWorkflow`/WorkflowTemplate). **Argo Server/UI는 두지 않음** (`server.enabled=false`); 제출·조회는 `kubectl` / `argo` CLI. 내구성은 스텝 재시도 + 앱 idempotent MERGE/`run_id`에 둠.
+- Hydra 보조 PG: **`aura` NS 인스턴스 우선** → 없으면 aura와 동일 major/CNPG로 설치. 객체는 전부 **스키마 `loom`**.
 
 ## 미결정 (착수 전·직후)
 
