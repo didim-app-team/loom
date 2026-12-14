@@ -37,7 +37,7 @@ flowchart LR
 
 | 컴포넌트 | 책임 | 비책임 |
 |----------|------|--------|
-| `ontology/` | Canonical 논리 YAML 정본·버전 | 테넌트 매핑·런타임 |
+| `ontology/` | Canonical 논리 YAML 정본·버전; 향후 `tools/`(생성·관리, 미설계) | 테넌트 매핑·런타임 |
 | `tenants/` | 백엔드 모드·catalog·source_mapping·버전 핀 | 논리 타입 정의 |
 | `compiler/` | ontology + tenant → 산출물 | 잡 실행·에이전트 I/O |
 | `pipeline/` | Stage1 (모드별 경로; Hydra면 ER·임베딩 동기화 포함) | 에이전트 검색 |

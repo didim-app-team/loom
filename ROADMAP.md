@@ -45,7 +45,7 @@
 
 ## 이후
 
-- 온톨로지 관리 UI/API (정본은 YAML)
+- `ontology/tools/` — 온톨로지 자동 생성·관리 (위치만 예약, **설계 미착수**; 정본은 YAML — [ontology/DESIGN.md](ontology/DESIGN.md))
 - `backend: both` / 교차 다홉 (초기 제외분)
 - filters 부분 일치·범위
 - 추가 Puppy 커넥터
@@ -68,3 +68,4 @@
 - 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
 - ER 유사도 임계값(중간/낮음 밴드) 수치
 - 임베딩 모델·차원
+- `ontology/tools/` 범위·형태 (CLI vs API/UI, 자동 생성 입력원) — 설계 전
