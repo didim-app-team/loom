@@ -1,6 +1,8 @@
 # loom
 
-온톨로지 중심으로 지식을 적재하고, 에이전트가 온톨로지 기준으로 검색하게 하는 프로젝트다.
+온톨로지 중심으로 지식을 적재하고, 에이전트가 온톨로지 기준으로 검색하게 하는 프로젝트다.  
+이름 **loom**은 영어 *베틀*(weaving loom)에서 왔다 — 온톨로지·관계·검색을 씨실·날실처럼 짜 넣는다는 뜻.
+
 
 - **정본**: git Canonical Ontology (`ontology/*.yaml`, 논리 모델만)
 - **테넌트**: `tenants/<id>/catalog.yaml` — `backend: hydra` \| `puppy` (하나만), 원천·`source_mapping`
