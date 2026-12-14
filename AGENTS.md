@@ -18,6 +18,8 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `skills/` | 에이전트 skill 정본 (`ontology-authoring`, `tenant-provisioning` 예약; **미설계**) | 루트 — [skills/README.md](skills/README.md) |
 | `.cursor/skills` | Cursor용 심볼릭 링크 → `skills/` | `.cursor/skills` → `../skills` |
 | `tenants/<id>/catalog.yaml` | 테넌트 백엔드 모드·원천·source_mapping (논리 온톨로지 아님) | `tenants/` |
+| `deploy/SETUP.md` | 배포·로컬 클러스터 런북 (OrbStack M0a) | `deploy/` |
+| `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
  
 규칙:
  
@@ -39,5 +41,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **설계 단계** (ARCHITECTURE / ROADMAP / 컴포넌트 DESIGN 확정). 구현(코드·TDD)은 [ROADMAP.md](ROADMAP.md) 착수 조건 충족 후.
+현재 프로젝트는 **M0a 착수** (OrbStack K8s 인프라 스모크). 런타임 Python 코드는 M1부터.
 

@@ -1,0 +1,106 @@
+# Puppy catalog seed only (modern graph). Not the Hydra loom index (aura-pg).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: puppy-modern-sql
+  labels:
+    app.kubernetes.io/name: puppy-postgres
+data:
+  01-modern.sql: |
+    CREATE SCHEMA IF NOT EXISTS modern;
+    CREATE TABLE IF NOT EXISTS modern.software (id text, name text, lang text);
+    CREATE TABLE IF NOT EXISTS modern.person (id text, name text, age integer);
+    CREATE TABLE IF NOT EXISTS modern.created (
+      id text, from_id text, to_id text, weight double precision);
+    CREATE TABLE IF NOT EXISTS modern.knows (
+      id text, from_id text, to_id text, weight double precision);
+    TRUNCATE modern.software, modern.person, modern.created, modern.knows;
+    INSERT INTO modern.software VALUES ('v3', 'lop', 'java'), ('v5', 'ripple', 'java');
+    INSERT INTO modern.person VALUES
+      ('v1', 'marko', 29), ('v2', 'vadas', 27), ('v4', 'josh', 32), ('v6', 'peter', 35);
+    INSERT INTO modern.created VALUES
+      ('e9','v1','v3',0.4), ('e10','v4','v5',1.0), ('e11','v4','v3',0.4), ('e12','v6','v3',0.2);
+    INSERT INTO modern.knows VALUES ('e7','v1','v2',0.5), ('e8','v1','v4',1.0);
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: puppy-postgres
+  labels:
+    app.kubernetes.io/name: puppy-postgres
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: postgres123
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: puppy-postgres
+  labels:
+    app.kubernetes.io/name: puppy-postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: puppy-postgres
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: puppy-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - name: pg
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_DB
+              value: postgres
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: puppy-postgres
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: init
+          configMap:
+            name: puppy-modern-sql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppy-postgres
+  labels:
+    app.kubernetes.io/name: puppy-postgres
+spec:
+  selector:
+    app.kubernetes.io/name: puppy-postgres
+  ports:
+    - name: pg
+      port: 5432
+      targetPort: pg

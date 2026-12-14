@@ -1,0 +1,127 @@
+# M0a: single-node HydraDB with local object store (CLOUD_PROVIDER=local).
+# Production Helm (S3 + TLS) is later; this proves Cypher dialect on OrbStack.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hydradb-store
+  labels:
+    app.kubernetes.io/name: hydradb
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hydradb
+  labels:
+    app.kubernetes.io/name: hydradb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hydradb
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hydradb
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: hydradb
+          image: ghcr.io/hydra-db/hydradb:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: bolt
+              containerPort: 7687
+            - name: http
+              containerPort: 8443
+            - name: admin
+              containerPort: 9090
+          env:
+            - name: CLOUD_PROVIDER
+              value: local
+            - name: LOCAL_PATH
+              value: /data
+            - name: GRAPH_NAMESPACE
+              value: default
+            - name: GRAPH_ID
+              value: default
+            - name: GRAPH_CELL_ID
+              value: cell-0
+            - name: GRAPH_CELLS
+              value: cell-0
+            - name: GRAPH_NODE_ID
+              value: node-0
+            - name: GRAPH_ADVERTISED_BOLT_ADDR
+              value: hydradb.loom.svc.cluster.local:7687
+            - name: GRAPH_BOLT_NODE_ADDRESSES
+              value: node-0=hydradb.loom.svc.cluster.local:7687
+            - name: GRAPH_AUTH_TOKEN_FILE
+              value: /etc/hydradb/auth-token
+            - name: GRAPH_ALLOW_PLAINTEXT
+              value: "true"
+            - name: RUST_MIN_STACK
+              value: "33554432"
+          volumeMounts:
+            - name: store
+              mountPath: /data
+            - name: auth
+              mountPath: /etc/hydradb
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /readyz
+              port: admin
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+      volumes:
+        - name: store
+          persistentVolumeClaim:
+            claimName: hydradb-store
+        - name: auth
+          secret:
+            secretName: hydradb-auth
+            items:
+              - key: auth-token
+                path: auth-token
+                mode: 0400
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hydradb
+  labels:
+    app.kubernetes.io/name: hydradb
+spec:
+  selector:
+    app.kubernetes.io/name: hydradb
+  ports:
+    - name: bolt
+      port: 7687
+      targetPort: bolt
+    - name: http
+      port: 8443
+      targetPort: http
+    - name: admin
+      port: 9090
+      targetPort: admin

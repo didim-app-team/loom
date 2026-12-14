@@ -1,0 +1,53 @@
+# deploy — 로컬/클러스터 런북
+
+## 대상
+
+- 클러스터: **OrbStack** (`kubectl` context `orbstack`)
+- M0a 베이스: [k8s/base](k8s/base) (Kustomize)
+- Hydra 보조 PG: **`aura` NS** `aura-pg` (스키마 `loom`만 생성; 앱 스키마와 분리)
+- Puppy 원천 PG: `loom` NS `puppy-postgres` (modern 시드 — aura와 별개)
+
+## 전제
+
+```bash
+kubectl config use-context orbstack
+kubectl get ns aura   # aura-pg 존재
+```
+
+## 적용 · 스모크
+
+```bash
+kubectl apply -k deploy/k8s/base
+bash deploy/k8s/base/smoke.sh
+```
+
+스모크가 하는 일:
+
+1. HydraDB / PuppyGraph / puppy-postgres Ready
+2. `aura` DB에 `CREATE SCHEMA loom`
+3. Hydra OpenCypher `MERGE` + `MATCH` 1회
+4. Puppy `POST /schema` (modern JSON) 1회
+
+## 포트 (클러스터 내부)
+
+| 서비스 | DNS | 포트 |
+|--------|-----|------|
+| Hydra Bolt / HTTP / admin | `hydradb.loom.svc` | 7687 / 8443 / 9090 |
+| Puppy UI / Bolt | `puppygraph.loom.svc` | 8081 / 7687 |
+| Puppy seed PG | `puppy-postgres.loom.svc` | 5432 |
+| aura pooler | `aura-pg-pooler.aura.svc` | 5432 |
+
+호스트에서 보려면 `kubectl -n loom port-forward svc/hydradb 8443:8443` 등.
+
+## 정리
+
+```bash
+kubectl delete -k deploy/k8s/base
+# loom 스키마는 aura에 남음 — 필요 시: DROP SCHEMA loom CASCADE;
+```
+
+## 비고
+
+- Hydra는 M0a에서 **`CLOUD_PROVIDER=local`** 단일 노드(PVC). 프로덕션 Helm(S3/TLS)은 이후.
+- `hydradb-auth` 토큰은 로컬 스모크용 고정값 — 공유 환경에서 교체. 마운트 경로는 `/etc/hydradb`( `/run/secrets` 는 SA 토큰과 충돌).
+- OrbStack에서 검증 완료: Hydra `MERGE`/`MATCH`, Puppy schema upload, `aura`에 `loom` 스키마.

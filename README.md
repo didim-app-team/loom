@@ -11,7 +11,7 @@
 - **백엔드**: self-host HydraDB / PuppyGraph
 - **코드**: Python 모노레포 (`compiler` · `pipeline` · `mcp`) — 착수 후 `.venv`
 
-현재는 **설계 단계**이며 런타임 코드는 없다.
+**M0a**: OrbStack K8s 인프라 스모크. 런타임 Python 코드는 M1부터.
 
 ## 문서
 
@@ -20,6 +20,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 컴포넌트 간 계약·인터페이스 |
 | [ROADMAP.md](ROADMAP.md) | 마일스톤·착수 조건 |
 | [AGENTS.md](AGENTS.md) | 기여자·에이전트 워크플로 |
+| [deploy/SETUP.md](deploy/SETUP.md) | OrbStack 배포·스모크 런북 |
 | [ontology/DESIGN.md](ontology/DESIGN.md) | 논리 온톨로지 |
 | [compiler/DESIGN.md](compiler/DESIGN.md) | 컴파일러 |
 | [pipeline/DESIGN.md](pipeline/DESIGN.md) | Stage1 |
@@ -27,4 +28,9 @@
 
 ## Quickstart
 
-설계 문서만 존재한다. 로컬 실행은 [ROADMAP.md](ROADMAP.md)의 M0a 이후.
+```bash
+kubectl config use-context orbstack
+bash deploy/k8s/base/smoke.sh
+```
+
+상세는 [deploy/SETUP.md](deploy/SETUP.md).

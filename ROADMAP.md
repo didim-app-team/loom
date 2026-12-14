@@ -24,6 +24,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | 파일럿 온톨로지 세트 = **M0 착수 조건**으로 이동 (M0a 게이트에서 제외) | ROADMAP 게이트 |
 | 2026-12-14 | 임베딩 = Ollama **`embeddinggemma-2:270m-mxfp8-text`**, 차원 **768** (`halfvec(768)`) | 미결정→확정 |
 | 2026-12-14 | Hydra 추출 = **C**: 규칙(결정적 필드) + Ollama LLM 스키마 추출(`format` JSON) + normalize/가드. Active 직행 금지(실패→`:PendingReview`). 1차 LLM = 로컬 `gemma4:e2b-mlx` | 미결정→확정 |
+| 2026-12-14 | M0a 인프라 스모크 = **K8s (OrbStack)** + `deploy/k8s/base` (compose 폐기) | ROADMAP 게이트 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
 
@@ -40,14 +41,14 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
-## M0a — 로컬 인프라 스모크
+## M0a — 로컬 인프라 스모크 (K8s / OrbStack)
 
-HydraDB + PuppyGraph (+ 필요 시 Postgres) compose 기동; 샘플 Cypher/`schema` 배포 1회 성공 (방언·포맷 확인). 온톨로지 세트 미확정이어도 진행 가능.
+**Kustomize** (`deploy/k8s/base`)로 HydraDB + PuppyGraph (+ 필요 시 Postgres)를 **OrbStack** 클러스터에 기동; 샘플 Cypher/`schema` 배포 1회 성공. compose 경로 없음. 온톨로지 세트 미확정이어도 진행 가능.
 
-- [ ] Compose로 HydraDB 기동·헬스
-- [ ] Compose로 PuppyGraph 기동·헬스
-- [ ] (필요 시) Postgres 연결 — aura NS 우선 또는 동버전 로컬
-- [ ] 샘플 Cypher 또는 Puppy `schema` 배포 1회 성공
+- [x] `deploy/k8s/base`로 HydraDB 기동·헬스 (OrbStack)
+- [x] 동일 베이스로 PuppyGraph 기동·헬스
+- [x] Postgres — `aura` NS `aura-pg`에 스키마 `loom` 생성 (+ Puppy 시드용 `puppy-postgres`)
+- [x] 샘플 Cypher(Hydra MERGE/MATCH) + Puppy `schema` 배포 1회 성공 (`deploy/k8s/base/smoke.sh`)
 
 ---
 
@@ -111,7 +112,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## M4 — 테넌트 E2E
 
-선택한 모드로 Pipeline→MCP 스모크 (compose는 M0a에서 이미 존재).
+선택한 모드로 Pipeline→MCP 스모크 (인프라는 M0a K8s 베이스 재사용).
 
 - [ ] 파일럿 테넌트 모드로 Pipeline 배치 1회
 - [ ] 동일 핀으로 MCP 조회 스모크

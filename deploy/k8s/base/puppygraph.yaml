@@ -1,0 +1,202 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: puppy-schema
+  labels:
+    app.kubernetes.io/name: puppygraph
+data:
+  schema.json: |
+    {
+      "catalog": [
+        {
+          "name": "postgres_data",
+          "type": "postgresql",
+          "jdbc": {
+            "username": "postgres",
+            "password": "postgres123",
+            "jdbcUri": "jdbc:postgresql://puppy-postgres.loom.svc.cluster.local:5432/postgres"
+          }
+        }
+      ],
+      "node": [
+        {
+          "label": "software",
+          "dataSourceGroup": {
+            "externalDataSource": {
+              "enabled": true,
+              "catalog": "postgres_data",
+              "schema": "modern",
+              "table": "software",
+              "mappedField": [
+                { "sourceFieldName": "id", "targetFieldName": "id" },
+                { "sourceFieldName": "name", "targetFieldName": "name" },
+                { "sourceFieldName": "lang", "targetFieldName": "lang" }
+              ]
+            }
+          },
+          "id": [{ "name": "id", "type": "STRING" }],
+          "attribute": [
+            { "name": "id", "type": "STRING" },
+            { "name": "name", "type": "STRING" },
+            { "name": "lang", "type": "STRING" }
+          ]
+        },
+        {
+          "label": "person",
+          "dataSourceGroup": {
+            "externalDataSource": {
+              "enabled": true,
+              "catalog": "postgres_data",
+              "schema": "modern",
+              "table": "person",
+              "mappedField": [
+                { "sourceFieldName": "id", "targetFieldName": "id" },
+                { "sourceFieldName": "name", "targetFieldName": "name" },
+                { "sourceFieldName": "age", "targetFieldName": "age" }
+              ]
+            }
+          },
+          "id": [{ "name": "id", "type": "STRING" }],
+          "attribute": [
+            { "name": "id", "type": "STRING" },
+            { "name": "name", "type": "STRING" },
+            { "name": "age", "type": "INT" }
+          ]
+        }
+      ],
+      "edge": [
+        {
+          "label": "created",
+          "fromNodeLabel": "person",
+          "toNodeLabel": "software",
+          "dataSourceGroup": {
+            "externalDataSource": {
+              "enabled": true,
+              "catalog": "postgres_data",
+              "schema": "modern",
+              "table": "created",
+              "mappedField": [
+                { "sourceFieldName": "id", "targetFieldName": "id" },
+                { "sourceFieldName": "from_id", "targetFieldName": "from_id" },
+                { "sourceFieldName": "to_id", "targetFieldName": "to_id" },
+                { "sourceFieldName": "weight", "targetFieldName": "weight" }
+              ]
+            }
+          },
+          "id": [{ "name": "id", "type": "STRING" }],
+          "fromKey": [{ "name": "from_id", "type": "STRING" }],
+          "toKey": [{ "name": "to_id", "type": "STRING" }],
+          "attribute": [
+            { "name": "id", "type": "STRING" },
+            { "name": "from_id", "type": "STRING" },
+            { "name": "to_id", "type": "STRING" },
+            { "name": "weight", "type": "DOUBLE" }
+          ]
+        },
+        {
+          "label": "knows",
+          "fromNodeLabel": "person",
+          "toNodeLabel": "person",
+          "dataSourceGroup": {
+            "externalDataSource": {
+              "enabled": true,
+              "catalog": "postgres_data",
+              "schema": "modern",
+              "table": "knows",
+              "mappedField": [
+                { "sourceFieldName": "id", "targetFieldName": "id" },
+                { "sourceFieldName": "from_id", "targetFieldName": "from_id" },
+                { "sourceFieldName": "to_id", "targetFieldName": "to_id" },
+                { "sourceFieldName": "weight", "targetFieldName": "weight" }
+              ]
+            }
+          },
+          "id": [{ "name": "id", "type": "STRING" }],
+          "fromKey": [{ "name": "from_id", "type": "STRING" }],
+          "toKey": [{ "name": "to_id", "type": "STRING" }],
+          "attribute": [
+            { "name": "id", "type": "STRING" },
+            { "name": "from_id", "type": "STRING" },
+            { "name": "to_id", "type": "STRING" },
+            { "name": "weight", "type": "DOUBLE" }
+          ]
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: puppygraph
+  labels:
+    app.kubernetes.io/name: puppygraph
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: puppygraph
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: puppygraph
+    spec:
+      containers:
+        - name: puppygraph
+          image: puppygraph/puppygraph:latest
+          imagePullPolicy: Always
+          ports:
+            - name: ui
+              containerPort: 8081
+            - name: gremlin
+              containerPort: 8182
+            - name: bolt
+              containerPort: 7687
+          env:
+            - name: PUPPYGRAPH_USERNAME
+              value: puppygraph
+            - name: PUPPYGRAPH_PASSWORD
+              value: puppygraph123
+            - name: QUERY_TIMEOUT
+              value: 5m
+            - name: STORAGE_PATH_ROOT
+              value: /data/storage
+          volumeMounts:
+            - name: data
+              mountPath: /data/storage
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: ui
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppygraph
+  labels:
+    app.kubernetes.io/name: puppygraph
+spec:
+  selector:
+    app.kubernetes.io/name: puppygraph
+  ports:
+    - name: ui
+      port: 8081
+      targetPort: ui
+    - name: gremlin
+      port: 8182
+      targetPort: gremlin
+    - name: bolt
+      port: 7687
+      targetPort: bolt
