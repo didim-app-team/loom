@@ -31,12 +31,22 @@ flowchart TD
   ER -->|low_band| Rejected
 ```
 
-1. Ingest → Extract(`extract_schema` hints) → Normalize(`id_keys`, 타입)
+1. Ingest → Extract → Normalize(`id_keys`, 타입)
 2. 스키마/검증 실패 → Hydra `:PendingReview` (`unknown_*` / `validation_failure`)
 3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
 4. 확정분만 Hydra Active `MERGE` 후 Postgres 파생 인덱스 동기화
 5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동**
 6. Rejected는 **`loom` 스키마 별도 테이블**에 보관 (파일 아님)
+
+### Extract (Hydra) — 확정: 경로 C
+
+| 단계 | 역할 |
+|------|------|
+| 규칙 | 이메일·ID·고정 필드·템플릿 등 **결정적** 값 (`extract_hints`/매핑). 가능하면 LLM보다 우선 |
+| Ollama LLM | 비정형 문장 → `extract_schema` 정렬 JSON. **`format`(JSON Schema)** + temperature 0. 1차 모델: `gemma4:e2b-mlx` |
+| Normalize/가드 | 타입·`id_keys` 검증. 환각·키 누락·unknown 타입 → **`:PendingReview`**. LLM 결과를 Active에 직행 금지 |
+
+전용 NER 전처리는 초기 제외(필요 시 Defer). Puppy 경로에는 Extract 없음.
 
 ### `backend: puppy`
 
@@ -82,7 +92,7 @@ flowchart TD
 
 ### `loom.*` DDL 초안
 
-임베딩 차원 `N`·`halfvec`/HNSW·모델 키는 ROADMAP 미결정(확정 시 수치 고정). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
+임베딩: Ollama `embeddinggemma-2:270m-mxfp8-text`, 차원 **768** (`embed_model_key`에 모델명 기록). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS loom;
@@ -95,7 +105,7 @@ CREATE TABLE loom.nodes (
   name             text,
   status           text        NOT NULL
                    CHECK (status IN ('Active', 'Pending')),
-  embedding        halfvec(N),
+  embedding        halfvec(768),
   embed_model_key  text,
   context_text     text,
   source_version   text,
