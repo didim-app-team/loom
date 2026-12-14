@@ -13,21 +13,30 @@ ontology/
   DESIGN.md
   examples/
     minimal.yaml            # 논리 Canonical 샘플
-  tools/                    # 예약 — 자동 생성·관리 도구 (현재 미설계, 코드 없음)
 tenants/
   demo/
     catalog.yaml            # backend · sources · mappings (정본 아님)
+skills/                       # 에이전트 skill 정본 (아래)
+  ontology-authoring/       # 예약 — 미설계
+  tenant-provisioning/      # 예약 — 미설계
+.cursor/skills -> ../skills   # Cursor용 심볼릭 링크
 ```
 
-### 향후 도구 (`tools/`) — 미설계
+### 향후 skill — 미설계
 
-온톨로지 **자동 생성·관리** 도구는 이 트리 아래(`ontology/tools/`)에 둔다. 내부 설계·CLI/API/UI·Commands는 **아직 없음** — 착수 시 이 절과 [ROADMAP.md](../ROADMAP.md)「이후」를 채운다.
+코드 패키지 대신 **에이전트 skill**로 둔다. 정본 경로: [`skills/`](../skills/README.md). Cursor는 `.cursor/skills` → `skills/` 링크.
 
-예약만 한 제약(설계 전에도 불변):
+| Skill | 역할 |
+|-------|------|
+| `skills/ontology-authoring/` | 논리 Canonical YAML 작성·검증·제안 |
+| `skills/tenant-provisioning/` | catalog·매핑·백엔드 배치 |
 
-- 정본은 계속 git의 Canonical YAML이다. 도구는 읽기·제안·작성·검증·export/sync만 하고, HydraDB·DB·UI를 정본으로 삼지 않는다 ([ARCHITECTURE.md](../ARCHITECTURE.md) §1.2).
-- `backend` / `source_mapping`은 쓰지 않는다 — `tenants/` catalog 영역.
-- 빈 stub·가짜 Commands를 두지 않는다. 첫 코드와 함께 `## Commands`를 채운다.
+예약 제약(설계 전에도 불변):
+
+- 온톨로지 skill: 정본은 git YAML. HydraDB·DB·UI를 정본으로 삼지 않는다 ([ARCHITECTURE.md](../ARCHITECTURE.md) §1.2). `backend` / `source_mapping` 금지.
+- 테넌트 skill: 논리 타입 정의 금지 — Canonical은 `ontology/`.
+- 빈 SKILL stub 금지. 착수 시 `SKILL.md`와 함께.
+- 결정적 변환·CI 검증이 필요해지면 `compiler/`/CI로 승격 (skill과 역할 분리).
 
 ## YAML 스키마 (논리만)
 

@@ -15,7 +15,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | ER·벡터 파이프라인 = Hydra-only (Puppy 네이티브 벡터·Stage1 ER 없음) | ARCHITECTURE §1.12 |
 | 2026-12-14 | Stage1 K8s = **Argo Workflows** (controller + CronWorkflow/WorkflowTemplate). **Argo Server/UI 없음** (`server.enabled=false`); `kubectl` / `argo` CLI. 내구성 = 스텝 재시도 + idempotent MERGE/`run_id` | ROADMAP 결정 |
 | 2026-12-14 | Hydra 보조 PG: **`aura` NS 우선** → 없으면 aura 동일 major/CNPG. 객체는 전부 **스키마 `loom`** | ARCHITECTURE §1.13 |
-| 2026-12-14 | `ontology/tools/` 예약 — 자동 생성·관리 위치만; **설계 미착수** (정본은 YAML) | ontology/DESIGN |
+| 2026-12-14 | 작성·배치는 **skill**: `skills/ontology-authoring` · `skills/tenant-provisioning`. 정본=`skills/`, `.cursor/skills`→심볼릭. **설계 미착수** | skills/README.md |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
 
@@ -108,7 +108,8 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## 이후 (Defer)
 
-- [~] `ontology/tools/` — 온톨로지 자동 생성·관리 (위치만 예약, 설계 미착수 — [ontology/DESIGN.md](ontology/DESIGN.md))
+- [~] `skills/ontology-authoring/` — 논리 온톨로지 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
+- [~] `skills/tenant-provisioning/` — catalog·매핑·백엔드 배치 (설계 미착수)
 - [~] `backend: both` / 교차 다홉 (초기 제외분)
 - [~] filters 부분 일치·범위
 - [~] 추가 Puppy 커넥터
@@ -127,7 +128,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
 - ER 유사도 임계값(중간/낮음 밴드) 수치
 - 임베딩 모델·차원
-- `ontology/tools/` 범위·형태 (CLI vs API/UI, 자동 생성 입력원)
+- `skills/ontology-authoring` · `tenant-provisioning` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 
 ---
 

@@ -15,7 +15,8 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `README.md` | 저장소 방문자용 소개 + 로컬 quickstart | 루트 |
 | `ROADMAP.md` | 수행 계획(마일스톤·순서·미결정 항목) | 루트 |
 | `<comp>/DESIGN.md` | 컴포넌트 *내부* 설계 + `## Commands` (빌드/실행/테스트) | `ontology/`, `compiler/`, `pipeline/`, `mcp/` |
-| `ontology/tools/` | 온톨로지 자동 생성·관리 도구 (예약; **현재 미설계·코드 없음**) | `ontology/tools/` — 상세는 [ontology/DESIGN.md](ontology/DESIGN.md) |
+| `skills/` | 에이전트 skill 정본 (`ontology-authoring`, `tenant-provisioning` 예약; **미설계**) | 루트 — [skills/README.md](skills/README.md) |
+| `.cursor/skills` | Cursor용 심볼릭 링크 → `skills/` | `.cursor/skills` → `../skills` |
 | `tenants/<id>/catalog.yaml` | 테넌트 백엔드 모드·원천·source_mapping (논리 온톨로지 아님) | `tenants/` |
  
 규칙:
