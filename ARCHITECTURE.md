@@ -1,0 +1,207 @@
+# ARCHITECTURE.md
+
+loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트 *내부*는 각 `DESIGN.md`를 본다.
+
+## 1. 계약사항
+
+1. **온톨로지가 중심이다.** 적재(Stage1)와 에이전트 사용(Stage2)은 동일 Canonical Ontology에 정렬된다.
+2. **Canonical Ontology의 정본은 git의 `ontology/*.yaml`이다.** 논리 모델만 담는다(`name`, `id_keys`, `properties`, `extract_hints`, `search_hints`). HydraDB·PuppyGraph·DB·UI는 정본이 아니다. 관리 UI/API를 두더라도 export/sync 대상은 이 YAML이어야 한다.
+3. **테넌트 배치는 `tenants/<id>/`에만 둔다.** 백엔드 모드(`hydra` \| `puppy`), 원천 연결, Puppy `source_mapping`, 시크릿 참조를 포함한다. Canonical YAML에 `source_mapping`·`backend`를 넣지 않는다.
+4. **테넌트당 백엔드는 하나만 고른다 (Hydra-only 또는 Puppy-only).** `both`, Hydra↔Puppy 교차 다홉, Entity Linking/Stub 노드는 초기 범위(M0~M4)에서 제외한다.
+5. **Stage1 적재 구현체는 Pipeline이다.** Hydra-only면 온톨로지 정렬 추출·적재. Puppy-only면 추출 없이 `puppy_schema`/catalog 배포만.
+6. **Stage2 사용 구현체는 MCP이다.** 에이전트는 raw Cypher를 직접 치지 않고, 온톨로지 가드된 MCP 도구만 호출한다. **MCP 인스턴스 1개 = 테넌트 1개 + `ontology_version` 1개.**
+7. **`pending_review`는 폐기하지 않는다.** `reason`으로 원인을 구분한다: 스키마 미정의(`unknown_type` / `unknown_relationship`) vs 검증 실패(`validation_failure`). 재처리 경로는 reason별로 다르다(§5.4).
+8. **정형 데이터를 HydraDB에 이중 복사하지 않는다.** Puppy-only 테넌트는 원천 DB에 데이터를 두고 PuppyGraph로만 조회한다.
+9. **백엔드 제품은 self-host HydraDB와 self-host PuppyGraph다.** 테넌트가 모드를 고르고, Puppy 모드일 때 고객사별 적합 원천 DB를 catalog로 연결한다.
+10. **`compiler/`만 Canonical YAML + 테넌트 catalog를 해석해 산출물을 만든다.** Pipeline·MCP는 컴파일 산출물만 소비한다.
+11. **Hydra 격리는 `tenant_id` 속성으로 한다.** 본그래프·`PendingReview`의 모든 노드/관계에 `tenant_id`를 넣고, MERGE/조회 템플릿에 포함한다. `pending_review`는 동일 그래프 내 `:PendingReview` 라벨로 본그래프와 분리한다.
+
+```mermaid
+flowchart LR
+  Ont["ontology_yaml_logical"]
+  Ten["tenants_catalog_mapping"]
+  Comp[compiler]
+  Ont --> Comp
+  Ten --> Comp
+  Comp --> Pipe[Pipeline]
+  Comp --> Mcp[MCP]
+  Pipe -->|hydra_mode| Hydra[HydraDB]
+  Comp -->|puppy_mode_schema| Puppy[PuppyGraph]
+  Mcp -->|tenant_backend| Hydra
+  Mcp -->|tenant_backend| Puppy
+```
+
+## 2. 컴포넌트와 경계
+
+| 컴포넌트 | 책임 | 비책임 |
+|----------|------|--------|
+| `ontology/` | Canonical 논리 YAML 정본·버전 | 테넌트 매핑·런타임 |
+| `tenants/` | 백엔드 모드·catalog·source_mapping·버전 핀 | 논리 타입 정의 |
+| `compiler/` | ontology + tenant → 산출물 | 잡 실행·에이전트 I/O |
+| `pipeline/` | Stage1 (모드별 경로) | 에이전트 검색 |
+| `mcp/` | Stage2 가드 도구 (단일 백엔드) | 문서 추출·배치 적재 |
+| HydraDB | Hydra-only 테넌트 지식 그래프 | 정형 원본 저장 |
+| PuppyGraph | Puppy-only 테넌트 정형 그래프 조회 | 지식 쓰기 저장소 |
+
+내부 설계: [ontology/DESIGN.md](ontology/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [pipeline/DESIGN.md](pipeline/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
+
+## 3. Canonical Ontology 형태
+
+정본은 `ontology/` 아래 YAML — **논리 스키마만**:
+
+```yaml
+ontology_version: "0.1.0"
+entities:
+  - name: Person
+    id_keys: [ext_id]
+    properties:
+      - name: ext_id
+        type: string
+        required: true
+      - name: name
+        type: string
+    extract_hints: {}
+    search_hints: {}
+relationships:
+  - name: WORKS_AT
+    from: Person
+    to: Organization
+    properties: []
+    extract_hints: {}
+    search_hints: {}
+```
+
+규칙:
+- `entities[].name` / `relationships[].name`는 전역 유일.
+- `relationships[].from` / `to`는 선언된 entity name여야 한다.
+- `backend`, `source_mapping` 필드를 Canonical에 두지 않는다.
+
+### 테넌트 catalog (`tenants/<id>/catalog.yaml`)
+
+```yaml
+tenant_id: demo
+ontology_version: "0.1.0"
+backend: hydra                 # hydra | puppy  (둘 중 하나만)
+sources: []                    # puppy일 때 원천 연결
+mappings:                      # puppy일 때 entity/relationship → 테이블
+  entities: {}
+  relationships: {}
+```
+
+Puppy 모드 예:
+
+```yaml
+tenant_id: demo
+ontology_version: "0.1.0"
+backend: puppy
+sources:
+  - name: primary
+    type: postgresql
+    secret_ref: tenants/demo/primary
+mappings:
+  entities:
+    Organization:
+      catalog: primary
+      schema: public
+      table: organizations
+      fields:
+        ext_id: id
+        name: name
+  relationships: {}
+```
+
+## 4. compiler 산출물 (컴포넌트 간)
+
+입력: Canonical Ontology YAML + `tenants/<id>/catalog.yaml`.
+
+| 산출물 | 언제 | 소비자 |
+|--------|------|--------|
+| `extract_schema` | `backend: hydra` | Pipeline 추출·분류 |
+| `hydra_load_templates` | `backend: hydra` | Pipeline MERGE (`tenant_id`·임의 `id_keys` 바인딩) |
+| `puppy_schema.json` | `backend: puppy` | Pipeline 배포 / PuppyGraph |
+| `mcp_tool_descriptors` | 항상 | MCP (단일 `backend`, 허용 타입·도구) |
+
+모든 산출물에 `ontology_version`, `tenant_id`, `backend`를 포함한다. 상세: [compiler/DESIGN.md](compiler/DESIGN.md).
+
+## 5. Stage1 Pipeline 인터페이스
+
+### 5.1 배치 메타
+
+```json
+{
+  "run_id": "uuid",
+  "tenant_id": "demo",
+  "ontology_version": "0.1.0",
+  "backend": "hydra",
+  "source_version": "string",
+  "started_at": "ISO-8601"
+}
+```
+
+### 5.2 모드별 경로
+
+| `backend` | Pipeline 동작 |
+|-----------|----------------|
+| `hydra` | ingest → extract → normalize → 본그래프 MERGE 또는 `pending_review` |
+| `puppy` | `puppy_schema.json` + catalog 배포만 (추출·Hydra 적재 없음) |
+
+### 5.3 추출 payload (Hydra 모드)
+
+ARCHITECTURE 기존 골격과 동일하되, 적재 시 `tenant_id`를 모든 노드/관계에 부여한다.
+
+### 5.4 `pending_review` 분류 (Hydra 모드)
+
+| `reason` | 조건 | 재처리 |
+|----------|------|--------|
+| `unknown_type` / `unknown_relationship` | 온톨로지에 없는 타입·관계 | Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡 |
+| `validation_failure` | 필수 키 누락·타입 불일치 등 | `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입 (온톨로지 bump만으로 해결하지 않음) |
+
+폐기하지 않는다. 격리: `:PendingReview` 라벨 + `tenant_id`.
+
+### 5.5 적재 경계
+
+- **Hydra**: `MERGE`에 `tenant_id`와 `id_keys`(복합 키 포함)를 사용. 관계도 `MERGE`.
+- **Puppy**: 원천 ETL 없음. schema/catalog 배포만.
+- 재실행 idempotent.
+
+상세: [pipeline/DESIGN.md](pipeline/DESIGN.md).
+
+## 6. Stage2 MCP 인터페이스
+
+### 6.1 배포 모델
+
+**인스턴스 1개 = `tenant_id` 1 + `ontology_version` 1 + `backend` 1.**  
+멀티 버전을 한 프로세스에서 맵으로 서빙하지 않는다(초기 범위).
+
+### 6.2 도구 (최소 집합)
+
+| Tool | 인자(요지) | 동작 |
+|------|------------|------|
+| `list_entity_types` | — | 로드된 온톨로지 entity 목록 |
+| `list_relationship_types` | — | relationship 목록 |
+| `search_entities` | `type`, `filters`(exact), limit | 허용 type만; 테넌트 백엔드로 조회 |
+| `get_neighbors` | entity 키, `relationship_types[]`, direction, limit | 허용 관계만 |
+| `traverse` | 시작 키, path(허용 관계), max_depth | bounded 다홉 |
+| `get_subgraph` | seed 키들, max_depth, limit | bounded 서브그래프 |
+
+raw Cypher 도구 없음. `filters`는 **속성 exact match만** (부분 일치·범위는 후속).
+
+### 6.3 가드
+
+1. type/predicate ⊆ 허용 목록. 아니면 거부 + 허용 목록 힌트.
+2. 조회는 인스턴스에 고정된 단일 백엔드만 사용. Hydra면 쿼리에 `tenant_id` 조건을 넣는다.
+3. 설정 핀과 descriptors 버전 불일치는 기동 실패 또는 전 도구 `ontology_version_mismatch`(운영에서는 기동 시 검증 권장).
+
+상세: [mcp/DESIGN.md](mcp/DESIGN.md).
+
+## 7. 버전 일치
+
+- 테넌트 catalog의 `ontology_version`이 Pipeline 배치·MCP 인스턴스 핀과 같아야 한다.
+- bump: YAML 변경 → compiler(해당 테넌트 catalog 포함) → Pipeline/MCP 재배포.
+- `unknown_*` pending만 온톨로지 bump 후 재처리. `validation_failure`는 §5.4 경로.
+
+## 8. 관련 문서
+
+- 일정: [ROADMAP.md](ROADMAP.md)
+- 소개: [README.md](README.md)
+- 워크플로: [AGENTS.md](AGENTS.md)

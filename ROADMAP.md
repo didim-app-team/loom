@@ -1,0 +1,49 @@
+# ROADMAP.md
+
+수행 계획. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## 현재
+
+**설계 단계.** 구현 코드는 착수하지 않는다. 설계 산출물은 ARCHITECTURE / README / 각 DESIGN / 샘플 YAML.
+
+## 구현 착수 조건
+
+다음을 **모두** 확정한 뒤 M0로 간다.
+
+1. ARCHITECTURE §1 계약 합의 (테넌트 단일 백엔드, mapping 테넌트 분리 포함)
+2. 파일럿 최소 entities / relationships 세트
+3. 파일럿 테넌트 `backend` (`hydra` \| `puppy`) 및 1순위 원천 DB(Puppy일 때, 예: PostgreSQL)
+4. 격리 정책 확인: Hydra `tenant_id` + `:PendingReview` 라벨 (ARCHITECTURE §1.11)
+
+## 마일스톤
+
+| ID | 내용 | 완료 기준 |
+|----|------|-----------|
+| **M0a** | 로컬 인프라 스모크 | HydraDB + PuppyGraph (+ 필요 시 Postgres) compose 기동; 샘플 Cypher/`schema` 배포 1회 성공 (방언·포맷 확인) |
+| **M0** | 파일럿 Canonical YAML + demo catalog | compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings |
+| **M1** | `compiler/` TDD | golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / mcp descriptors; `backend`별 산출물 분기 |
+| **M2** | `pipeline/` | Hydra: 추출·reason별 pending·MERGE; Puppy: schema 배포만 |
+| **M3** | `mcp/` | 인스턴스 1:1 핀; exact filter; 단일 백엔드 조회·가드 |
+| **M4** | 테넌트 E2E | 선택한 모드로 Pipeline→MCP 스모크 (compose는 M0a에서 이미 존재) |
+
+순서: **M0a → M0 → M1 → M2∥M3 → M4**.
+
+### M1 체크리스트
+
+- 임의/`복합` `id_keys` 파라미터 바인딩 일반화
+- `tenant_id`를 hydra 템플릿·descriptors에 반영
+- 속성 타입: 파일럿에 `date` / `datetime` / `string[]` 필요 시 ontology 스키마·compiler 동시 확장
+
+## 이후
+
+- 온톨로지 관리 UI/API (정본은 YAML)
+- `backend: both` / 교차 다홉 (초기 제외분)
+- filters 부분 일치·범위
+- 추가 Puppy 커넥터, pending 승인 UI
+
+## 미결정 (착수 전·직후)
+
+- 파일럿 도메인 온톨로지 세트
+- 파일럿 `backend` 우선순위
+- 비정형 추출기(LLM vs 규칙) 1차 선택
+- 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
