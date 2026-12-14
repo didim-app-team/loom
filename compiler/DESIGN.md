@@ -48,10 +48,13 @@ Canonical YAML + 테넌트 catalog → 산출물. 계약은 [ARCHITECTURE.md](..
     "unknown_type": "pending_review",
     "unknown_relationship": "pending_review",
     "validation_failure": "pending_review",
+    "identity_ambiguous": "er_pending",
     "discard": false
   }
 }
 ```
+
+`identity_ambiguous` → `er_pending`은 Hydra `:PendingReview`가 아니라 Pipeline ER Pending(Postgres `loom`) 경로다 — [ARCHITECTURE.md](../ARCHITECTURE.md) §5.4 · [pipeline/DESIGN.md](../pipeline/DESIGN.md).
 
 ### 2. `hydra_load_templates` (`backend: hydra`만)
 
