@@ -99,8 +99,9 @@ SET n += row.properties, n.tenant_id = $tenant_id
 - `backend`는 테넌트 단일 값. per-type `routing` / `both` 없음.
 - `backend: puppy`이면 `allowed_entity_types` / `allowed_relationship_types`는 **catalog `mappings`에 있는 타입만** 넣는다 (Canonical 전체 타입이 아님). 매핑 없는 라벨을 MCP 가드가 통과시킨 뒤 Puppy에서 조회 실패하는 일을 막는다.
 - `backend: hydra`이면 Canonical의 전체 entity/relationship 이름을 허용 목록에 넣는다.
-- `search_entities.filters`: exact (`eq`)만 enum/문서화.
-- raw Cypher tool 없음.
+- 도구 목록: `list_*` · 통합 `search_entities` · `run_cypher`만 (ARCHITECTURE §6.2). neighbors/traverse/subgraph·`search_nodes`는 에이전트 도구로 노출하지 않음.
+- `search_entities.filters`: exact (`eq`)만 enum/문서화; `query`는 `loom` 경로(Hydra).
+- 무가드 raw Cypher / Cypher 쓰기 도구 없음.
 
 ## 처리 흐름
 

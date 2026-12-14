@@ -4,7 +4,7 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 ## 역할
 
-가드된 MCP 도구만 노출하고, 인스턴스에 고정된 **단일 백엔드**(Hydra 또는 Puppy)로 조회한다.
+온톨로지-가드된 질의 표면을 제공한다. 에이전트 최소 집합은 **`list_*` + `search_entities`(통합 검색) + `run_cypher`(가드 Cypher)** 뿐이다. `loom` vs 그래프 exact는 **MCP 내부 라우팅**.
 
 ## 배포 모델
 
@@ -16,9 +16,11 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 | 부분 | 설명 |
 |------|------|
 | Tool registry | 단일 descriptors 로드 |
-| Guard | type/predicate ⊆ 허용 목록; filters는 `eq`만 |
-| Backend client | descriptors.`backend`에 따라 Hydra **또는** Puppy 하나만 |
-| Tenant scope | Hydra 조회·패턴에 `tenant_id` 조건 필수 |
+| Guard | 허용 entity/relationship; Cypher 검증; Hydra `tenant_id` |
+| Search router | `search_entities` 입력을 `loom` 또는 그래프 exact로 분기 |
+| Graph client | descriptors.`backend`에 따라 Hydra **또는** Puppy 하나만 |
+| Node index client | Hydra일 때 Postgres `loom` (aura NS 우선, §1.13) |
+| Tenant scope | 그래프·`loom` 모두 `tenant_id` 필수 |
 
 ## 도구
 
@@ -26,16 +28,32 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 허용 목록 + `ontology_version` / `backend` 반환.
 
-### `search_entities`
+### `search_entities` (통합)
 
-1. `type` 허용 검사
-2. `filters`: 키 ∈ 해당 타입 properties, 연산자는 **exact equality만**
-3. 고정 백엔드로 조회 (Hydra면 `tenant_id` 필터)
+에이전트 API는 **하나**. 내부:
 
-### `get_neighbors` / `traverse` / `get_subgraph`
+| 신호 | 경로 |
+|------|------|
+| `filters`에 exact 키 위주 (query 없음/보조) | 그래프 백엔드 exact (`eq`), 허용 `type` |
+| `query`(또는 임베딩) 위주 | Postgres `loom`: 이름·벡터, 기본 `status=Active`, 허용 `types[]` |
+| 둘 다 | 구현 시 우선순위 고정(권장: exact로 좁힌 뒤 `loom` 재순위, 또는 exact hit면 exact만) |
 
-1. 관계 타입 허용 검사, limit·max_depth 상한
-2. 동일 단일 백엔드만 사용 (교차 엔진 없음)
+응답은 경로와 무관하게 통일(예: `id`, `type`/`label`, `name`, `score?`)해 시드로 `run_cypher`에 넘기기 쉽게 한다.
+
+- Hydra: `loom` + 그래프 둘 다 사용 가능
+- Puppy: `loom` 없음 → exact/그래프 경로만 (의미 검색 요청 시 명시적 오류 또는 exact 폴백 — 구현 시 하나 고정)
+
+### `run_cypher`
+
+온톨로지-가드 **읽기** Cypher. 이웃·다홉·서브그래프도 이것으로 표현한다.
+
+1. 파싱 후 등장 라벨·관계 타입이 허용 목록 안인지 검사
+2. Hydra: 모든 노드 패턴에 `tenant_id` 조건 삽입 또는 동등 검증
+3. 쓰기(`CREATE`/`MERGE`/`DELETE`/`SET` 등)·프로시저·가드 불가 구문 거부
+4. 통과 시에만 고정 백엔드로 실행
+5. depth/limit 등 상한은 서버 정책으로 강제(쿼리·설정)
+
+무가드 raw Cypher 엔드포인트는 두지 않는다.
 
 ## 가드 실패
 
@@ -52,11 +70,14 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 ## 명시적 비범위
 
-- raw Cypher
-- `backend: both` / 교차 다홉
+- 무가드 raw Cypher (가드 없는 임의 쿼리 실행)
+- Cypher 쓰기·스키마 변경
+- `get_neighbors` / `traverse` / `get_subgraph` (초기 제외; 후속 단축 도구로만 검토)
+- 에이전트용 분리 도구 `search_nodes` (내부 경로일 뿐)
+- `backend: both` / Hydra↔Puppy 교차 다홉
 - 한 프로세스에서 다중 ontology_version 서빙
 - 온톨로지 수정·Pipeline 트리거
-- filters의 부분 일치·범위 연산 (후속)
+- exact filters의 부분 일치·범위 연산 (후속; `query` 의미 검색과 별개)
 
 ## Commands
 

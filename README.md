@@ -5,7 +5,7 @@
 - **정본**: git Canonical Ontology (`ontology/*.yaml`, 논리 모델만)
 - **테넌트**: `tenants/<id>/catalog.yaml` — `backend: hydra` \| `puppy` (하나만), 원천·`source_mapping`
 - **적재(Stage1)**: Pipeline — Hydra면 추출·`pending_review`(reason 구분); Puppy면 schema 배포만
-- **사용(Stage2)**: MCP — 인스턴스당 테넌트·버전·백엔드 하나, 가드된 도구
+- **사용(Stage2)**: MCP — 온톨로지-가드 Cypher + 통합 `search_entities`(내부 `loom`/exact); 인스턴스당 테넌트·버전·백엔드 하나
 - **백엔드**: self-host HydraDB / PuppyGraph
 - **코드**: Python 모노레포 (`compiler` · `pipeline` · `mcp`) — 착수 후 `.venv`
 

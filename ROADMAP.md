@@ -17,6 +17,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | Hydra 보조 PG: **`aura` NS 우선** → 없으면 aura 동일 major/CNPG. 객체는 전부 **스키마 `loom`** | ARCHITECTURE §1.13 |
 | 2026-12-14 | 작성·배치는 **skill**: `skills/ontology-authoring` · `skills/tenant-provisioning`. 정본=`skills/`, `.cursor/skills`→심볼릭. **설계 미착수** | skills/README.md |
 | 2026-12-14 | 런타임 코드 = **Python 모노레포** (`compiler/` · `pipeline/` · `mcp/`). 공유 `.venv` / 워크스페이스(패키징은 M1 착수 시). Argo 스텝도 Python 이미지 | ROADMAP 결정 |
+| 2026-12-14 | Stage2 MCP 최소 집합 = `list_*` + 통합 **`search_entities`** + **`run_cypher`**(가드·읽기). neighbors/traverse/subgraph **초기 제외**. 무가드 raw·Cypher 쓰기 없음 | ARCHITECTURE §1.6·§6 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
 
@@ -89,12 +90,13 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## M3 — `mcp/`
 
-인스턴스 1:1 핀; exact filter; 단일 백엔드 조회·가드.
+인스턴스 1:1 핀; 온톨로지-가드 Cypher; `loom` 노드 검색; 단일 그래프 백엔드.
 
 - [ ] MCP 인스턴스 = `tenant_id` 1 + `ontology_version` 1 + `backend` 1
-- [ ] 최소 도구 집합 (list/search/neighbors/traverse/subgraph) + 온톨로지 가드
-- [ ] filters = 속성 exact match만
-- [ ] Hydra 조회 시 `tenant_id` 조건
+- [ ] 통합 `search_entities` — 내부 라우팅: `query`→`loom`(Hydra) / `filters` exact→그래프; 응답 스키마 통일
+- [ ] `run_cypher` — 읽기 전용, 라벨/관계 허용 목록·Hydra `tenant_id` 가드; depth/limit 상한
+- [ ] 무가드 raw Cypher·쓰기 거부 경로 테스트
+- [ ] Puppy: `loom` 경로 없음(exact/그래프만) 명시
 
 ---
 
@@ -113,7 +115,8 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [~] `skills/ontology-authoring/` — 논리 온톨로지 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
 - [~] `skills/tenant-provisioning/` — catalog·매핑·백엔드 배치 (설계 미착수)
 - [~] `backend: both` / 교차 다홉 (초기 제외분)
-- [~] filters 부분 일치·범위
+- [~] `search_entities` exact filters의 부분 일치·범위 (`query`/`loom` 경로와 별개)
+- [~] `get_neighbors` / `traverse` / `get_subgraph` 단축 도구 (필요 시)
 - [~] 추가 Puppy 커넥터
 - [~] ER Pending Active 승격·Rejected 검토 UI (스키마 `pending_review` 승인 UI 포함)
 - [~] Puppy 원천 옆 외부 벡터 시드 (Stage1 밖, 필요 시)
