@@ -167,7 +167,7 @@ ARCHITECTURE 기존 골격과 동일하되, 적재 시 `tenant_id`를 모든 노
 ### 5.5 적재·인덱스 경계
 
 - **Hydra Active**: `MERGE`에 `tenant_id`와 `id_keys`(복합 키 포함). 관계도 `MERGE`. 일괄 배치 로드.
-- **Hydra 파생 인덱스 (PostgreSQL)**: 배포는 §1.13(aura NS 우선 · 없으면 aura 동버전 설치 · 스키마 `loom`). 테이블은 `loom.*`에만: `id`, 라벨, 이름, 상태(`Active` \| `Pending` \| `Rejected`), 벡터 임베딩. 그래프 정본의 투영이며, 임베딩은 노드 텍스트 + **1홉 관계 텍스트**를 결합해 생성. 노드/이웃 1홉 변경 시 해당 범위 재임베딩. 동기화 메타(`source_version` / `updated_at`)로 replay 가능해야 한다. Rejected도 동일 인스턴스의 `loom` 스키마(별도 테이블)에 보관한다.
+- **Hydra 파생 인덱스 (PostgreSQL)**: 배포는 §1.13(aura NS 우선 · 없으면 aura 동버전 설치 · 스키마 `loom`). DDL 초안(`loom.nodes` / `loom.rejected` / 선택 `loom.er_pending`)은 [pipeline/DESIGN.md](pipeline/DESIGN.md). 그래프 정본의 투영; 임베딩은 노드 텍스트 + **1홉 관계 텍스트**; 이웃 1홉 변경 시 재임베딩; `source_version` / `updated_at`으로 replay.
 - **Puppy**: 원천 ETL·ER·벡터 인덱스 없음. schema/catalog 배포만.
 - 재실행 idempotent.
 

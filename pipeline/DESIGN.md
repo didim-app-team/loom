@@ -36,7 +36,7 @@ flowchart TD
 3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
 4. 확정분만 Hydra Active `MERGE` 후 Postgres 파생 인덱스 동기화
 5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동**
-6. Rejected는 **별도 DB**에 보관
+6. Rejected는 **`loom` 스키마 별도 테이블**에 보관 (파일 아님)
 
 ### `backend: puppy`
 
@@ -75,19 +75,75 @@ flowchart TD
 1. **우선**: `aura` NS의 기존 PG(CNPG `aura-pg` + pooler DSN)에 연결
 2. **없으면**: aura와 **동일 major 버전·CNPG 계열**로 설치한 뒤 연결
 3. 모든 loom 객체는 **`CREATE SCHEMA loom`** 아래만 (`search_path`/`loom.*`). aura 앱 스키마·테이블과 섞지 않음
-4. Rejected도 별도 PG 클러스터가 아니라 **`loom` 스키마 내 별도 테이블**
+4. Rejected는 **`loom.rejected`** (파일·별도 클러스터 아님). ER Pending은 `loom.nodes.status='Pending'` (+ 선택 `loom.er_pending`)
 
-| 컬럼(요지) | 설명 |
-|------------|------|
-| `id` / `tenant_id` | Hydra Active·Pending과 조인 가능한 키 |
-| 라벨, 이름 | 식별·필터 |
-| `status` | `Active` \| `Pending` \| `Rejected` |
-| embedding | 노드 텍스트 + **1홉 관계 텍스트** 결합 벡터 |
-| `source_version` / `updated_at` | 동기화·replay |
-
-재계산 트리거: 노드 변경 또는 **이웃 1홉** 변경 시 해당 노드(및 정책상 이웃) 재임베딩.
-
+재계산 트리거: 노드 변경 또는 **이웃 1홉** 변경 시 해당 노드(및 정책상 이웃) 재임베딩.  
 일일 배치에서 1홉 텍스트는 당 배치의 관계 후보/직전 Active 스냅샷을 쓰며, Active MERGE 이후 인덱스를 맞춰 다음 배치에 반영한다.
+
+### `loom.*` DDL 초안
+
+임베딩 차원 `N`·`halfvec`/HNSW·모델 키는 ROADMAP 미결정(확정 시 수치 고정). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
+
+```sql
+CREATE SCHEMA IF NOT EXISTS loom;
+
+-- Active + ER Pending (검색·시드)
+CREATE TABLE loom.nodes (
+  tenant_id        text        NOT NULL,
+  id               text        NOT NULL,
+  label            text        NOT NULL,
+  name             text,
+  status           text        NOT NULL
+                   CHECK (status IN ('Active', 'Pending')),
+  embedding        halfvec(N),
+  embed_model_key  text,
+  context_text     text,
+  source_version   text,
+  run_id           text,
+  ontology_version text,
+  fingerprint      text,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id)
+);
+
+CREATE INDEX nodes_tenant_status_label_idx
+  ON loom.nodes (tenant_id, status, label);
+CREATE INDEX nodes_tenant_name_idx
+  ON loom.nodes (tenant_id, name);
+-- CREATE INDEX nodes_embedding_hnsw ON loom.nodes
+--   USING hnsw (embedding halfvec_cosine_ops) WHERE status = 'Active';
+
+-- Rejected 전용
+CREATE TABLE loom.rejected (
+  tenant_id        text        NOT NULL,
+  id               text        NOT NULL,
+  label            text        NOT NULL,
+  name             text,
+  reason           text        NOT NULL,
+  score            float8,
+  payload          jsonb,
+  matched_id       text,
+  source_version   text,
+  run_id           text,
+  ontology_version text,
+  fingerprint      text,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id, created_at)
+);
+
+-- (선택) ER Pending 검토 메타
+CREATE TABLE loom.er_pending (
+  tenant_id        text        NOT NULL,
+  id               text        NOT NULL,
+  reason           text        NOT NULL DEFAULT 'identity_ambiguous',
+  candidate_scores jsonb,
+  run_id           text,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, id) REFERENCES loom.nodes (tenant_id, id)
+);
+```
 
 ## `pending_review` (스키마·검증, Hydra)
 
