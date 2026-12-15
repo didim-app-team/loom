@@ -146,6 +146,62 @@ def build_context_text(
     return "\n".join(lines)
 
 
+def _stable_id_from_label_keys(
+    label: str,
+    keys: Mapping[str, Any],
+    *,
+    schema: Mapping[str, Any],
+) -> str:
+    return entity_stable_id(label, keys, schema=schema)
+
+
+def collect_reembed_ids(
+    *,
+    changed_entity_ids: set[str] | None = None,
+    changed_relationships: Sequence[Mapping[str, Any]] | None = None,
+    entities: Sequence[Mapping[str, Any]],
+    relationships: Sequence[Mapping[str, Any]],
+    schema: Mapping[str, Any],
+) -> set[str]:
+    """Changed entities ∪ 1-hop neighbors (ARCHITECTURE §5.5 re-embed trigger).
+
+    Relationship endpoint changes are treated as changed entities so both sides
+    refresh context text that includes the edge.
+    """
+    seeds: set[str] = set(changed_entity_ids or ())
+    for rel in changed_relationships or ():
+        from_type = str(rel["from_type"])
+        to_type = str(rel["to_type"])
+        from_keys = dict(rel.get("from_keys") or {})
+        to_keys = dict(rel.get("to_keys") or {})
+        seeds.add(_stable_id_from_label_keys(from_type, from_keys, schema=schema))
+        seeds.add(_stable_id_from_label_keys(to_type, to_keys, schema=schema))
+
+    # Build adjacency from the current relationship snapshot.
+    adj: dict[str, set[str]] = {}
+    for rel in relationships:
+        from_type = str(rel["from_type"])
+        to_type = str(rel["to_type"])
+        from_keys = dict(rel.get("from_keys") or {})
+        to_keys = dict(rel.get("to_keys") or {})
+        a = _stable_id_from_label_keys(from_type, from_keys, schema=schema)
+        b = _stable_id_from_label_keys(to_type, to_keys, schema=schema)
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+
+    # Ensure isolated entities appear in the map (no edges).
+    for ent in entities:
+        label = str(ent["type"])
+        props = dict(ent.get("properties") or {})
+        eid = entity_stable_id(label, props, schema=schema)
+        adj.setdefault(eid, set())
+
+    targets = set(seeds)
+    for eid in seeds:
+        targets |= adj.get(eid, set())
+    return targets
+
+
 def index_entities_with_embeddings(
     entities: Sequence[Mapping[str, Any]],
     *,
@@ -155,10 +211,13 @@ def index_entities_with_embeddings(
     embedder: Embedder,
     status: str = "Active",
     updated_at: str | None = None,
+    only_ids: set[str] | None = None,
 ) -> list[IndexRecord]:
     """Embed each entity (node + 1-hop) and emit ``loom.nodes`` upsert intents.
 
     Puppy / non-hydra backends have no vector index path (ARCHITECTURE §1.12).
+    When ``only_ids`` is set, still build context from the full entity snapshot
+    but emit upserts only for those ids (1-hop re-embed).
     """
     if meta.backend != "hydra":
         raise ValueError("index_entities_with_embeddings requires backend='hydra'")
@@ -171,6 +230,8 @@ def index_entities_with_embeddings(
         label = str(entity["type"])
         props = dict(entity.get("properties") or {})
         entity_id = entity_stable_id(label, props, schema=schema)
+        if only_ids is not None and entity_id not in only_ids:
+            continue
         context = build_context_text(
             entity,
             relationships=relationships,
@@ -214,3 +275,37 @@ def index_entities_with_embeddings(
             )
         )
     return records
+
+
+def reembed_affected_entities(
+    entities: Sequence[Mapping[str, Any]],
+    *,
+    relationships: Sequence[Mapping[str, Any]],
+    schema: Mapping[str, Any],
+    meta: BatchMeta,
+    embedder: Embedder,
+    changed_entity_ids: set[str] | None = None,
+    changed_relationships: Sequence[Mapping[str, Any]] | None = None,
+    status: str = "Active",
+    updated_at: str | None = None,
+) -> list[IndexRecord]:
+    """Re-embed changed nodes and their 1-hop neighbors (Hydra-only)."""
+    if meta.backend != "hydra":
+        raise ValueError("reembed_affected_entities requires backend='hydra'")
+    targets = collect_reembed_ids(
+        changed_entity_ids=changed_entity_ids,
+        changed_relationships=changed_relationships,
+        entities=entities,
+        relationships=relationships,
+        schema=schema,
+    )
+    return index_entities_with_embeddings(
+        entities,
+        relationships=relationships,
+        schema=schema,
+        meta=meta,
+        embedder=embedder,
+        status=status,
+        updated_at=updated_at,
+        only_ids=targets,
+    )
