@@ -231,6 +231,7 @@ CREATE TABLE loom.er_pending (
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
 | `review` / `review_cli` | `:PendingReview`·`loom.er_pending` 조회/승격/거절 최소 CLI (리뷰 UI 전). 저장소 혼용 금지 · promote=`confirm_manual` + clear-intent · reject=`loom.rejected` · JSON snapshot (`python -m pipeline.review_cli`) |
+| `argo` | Stage1 K8s 오케스트레이션: controller Helm values(`server.enabled=false`·UI off) + Hydra/Puppy `WorkflowTemplate`/`CronWorkflow` (`run_id`·스텝 `retryStrategy`). 매니페스트 SoR=`deploy/k8s/argo/` |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
@@ -266,6 +267,14 @@ CREATE TABLE loom.er_pending (
 
 `make_pending(identity_ambiguous)` · `make_er_pending(validation_*)` 는 거부한다. 임베딩 밴드: high=`0.75` · low=`0.55` (`pipeline.er`).
 
+### Argo Workflows (`pipeline.argo` · `deploy/k8s/argo`)
+
+- Controller: Helm `argo/argo-workflows` + `values-controller.yaml` — **Server/UI 비활성** (`server.enabled=false`). 관측은 `kubectl` / `argo` CLI.
+- Templates: `loom-hydra-stage1` (pre-er → embed-index → er-classify), `loom-puppy-stage1` (deploy-schema only).
+- Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
+- 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
+- Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
+
 ## Commands
 
 ```bash
@@ -276,4 +285,6 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 # 수동 리뷰 CLI
 .venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
+# Argo controller + templates (클러스터)
+bash deploy/k8s/argo/install-controller.sh
 ```

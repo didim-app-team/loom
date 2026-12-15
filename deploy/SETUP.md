@@ -46,6 +46,23 @@ kubectl delete -k deploy/k8s/base
 # loom 스키마는 aura에 남음 — 필요 시: DROP SCHEMA loom CASCADE;
 ```
 
+## Argo Workflows (Stage1 오케스트레이션)
+
+M2: controller만 설치하고 **Server/UI는 끈다**. Workflow는 `loom` NS.
+
+```bash
+bash deploy/k8s/argo/install-controller.sh
+# values: deploy/k8s/argo/values-controller.yaml (server.enabled=false)
+# templates/cron: kubectl apply -k deploy/k8s/argo  (스크립트가 포함)
+```
+
+- Hydra CronWorkflow → `loom-hydra-stage1` (pre-er → embed-index → er-classify)
+- Puppy CronWorkflow → `loom-puppy-stage1` (schema/catalog deploy only)
+- 내구성: 스텝 `retryStrategy` + 파라미터 `run_id` (idempotent MERGE)
+- UI 없음 — `kubectl -n loom get wf,cwf,wftmpl` / `argo` CLI
+
+계약·빌더: `pipeline.argo` ([pipeline/DESIGN.md](../pipeline/DESIGN.md)).
+
 ## 비고
 
 - Hydra는 M0a에서 **`CLOUD_PROVIDER=local`** 단일 노드(PVC). 프로덕션 Helm(S3/TLS)은 이후.

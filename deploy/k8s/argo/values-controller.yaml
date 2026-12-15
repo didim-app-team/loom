@@ -1,0 +1,12 @@
+server:
+  enabled: false
+  ingress:
+    enabled: false
+controller:
+  workflowNamespaces:
+  - loom
+ui:
+  enabled: false
+workflow:
+  serviceAccount:
+    create: true
