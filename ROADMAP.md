@@ -21,6 +21,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | ARCHITECTURE §1 계약 **합의**(사람 사인오프) | 착수 조건 |
 | 2026-12-14 | 파일럿 `backend` = **`hydra`** (Puppy 원천 DB 불필요) | 착수 조건 |
 | 2026-12-14 | ER 중간 밴드 유사도 임계 ≈ **0.75** (낮음 밴드는 구현 시 하한만 분리) | 미결정→확정 |
+| 2026-12-15 | ER 낮은 밴드 하한 = **0.55** (`ER_LOW_SIMILARITY`); mid=`[0.55,0.75)`→Pending, `<0.55`→`loom.rejected` | 미결정→확정 |
 | 2026-12-14 | 파일럿 온톨로지 세트 = **M0 착수 조건**으로 이동 (M0a 게이트에서 제외) | ROADMAP 게이트 |
 | 2026-12-14 | 임베딩 = Ollama **`embeddinggemma-2:270m-mxfp8-text`**, 차원 **768** (`halfvec(768)`) | 미결정→확정 |
 | 2026-12-14 | Hydra 추출 = **C**: 규칙(결정적 필드) + Ollama LLM 스키마 추출(`format` JSON) + normalize/가드. Active 직행 금지(실패→`:PendingReview`). 1차 LLM = 로컬 `gemma4:e2b-mlx` | 미결정→확정 |
@@ -89,7 +90,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] 스키마/`validation` → Hydra `:PendingReview`; ER Pending/`identity_ambiguous` → Postgres `loom` (저장 위치 혼용 금지)
 - [x] 노드 텍스트 + 1홉 관계 텍스트 임베딩 → Postgres `loom` 파생 인덱스
 - [x] ER: `id_keys` 우선 → (이름 등) → 컨텍스트 임베딩; **hard conflict 시 병합 금지**(벡터만으로 Active 병합 금지)
-- [ ] 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(`loom` 테이블)
+- [x] 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(`loom` 테이블)
 - [ ] 인덱스 동기화 메타 `source_version` / `updated_at` — 실패 시 replay 가능
 - [ ] PG: aura NS 우선 · 없으면 aura 동버전 · 스키마 `loom`만
 - [ ] Active 수동 승격; 확정분만 Hydra 일괄 `MERGE` 후 인덱스 동기화

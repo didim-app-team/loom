@@ -1,4 +1,4 @@
-"""Entity resolution: id_keys → name → embedding; hard conflict forbids Active merge."""
+"""Entity resolution: id_keys → name → embedding bands; hard conflict forbids Active merge."""
 
 from __future__ import annotations
 
@@ -6,8 +6,9 @@ import math
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
-# ROADMAP 결정 로그: ER 중간 밴드 유사도 임계 ≈ 0.75
+# ROADMAP 결정 로그: 중간 밴드 상한 ≈ 0.75, 하한 0.55 (구현 시 분리)
 ER_HIGH_SIMILARITY = 0.75
+ER_LOW_SIMILARITY = 0.55
 
 
 @dataclass(frozen=True)
@@ -24,7 +25,7 @@ class ActiveCandidate:
 class ErDecision:
     """ER outcome for one incoming entity against Active candidates."""
 
-    outcome: str  # active_merge | hard_conflict | unmatched
+    outcome: str  # active_merge | hard_conflict | mid_band | rejected | unmatched
     allow_active_merge: bool
     matched_id: str | None = None
     match_via: str | None = None  # id_keys | name | embedding
@@ -81,12 +82,19 @@ def resolve_entity(
     *,
     schema: Mapping[str, Any],
     high_similarity: float = ER_HIGH_SIMILARITY,
+    low_similarity: float = ER_LOW_SIMILARITY,
 ) -> ErDecision:
-    """Resolve one entity: id_keys first, then name, then embedding.
+    """Resolve one entity: id_keys first, then name, then embedding bands.
 
-    Hard conflict (name/embedding hit with different ``id_keys``) sets
-    ``allow_active_merge=False`` — vector alone must not Active-merge over keys.
+    Embedding bands (best same-label candidate with embedding):
+    - ``score >= high`` + different ``id_keys`` → ``hard_conflict`` / ``identity_ambiguous``
+    - ``low <= score < high`` → ``mid_band`` / ``identity_ambiguous`` (ER Pending)
+    - ``score < low`` → ``rejected`` (``loom.rejected``)
+    Hard conflict / mid band never Active-merge on vector alone.
     """
+    if not (0.0 <= low_similarity < high_similarity <= 1.0):
+        raise ValueError("require 0 <= low_similarity < high_similarity <= 1")
+
     label = str(incoming["type"])
     props = dict(incoming.get("properties") or {})
     incoming_keys = _id_key_values(label, props, schema=schema)
@@ -122,21 +130,27 @@ def resolve_entity(
                     reason="identity_ambiguous",
                 )
 
-    # 3) high embedding similarity with conflicting id_keys → hard conflict
+    # 3) embedding bands (best score among same-label candidates with embeddings)
     if incoming_emb is not None:
         best: tuple[ActiveCandidate, float] | None = None
         for cand in same_label:
             if cand.embedding is None:
                 continue
             score = cosine_similarity(incoming_emb, cand.embedding)
-            if score < high_similarity:
-                continue
             if best is None or score > best[1]:
                 best = (cand, score)
         if best is not None:
             cand, score = best
             cand_keys = _id_key_values(cand.label, cand.properties, schema=schema)
-            if cand_keys != incoming_keys:
+            if cand_keys == incoming_keys:
+                return ErDecision(
+                    outcome="active_merge",
+                    allow_active_merge=True,
+                    matched_id=cand.id,
+                    match_via="id_keys",
+                    score=score,
+                )
+            if score >= high_similarity:
                 return ErDecision(
                     outcome="hard_conflict",
                     allow_active_merge=False,
@@ -145,6 +159,23 @@ def resolve_entity(
                     score=score,
                     reason="identity_ambiguous",
                 )
+            if score >= low_similarity:
+                return ErDecision(
+                    outcome="mid_band",
+                    allow_active_merge=False,
+                    matched_id=cand.id,
+                    match_via="embedding",
+                    score=score,
+                    reason="identity_ambiguous",
+                )
+            return ErDecision(
+                outcome="rejected",
+                allow_active_merge=False,
+                matched_id=cand.id,
+                match_via="embedding",
+                score=score,
+                reason="low_similarity",
+            )
 
-    # 4) no merge target — caller may treat as new Active (not merge-into)
+    # 4) no merge/band target — new Active candidate
     return ErDecision(outcome="unmatched", allow_active_merge=True)

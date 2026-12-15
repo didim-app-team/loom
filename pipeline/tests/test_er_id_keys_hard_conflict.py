@@ -166,7 +166,8 @@ def test_high_embedding_with_different_id_keys_forbids_active_merge() -> None:
     assert decision.reason == "identity_ambiguous"
 
 
-def test_embedding_below_threshold_without_name_is_unmatched() -> None:
+def test_embedding_orthogonal_is_low_band_rejected() -> None:
+    """Best embedding below low band → Rejected (not new Active)."""
     schema = _schema()
     decision = resolve_entity(
         _incoming(ext_id="p-2", name="Bob", embedding=[1.0, 0.0, 0.0]),
@@ -180,9 +181,12 @@ def test_embedding_below_threshold_without_name_is_unmatched() -> None:
         ],
         schema=schema,
     )
-    assert decision.outcome == "unmatched"
-    assert decision.allow_active_merge is True  # new Active candidate, not a merge-into
-    assert decision.matched_id is None
+    assert decision.outcome == "rejected"
+    assert decision.allow_active_merge is False
+    assert decision.matched_id == "Person:p-1"
+    assert decision.reason == "low_similarity"
+    assert decision.score is not None
+    assert decision.score < ER_HIGH_SIMILARITY
 
 
 def test_hard_conflict_routes_to_er_pending_not_active() -> None:
