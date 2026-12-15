@@ -18,6 +18,21 @@ _MCP_TOOLS = (
     "run_cypher",
 )
 
+# ARCHITECTURE §5.4 / compiler DESIGN extract_schema.pending_review_policy
+# Schema/validation → Hydra :PendingReview; identity_ambiguous → ER Pending (Postgres).
+_PENDING_REVIEW_POLICY: dict[str, str | bool] = {
+    "unknown_type": "pending_review",
+    "unknown_relationship": "pending_review",
+    "validation_failure": "pending_review",
+    "identity_ambiguous": "er_pending",
+    "discard": False,
+}
+
+
+def pending_review_policy() -> dict[str, str | bool]:
+    """Reason → routing for extract_schema (schema/validation vs ER Pending)."""
+    return dict(_PENDING_REVIEW_POLICY)
+
 
 def artifact_root(
     *,
