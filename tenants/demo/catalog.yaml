@@ -2,7 +2,7 @@
 # 계약: ARCHITECTURE §3 — backend는 hydra | puppy 중 하나만. Canonical에 backend/mappings 금지.
 
 tenant_id: demo
-ontology_version: "0.1.0"   # ontology/examples/minimal.yaml 과 동일 핀
+ontology_version: "0.1.0"   # ontology/pilot.yaml 과 동일 핀
 backend: hydra
 
 # hydra: 원천 DB 매핑 없음 — Pipeline이 추출·Hydra 적재만 수행 (Puppy sources/mappings 불필요)

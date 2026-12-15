@@ -63,7 +63,7 @@ compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings.
 - [x] 파일럿 최소 entities / relationships 세트 확정 — `Person`·`Organization` + `WORKS_AT` (2026-12-15 결정 로그)
 - [x] 파일럿 Canonical YAML (`ontology/pilot.yaml`, `ontology_version: "0.1.0"`)
 - [x] demo `tenants/<id>/catalog.yaml` (`backend: hydra`, mappings 빈 값 — Puppy 불필요) — 2026-12-15
-- [ ] ARCHITECTURE/examples와 정합 확인
+- [x] ARCHITECTURE/examples와 정합 확인 — §3 예제 = `ontology/pilot.yaml` = `ontology/examples/minimal.yaml` (`0.1.0` · Person·Organization·WORKS_AT); `ontology/check_pilot_alignment.py` (2026-12-15)
 
 ---
 

@@ -132,4 +132,6 @@ actions:
 
 ## Commands
 
-(코드 없음 — 구현 마일스톤에서 추가)
+```bash
+python3 ontology/check_pilot_alignment.py   # ARCHITECTURE §3 · pilot.yaml · examples/minimal.yaml 정합
+```
