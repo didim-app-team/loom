@@ -201,6 +201,7 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
 | Rejected | 유사도가 낮은 밴드(또는 수동 거절) | `loom` 스키마 별도 테이블에 보관. 그래프 Active에 넣지 않음 |
 
 스키마/`validation` pending과 ER Pending·Rejected는 폐기하지 않는다. Active 승격은 수동이다.
+**저장 위치 혼용 금지:** 스키마/`validation`(`unknown_*` · `validation_failure`)는 Hydra `:PendingReview`만; `identity_ambiguous`(ER Pending)와 Rejected는 Postgres `loom`만(상세 DDL·write-intent: [pipeline/DESIGN.md](pipeline/DESIGN.md)).
 
 ### 5.5 적재·인덱스 경계
 

@@ -44,5 +44,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M2** (`pipeline/` TDD). M0/M0a·M1 완료. Hydra pre-ER(ingest→extract→normalize→스키마/검증 pending) 착수.
+현재 프로젝트는 **M2** (`pipeline/` TDD). M0/M0a·M1 완료. Hydra pre-ER + 저장 분리(스키마/`validation`→`:PendingReview`, `identity_ambiguous`→Postgres `loom`) 완료; 임베딩·ER 밴드 다음.
 

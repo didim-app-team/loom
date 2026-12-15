@@ -191,10 +191,21 @@ CREATE TABLE loom.er_pending (
 | `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
 | `extract` | 규칙(`extract_hints` 별칭·fields) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
 | `normalize` | `unknown_type` / `unknown_relationship` / `validation_failure` → pending |
-| `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) |
-| `hydra_path.run_hydra_pre_er` | ingest→extract→normalize 오케스트레이션 (ER·Active MERGE 없음) |
+| `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) — 스키마/`validation`만 |
+| `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
+| `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
+| `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 
 통과분(`ok_entities` / `ok_relationships`)은 이후 임베딩·ER 체크리스트에서 소비한다. LLM 결과를 Active에 직행시키지 않는다.
+
+### 저장 위치 분리 (혼용 금지)
+
+| reason | storage | write-intent |
+|--------|---------|--------------|
+| `unknown_type` / `unknown_relationship` / `validation_failure` | Hydra `:PendingReview` | `storage=pending_review` + Cypher MERGE |
+| `identity_ambiguous` | Postgres `loom` | `storage=er_pending` + `loom.nodes`/`loom.er_pending` upsert |
+
+`make_pending(identity_ambiguous)` · `make_er_pending(validation_*)` 는 거부한다. 밴드 판정(임베딩 점수)은 후속 체크리스트.
 
 ## Commands
 
