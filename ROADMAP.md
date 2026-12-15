@@ -72,7 +72,7 @@ compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings.
 golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / mcp descriptors; `backend`별 산출물 분기. **Python 모노레포** 패키징(루트 `pyproject`/워크스페이스 + `.venv`) 골격 포함.
 
 - [x] Python 모노레포 골격 (`compiler` 패키지 · pytest · `.venv` · Commands 기록)
-- [ ] 임의/`복합` `id_keys` 파라미터 바인딩 일반화
+- [x] 임의/`복합` `id_keys` 파라미터 바인딩 일반화
 - [ ] `tenant_id`를 hydra 템플릿·descriptors에 반영
 - [ ] `pending_review_policy`에 `identity_ambiguous` 포함 (스키마/`validation`과 분리 — ARCHITECTURE §5.4)
 - [ ] `backend: hydra` → extract_schema + hydra_load_templates + mcp descriptors

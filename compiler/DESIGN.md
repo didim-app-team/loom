@@ -118,6 +118,18 @@ M0~M4 범위 밖. Action 레이어 도입 시 `mcp_tool_descriptors`에 `actions
 - **테넌트 catalog에 바인딩된 액션만** `mcp_tool_descriptors`에 발행한다(미바인딩 액션은 비활성).
 - `backend: puppy`이면 `mappings`에 포함된 entity의 액션만 허용한다.
 
+## id_keys 바인딩 API
+
+`compiler.id_keys` — 키 목록을 순회해 MERGE map / 노드·관계 템플릿을 만든다.
+
+| 함수 | 역할 |
+|------|------|
+| `merge_map_props(id_keys, keys_path=…)` | `tenant_id` + `keys_path.<name>` map fragment |
+| `node_merge_template(label, id_keys)` | `UNWIND` + `MERGE` 노드 + `SET` |
+| `relationship_merge_template(…)` | from/to `id_keys` → `row.from_keys` / `row.to_keys` MATCH 후 엣지 `MERGE` |
+
+빈 `id_keys`는 `ValueError`. 전체 `hydra_load_templates` 산출물 조립은 후속 M1 항목.
+
 ## Commands
 
 루트 `.venv` (Python ≥3.12). `ensurepip` 없는 호스트는 `uv venv`로 생성.
