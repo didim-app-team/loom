@@ -93,6 +93,14 @@ flowchart TD
 재계산 트리거: 노드 변경 또는 **이웃 1홉** 변경 시 해당 노드(및 정책상 이웃) 재임베딩.  
 일일 배치에서 1홉 텍스트는 당 배치의 관계 후보/직전 Active 스냅샷을 쓰며, Active MERGE 이후 인덱스를 맞춰 다음 배치에 반영한다.
 
+### 인덱스 동기화 메타 · replay (`pipeline.index_sync`)
+
+`loom.nodes` 행의 `source_version` / `updated_at`(ARCHITECTURE §5.5)로 테넌트 watermark(`IndexSyncCursor`)를 둔다.
+
+- `plan_index_sync` — cursor·기존 행 메타보다 뒤처진 upsert는 skip; 메타 누락은 `IndexSyncError`
+- `apply_index_sync` — writer 성공분만 cursor 전진; 부분 실패 시 `failed_at_id` + 성공 watermark 유지
+- `replay_index_sync` — 같은 입력·cursor로 잔여만 재적용 (완료 후 noop)
+
 ### `loom.*` DDL 초안
 
 임베딩: Ollama `embeddinggemma-2:270m-mxfp8-text`, 차원 **768** (`embed_model_key`에 모델명 기록). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
@@ -201,9 +209,18 @@ CREATE TABLE loom.er_pending (
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`) |
+| `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
+
+### 인덱스 동기화 · replay
+
+- 모든 `loom.nodes` upsert row는 **`source_version` + `updated_at`** 를 갖는다 (`loom_index`).
+- `IndexSyncCursor(tenant_id, source_version, updated_at)` 는 테넌트별 **마지막 성공 적용** watermark.
+- 비교 키: `(updated_at, source_version)` 사전식(ISO-8601 `updated_at` 우선).
+- `plan_index_sync` / `apply_index_sync`: cursor 이하·또는 existing row meta가 incoming을 덮으면 skip.
+- writer 중 실패 → 성공분까지만 cursor 전진; `replay_index_sync`가 잔여만 재적용 (ARCHITECTURE §5.5).
 
 ### 저장 위치 분리 (혼용 금지)
 
