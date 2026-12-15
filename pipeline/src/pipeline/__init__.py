@@ -1,5 +1,17 @@
 """Stage1 Pipeline — Hydra ingest/extract/normalize (pre-ER) and later ER paths."""
 
+from pipeline.active import (
+    STORAGE_HYDRA_ACTIVE,
+    ActiveLoadError,
+    ActiveLoadResult,
+    ActiveMergeBatch,
+    ActiveMergePlan,
+    ConfirmedActive,
+    confirm_from_er,
+    confirm_manual,
+    merge_confirmed_then_sync,
+    plan_active_merge,
+)
 from pipeline.embed import EMBED_DIM, EMBED_MODEL_KEY, EmbedDimensionError, embed_text
 from pipeline.er import (
     ER_HIGH_SIMILARITY,
@@ -59,8 +71,13 @@ __all__ = [
     "AURA_PG_CLUSTER",
     "AURA_POOLER_HOST",
     "ActiveCandidate",
+    "ActiveLoadError",
+    "ActiveLoadResult",
+    "ActiveMergeBatch",
+    "ActiveMergePlan",
     "AuraPgObservation",
     "BatchMeta",
+    "ConfirmedActive",
     "CnpgInstallPlan",
     "EMBED_DIM",
     "EMBED_MODEL_KEY",
@@ -82,6 +99,7 @@ __all__ = [
     "PgTargetError",
     "RejectedRecord",
     "STORAGE_ER_PENDING",
+    "STORAGE_HYDRA_ACTIVE",
     "STORAGE_LOOM_INDEX",
     "STORAGE_PENDING_REVIEW",
     "STORAGE_REJECTED",
@@ -90,6 +108,8 @@ __all__ = [
     "apply_index_sync",
     "assert_loom_table",
     "build_context_text",
+    "confirm_from_er",
+    "confirm_manual",
     "cosine_similarity",
     "embed_text",
     "index_entities_with_embeddings",
@@ -97,7 +117,9 @@ __all__ = [
     "loom_schema_ddl",
     "make_er_pending",
     "make_rejected",
+    "merge_confirmed_then_sync",
     "parse_postgres_major",
+    "plan_active_merge",
     "plan_index_sync",
     "qualify_loom_table",
     "replay_index_sync",

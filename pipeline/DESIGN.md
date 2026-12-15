@@ -26,16 +26,18 @@ flowchart TD
   In --> Ext --> Norm --> SchemaSplit
   SchemaSplit -->|unknown_or_validation| SchemaPending
   SchemaSplit -->|ok| Embed --> ER
-  ER -->|high_or_id_keys| Active --> SyncIdx
+  ER -->|allow_merge| Confirm
   ER -->|mid_band| ErPending
   ER -->|low_band| Rejected
+  ErPending -->|manual_promote| Confirm
+  Confirm[ConfirmedActive] --> Active --> SyncIdx
 ```
 
 1. Ingest → Extract → Normalize(`id_keys`, 타입)
 2. 스키마/검증 실패 → Hydra `:PendingReview` (`unknown_*` / `validation_failure`)
 3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
-4. 확정분만 Hydra Active `MERGE` 후 Postgres 파생 인덱스 동기화
-5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동**
+4. **확정분**(`confirm_from_er` / `confirm_manual`)만 Hydra Active 일괄 `MERGE` 후 Postgres 인덱스 동기화 (`pipeline.active`)
+5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동** (`confirm_manual`; CLI는 후속 ROADMAP)
 6. Rejected는 **`loom` 스키마 별도 테이블**에 보관 (파일 아님)
 
 ### Extract (Hydra) — 확정: 경로 C
@@ -194,10 +196,12 @@ CREATE TABLE loom.er_pending (
 
 ## Hydra 적재
 
-- 템플릿의 `tenant_id`·복합 `id_keys` 바인딩을 그대로 사용
-- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전)
+- 템플릿의 `tenant_id`·복합 `id_keys` 바인딩을 그대로 사용 (`compiler` `hydra_load_templates`)
+- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`
+- **확정분만** MERGE: ER `allow_active_merge` → `confirm_from_er`; Pending → `confirm_manual`. 미확정·Rejected 거부
+- `merge_confirmed_then_sync`: MERGE writer 성공 후에만 `apply_index_sync`; MERGE 실패 시 인덱스 전진 없음
+- 인덱스 레코드 id는 확정 entity_id 집합의 부분집합이어야 함
 - 배치 크기·타임아웃은 self-host 한도에 맞춤
-- 적재 성공분 → Postgres 인덱스 upsert
 
 ## 관측
 
@@ -222,6 +226,7 @@ CREATE TABLE loom.er_pending (
 | `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
+| `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
