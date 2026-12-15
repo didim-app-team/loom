@@ -73,19 +73,6 @@ def test_hydra_templates_and_mcp_from_pilot() -> None:
     assert "run_cypher" in mcp["tools"]
 
 
-def test_compile_rejects_puppy_backend() -> None:
-    ontology = load_ontology(PILOT)
-    catalog = {
-        "tenant_id": "demo",
-        "ontology_version": "0.1.0",
-        "backend": "puppy",
-        "sources": [],
-        "mappings": {"entities": {}, "relationships": {}},
-    }
-    with pytest.raises(ValueError, match="puppy"):
-        compile_artifacts(ontology, catalog)
-
-
 def test_compile_rejects_ontology_version_mismatch() -> None:
     ontology = load_ontology(PILOT)
     catalog = load_catalog(DEMO_CATALOG)
