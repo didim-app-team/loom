@@ -197,7 +197,7 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
 |-----------------|------|-------------|
 | `unknown_type` / `unknown_relationship` | 온톨로지에 없는 타입·관계 | Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡. 격리: `:PendingReview` + `tenant_id` |
 | `validation_failure` | 필수 키 누락·타입 불일치 등 | `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입. 격리: `:PendingReview` + `tenant_id` |
-| `identity_ambiguous` (ER Pending) | `id_keys` 불일치·벡터 유사도가 중간 밴드 | **수동** Active 승격 또는 Rejected. Active 본그래프를 오염시키지 않음 |
+| `identity_ambiguous` (ER Pending) | `id_keys` 불일치·이름/벡터 후보가 다른 Active를 가리킴(하드 충돌) 또는 벡터 유사도 중간 밴드 | **수동** Active 승격 또는 Rejected. Active 본그래프를 오염시키지 않음. **벡터만으로 Active 병합 금지** (`id_keys` 정확 매칭만 Active merge) |
 | Rejected | 유사도가 낮은 밴드(또는 수동 거절) | `loom` 스키마 별도 테이블에 보관. 그래프 Active에 넣지 않음 |
 
 스키마/`validation` pending과 ER Pending·Rejected는 폐기하지 않는다. Active 승격은 수동이다.

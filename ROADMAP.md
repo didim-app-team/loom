@@ -88,7 +88,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] Hydra: ingest → extract → normalize → 스키마/검증 pending 경로
 - [x] 스키마/`validation` → Hydra `:PendingReview`; ER Pending/`identity_ambiguous` → Postgres `loom` (저장 위치 혼용 금지)
 - [x] 노드 텍스트 + 1홉 관계 텍스트 임베딩 → Postgres `loom` 파생 인덱스
-- [ ] ER: `id_keys` 우선 → (이름 등) → 컨텍스트 임베딩; **hard conflict 시 병합 금지**(벡터만으로 Active 병합 금지)
+- [x] ER: `id_keys` 우선 → (이름 등) → 컨텍스트 임베딩; **hard conflict 시 병합 금지**(벡터만으로 Active 병합 금지)
 - [ ] 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(`loom` 테이블)
 - [ ] 인덱스 동기화 메타 `source_version` / `updated_at` — 실패 시 replay 가능
 - [ ] PG: aura NS 우선 · 없으면 aura 동버전 · 스키마 `loom`만
