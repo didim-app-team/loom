@@ -67,15 +67,17 @@ flowchart TD
 
 1. `id_keys` 정확 매칭(동일 label) → Active 병합 (`active_merge`, `match_via=id_keys`)
 2. 이름 등 어휘 후보(동일 label · 비어 있지 않은 `name` 정규화 일치)
-3. 컨텍스트 임베딩 코사인 유사도 + 타입(label) 일치 (고밴드 임계 ≈ **0.75**, ROADMAP 결정 로그)
-4. **hard conflict** — 이름/임베딩이 기존 Active를 가리키지만 `id_keys`가 다르면 **Active 병합 금지** (`hard_conflict` → `identity_ambiguous` / ER Pending). 벡터만으로 충돌을 덮어 Active MERGE 하지 않는다.
-5. 후보 없음 → `unmatched` (신규 Active 후보; 중간/낮은 밴드·Rejected는 후속 체크리스트)
+3. 컨텍스트 임베딩 코사인 유사도 + 타입(label) 일치. 밴드 임계: 상한 ≈ **0.75** (`ER_HIGH_SIMILARITY`), 하한 **0.55** (`ER_LOW_SIMILARITY`) — ROADMAP 결정 로그
+4. **hard conflict** — 이름 일치 또는 고밴드(`score >= 0.75`) 임베딩이 기존 Active를 가리키지만 `id_keys`가 다르면 **Active 병합 금지** (`hard_conflict` → `identity_ambiguous` / ER Pending). 벡터만으로 충돌을 덮어 Active MERGE 하지 않는다.
+5. **중간 밴드** (`0.55 <= score < 0.75`) → `mid_band` / `identity_ambiguous` → Postgres ER Pending (`make_er_pending`)
+6. **낮은 밴드** (`score < 0.55`, 임베딩 후보 존재) → `rejected` / `low_similarity` → **`loom.rejected`** (`make_rejected`)
+7. 임베딩 후보 없음 → `unmatched` (신규 Active 후보)
 
 | 밴드 | 결과 | 보관 |
 |------|------|------|
 | 확정 (`id_keys` 일치; 또는 충돌 없는 확정분) | Active | Hydra 본그래프 + Postgres 인덱스 `status=Active` |
 | hard conflict / 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
-| 낮음 / 수동 거절 | Rejected | **`loom` 스키마 별도 테이블** (그래프 Active 미반영) |
+| 낮음 / 수동 거절 | Rejected | **`loom.rejected`** (그래프 Active 미반영) |
 
 ## 임베딩·Postgres 파생 인덱스 — Hydra만
 
@@ -195,10 +197,11 @@ CREATE TABLE loom.er_pending (
 | `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) — 스키마/`validation`만 |
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
+| `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`) |
-| `er` | Active 후보 대비 `id_keys`→이름→임베딩 우선 판정; hard conflict 시 `allow_active_merge=False` (+ 선택 `make_er_pending`) |
+| `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
@@ -208,8 +211,9 @@ CREATE TABLE loom.er_pending (
 |--------|---------|--------------|
 | `unknown_type` / `unknown_relationship` / `validation_failure` | Hydra `:PendingReview` | `storage=pending_review` + Cypher MERGE |
 | `identity_ambiguous` | Postgres `loom` | `storage=er_pending` + `loom.nodes`/`loom.er_pending` upsert |
+| `low_similarity` (Rejected) | Postgres `loom.rejected` | `storage=rejected` + `loom.rejected` insert |
 
-`make_pending(identity_ambiguous)` · `make_er_pending(validation_*)` 는 거부한다. 밴드 판정(임베딩 점수)은 후속 체크리스트.
+`make_pending(identity_ambiguous)` · `make_er_pending(validation_*)` 는 거부한다. 임베딩 밴드: high=`0.75` · low=`0.55` (`pipeline.er`).
 
 ## Commands
 

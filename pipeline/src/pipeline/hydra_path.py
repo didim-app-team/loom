@@ -35,8 +35,8 @@ def run_hydra_pre_er(
 ) -> HydraPreErResult:
     """Run Stage1 through schema/validation split (no ER / Active MERGE).
 
-    Optional ``er_pending_inputs`` attach Postgres ER Pending records (mid-band
-    placeholders until full ER bands land). They never become ``:PendingReview``.
+    Optional ``er_pending_inputs`` attach Postgres ER Pending records
+    (``identity_ambiguous`` / mid-band). They never become ``:PendingReview``.
     """
     if meta.backend != "hydra":
         raise ValueError("run_hydra_pre_er requires backend='hydra'")

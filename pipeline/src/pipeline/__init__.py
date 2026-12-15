@@ -3,6 +3,7 @@
 from pipeline.embed import EMBED_DIM, EMBED_MODEL_KEY, EmbedDimensionError, embed_text
 from pipeline.er import (
     ER_HIGH_SIMILARITY,
+    ER_LOW_SIMILARITY,
     ActiveCandidate,
     ErDecision,
     cosine_similarity,
@@ -17,6 +18,7 @@ from pipeline.loom_index import (
     build_context_text,
     index_entities_with_embeddings,
 )
+from pipeline.rejected import STORAGE_REJECTED, RejectedRecord, make_rejected
 from pipeline.storage_route import (
     STORAGE_ER_PENDING,
     STORAGE_PENDING_REVIEW,
@@ -31,6 +33,7 @@ __all__ = [
     "EMBED_DIM",
     "EMBED_MODEL_KEY",
     "ER_HIGH_SIMILARITY",
+    "ER_LOW_SIMILARITY",
     "EmbedDimensionError",
     "ErDecision",
     "ErPendingRecord",
@@ -38,9 +41,11 @@ __all__ = [
     "HydraPreErResult",
     "IndexRecord",
     "IngestDocument",
+    "RejectedRecord",
     "STORAGE_ER_PENDING",
     "STORAGE_LOOM_INDEX",
     "STORAGE_PENDING_REVIEW",
+    "STORAGE_REJECTED",
     "StorageMixError",
     "build_context_text",
     "cosine_similarity",
@@ -48,6 +53,7 @@ __all__ = [
     "index_entities_with_embeddings",
     "ingest_documents",
     "make_er_pending",
+    "make_rejected",
     "resolve_entity",
     "route_reason",
     "run_hydra_pre_er",
