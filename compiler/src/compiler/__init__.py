@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from compiler.artifacts import (
+    artifact_root,
+    hydra_load_templates,
+    mcp_tool_descriptors,
+)
 from compiler.id_keys import (
     merge_map_props,
     node_merge_template,
+    pending_review_merge_template,
     relationship_merge_template,
 )
 
@@ -12,7 +18,11 @@ __version__ = "0.0.0"
 
 __all__ = [
     "__version__",
+    "artifact_root",
+    "hydra_load_templates",
+    "mcp_tool_descriptors",
     "merge_map_props",
     "node_merge_template",
+    "pending_review_merge_template",
     "relationship_merge_template",
 ]
