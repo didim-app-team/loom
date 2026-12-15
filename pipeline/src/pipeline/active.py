@@ -127,7 +127,7 @@ def confirm_manual(
     schema: Mapping[str, Any],
     reason: str | None = None,
 ) -> ConfirmedActive:
-    """Manual Active promotion (ER Pending → confirmed). CLI is a later ROADMAP item."""
+    """Manual Active promotion (ER Pending → confirmed). See ``pipeline.review`` CLI."""
     label = str(entity["type"])
     props = dict(entity.get("properties") or {})
     entity_id = entity_stable_id(label, props, schema=schema)

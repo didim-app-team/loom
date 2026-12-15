@@ -37,7 +37,7 @@ flowchart TD
 2. 스키마/검증 실패 → Hydra `:PendingReview` (`unknown_*` / `validation_failure`)
 3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
 4. **확정분**(`confirm_from_er` / `confirm_manual`)만 Hydra Active 일괄 `MERGE` 후 Postgres 인덱스 동기화 (`pipeline.active`)
-5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동** (`confirm_manual`; CLI는 후속 ROADMAP)
+5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동** (`confirm_manual` / `pipeline.review` CLI)
 6. Rejected는 **`loom` 스키마 별도 테이블**에 보관 (파일 아님)
 
 ### Extract (Hydra) — 확정: 경로 C
@@ -227,8 +227,23 @@ CREATE TABLE loom.er_pending (
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
+| `review` / `review_cli` | `:PendingReview`·`loom.er_pending` 조회/승격/거절 최소 CLI (리뷰 UI 전). 저장소 혼용 금지 · promote=`confirm_manual` + clear-intent · reject=`loom.rejected` · JSON snapshot (`python -m pipeline.review_cli`) |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
+
+### 수동 리뷰 CLI (`pipeline.review_cli`)
+
+스냅샷 JSON(테스트·오프라인)으로 큐를 다룬다. live Hydra/PG 드라이버는 후속.
+
+```bash
+.venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
+.venv/bin/python -m pipeline.review_cli promote --snapshot @queue.json --storage er_pending --id 'Person:x'
+.venv/bin/python -m pipeline.review_cli reject --snapshot @queue.json --storage pending_review --id '<fingerprint>' --reason manual_reject
+```
+
+- `list` — Hydra pending + ER pending을 한 큐로(storage 필드 유지)
+- `promote` — ER는 속성으로 `confirm_manual`; `:PendingReview`는 `--entity` 보정 JSON 필수
+- `reject` — `make_rejected` → `loom.rejected` + 원본 clear-intent (`DETACH DELETE` 또는 er_pending/nodes delete)
 
 ### 인덱스 동기화 · replay
 
@@ -256,4 +271,6 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest pipeline/tests
 # 또는 전체
 .venv/bin/pytest
+# 수동 리뷰 CLI
+.venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
 ```
