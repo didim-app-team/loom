@@ -42,5 +42,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M0a 착수** (OrbStack K8s 인프라 스모크). 런타임 Python 코드는 M1부터.
+현재 프로젝트는 **M0** (파일럿 Canonical YAML + demo catalog). 런타임 Python 코드는 M1부터.
 
