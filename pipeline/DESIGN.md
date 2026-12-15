@@ -195,8 +195,10 @@ CREATE TABLE loom.er_pending (
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
+| `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
+| `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`) |
 
-통과분(`ok_entities` / `ok_relationships`)은 이후 임베딩·ER 체크리스트에서 소비한다. LLM 결과를 Active에 직행시키지 않는다.
+통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER 체크리스트에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
 ### 저장 위치 분리 (혼용 금지)
 

@@ -1,0 +1,216 @@
+"""Node + 1-hop context embedding → Postgres ``loom.nodes`` derived index intents."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Mapping, Sequence
+
+from pipeline.embed import EMBED_MODEL_KEY, Embedder, embed_text
+from pipeline.types import BatchMeta
+
+STORAGE_LOOM_INDEX = "loom_index"
+
+
+@dataclass
+class IndexRecord:
+    id: str
+    label: str
+    tenant_id: str
+    status: str
+    context_text: str
+    embedding: list[float]
+    embed_model_key: str
+    source_version: str
+    run_id: str
+    ontology_version: str
+    name: str | None
+    updated_at: str
+    write_intent: dict[str, Any] = field(default_factory=dict)
+
+
+def entity_stable_id(
+    label: str,
+    properties: Mapping[str, Any],
+    *,
+    schema: Mapping[str, Any],
+) -> str:
+    """Stable graph/index id from label + ``id_keys`` values."""
+    entities = schema.get("entities") or {}
+    spec = entities.get(label) or {}
+    id_keys = list(spec.get("id_keys") or ())
+    if not id_keys:
+        raise ValueError(f"entities[{label!r}] missing id_keys")
+    parts: list[str] = []
+    for key in id_keys:
+        if key not in properties or properties[key] is None or properties[key] == "":
+            raise ValueError(f"missing id_keys value {key!r} for {label}")
+        parts.append(str(properties[key]))
+    return f"{label}:{':'.join(parts)}"
+
+
+def _entity_key_tuple(
+    label: str,
+    keys: Mapping[str, Any],
+    *,
+    schema: Mapping[str, Any],
+) -> tuple[str, ...]:
+    entities = schema.get("entities") or {}
+    spec = entities.get(label) or {}
+    id_keys = list(spec.get("id_keys") or ())
+    return (label, *(str(keys[k]) for k in id_keys))
+
+
+def _format_props(properties: Mapping[str, Any]) -> str:
+    parts: list[str] = []
+    for key in sorted(properties):
+        value = properties[key]
+        if value is None:
+            continue
+        parts.append(f"{key}={value}")
+    return " ".join(parts)
+
+
+def _format_entity_line(label: str, properties: Mapping[str, Any]) -> str:
+    props = _format_props(properties)
+    return f"{label} {props}".strip()
+
+
+def _neighbor_line(
+    *,
+    rel_type: str,
+    direction: str,
+    neighbor_label: str,
+    neighbor_props: Mapping[str, Any],
+) -> str:
+    arrow = "->" if direction == "out" else "<-"
+    return f"{rel_type} {arrow} {_format_entity_line(neighbor_label, neighbor_props)}"
+
+
+def build_context_text(
+    entity: Mapping[str, Any],
+    *,
+    relationships: Sequence[Mapping[str, Any]],
+    entities: Sequence[Mapping[str, Any]],
+    schema: Mapping[str, Any],
+) -> str:
+    """Node property text plus 1-hop relationship + neighbor text."""
+    label = str(entity["type"])
+    props = dict(entity.get("properties") or {})
+    self_key = _entity_key_tuple(label, props, schema=schema)
+
+    by_key: dict[tuple[str, ...], Mapping[str, Any]] = {}
+    for ent in entities:
+        elabel = str(ent["type"])
+        eprops = dict(ent.get("properties") or {})
+        by_key[_entity_key_tuple(elabel, eprops, schema=schema)] = ent
+
+    lines = [_format_entity_line(label, props)]
+    for rel in relationships:
+        rel_type = str(rel["type"])
+        from_type = str(rel["from_type"])
+        to_type = str(rel["to_type"])
+        from_keys = dict(rel.get("from_keys") or {})
+        to_keys = dict(rel.get("to_keys") or {})
+        from_key = _entity_key_tuple(from_type, from_keys, schema=schema)
+        to_key = _entity_key_tuple(to_type, to_keys, schema=schema)
+
+        if self_key == from_key:
+            neighbor = by_key.get(to_key)
+            neighbor_props = (
+                dict(neighbor.get("properties") or {}) if neighbor is not None else to_keys
+            )
+            lines.append(
+                _neighbor_line(
+                    rel_type=rel_type,
+                    direction="out",
+                    neighbor_label=to_type,
+                    neighbor_props=neighbor_props,
+                )
+            )
+        elif self_key == to_key:
+            neighbor = by_key.get(from_key)
+            neighbor_props = (
+                dict(neighbor.get("properties") or {})
+                if neighbor is not None
+                else from_keys
+            )
+            lines.append(
+                _neighbor_line(
+                    rel_type=rel_type,
+                    direction="in",
+                    neighbor_label=from_type,
+                    neighbor_props=neighbor_props,
+                )
+            )
+    return "\n".join(lines)
+
+
+def index_entities_with_embeddings(
+    entities: Sequence[Mapping[str, Any]],
+    *,
+    relationships: Sequence[Mapping[str, Any]],
+    schema: Mapping[str, Any],
+    meta: BatchMeta,
+    embedder: Embedder,
+    status: str = "Active",
+    updated_at: str | None = None,
+) -> list[IndexRecord]:
+    """Embed each entity (node + 1-hop) and emit ``loom.nodes`` upsert intents.
+
+    Puppy / non-hydra backends have no vector index path (ARCHITECTURE §1.12).
+    """
+    if meta.backend != "hydra":
+        raise ValueError("index_entities_with_embeddings requires backend='hydra'")
+    if status not in ("Active", "Pending"):
+        raise ValueError("status must be 'Active' or 'Pending'")
+
+    now = updated_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    records: list[IndexRecord] = []
+    for entity in entities:
+        label = str(entity["type"])
+        props = dict(entity.get("properties") or {})
+        entity_id = entity_stable_id(label, props, schema=schema)
+        context = build_context_text(
+            entity,
+            relationships=relationships,
+            entities=entities,
+            schema=schema,
+        )
+        embedding = embed_text(context, embedder=embedder)
+        row = {
+            "tenant_id": meta.tenant_id,
+            "id": entity_id,
+            "label": label,
+            "name": props.get("name"),
+            "status": status,
+            "embedding": embedding,
+            "embed_model_key": EMBED_MODEL_KEY,
+            "context_text": context,
+            "source_version": meta.source_version,
+            "run_id": meta.run_id,
+            "ontology_version": meta.ontology_version,
+            "updated_at": now,
+        }
+        write_intent: dict[str, Any] = {
+            "storage": STORAGE_LOOM_INDEX,
+            "nodes_upsert": {"table": "loom.nodes", "row": row},
+        }
+        records.append(
+            IndexRecord(
+                id=entity_id,
+                label=label,
+                tenant_id=meta.tenant_id,
+                status=status,
+                context_text=context,
+                embedding=embedding,
+                embed_model_key=EMBED_MODEL_KEY,
+                source_version=meta.source_version,
+                run_id=meta.run_id,
+                ontology_version=meta.ontology_version,
+                name=props.get("name") if isinstance(props.get("name"), str) else None,
+                updated_at=now,
+                write_intent=write_intent,
+            )
+        )
+    return records

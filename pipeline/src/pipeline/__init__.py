@@ -1,8 +1,15 @@
 """Stage1 Pipeline — Hydra ingest/extract/normalize (pre-ER) and later ER paths."""
 
+from pipeline.embed import EMBED_DIM, EMBED_MODEL_KEY, EmbedDimensionError, embed_text
 from pipeline.er_pending import ErPendingRecord, make_er_pending
 from pipeline.hydra_path import HydraPreErResult, run_hydra_pre_er
 from pipeline.ingest import IngestDocument, ingest_documents
+from pipeline.loom_index import (
+    STORAGE_LOOM_INDEX,
+    IndexRecord,
+    build_context_text,
+    index_entities_with_embeddings,
+)
 from pipeline.storage_route import (
     STORAGE_ER_PENDING,
     STORAGE_PENDING_REVIEW,
@@ -13,13 +20,21 @@ from pipeline.types import BatchMeta, ExtractPayload
 
 __all__ = [
     "BatchMeta",
+    "EMBED_DIM",
+    "EMBED_MODEL_KEY",
+    "EmbedDimensionError",
     "ErPendingRecord",
     "ExtractPayload",
     "HydraPreErResult",
+    "IndexRecord",
     "IngestDocument",
     "STORAGE_ER_PENDING",
+    "STORAGE_LOOM_INDEX",
     "STORAGE_PENDING_REVIEW",
     "StorageMixError",
+    "build_context_text",
+    "embed_text",
+    "index_entities_with_embeddings",
     "ingest_documents",
     "make_er_pending",
     "route_reason",
