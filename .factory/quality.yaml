@@ -1,0 +1,18 @@
+# Factory QA/AA/TA gates for loom (M0a). Criteria live here; skills own how-to.
+# Missing optional blocks → that schedule/gate skips with reason.
+
+e2e:
+  # Post-deploy readiness (no re-apply). Full Cypher/schema smoke is CD via apply-host.
+  command: bash deploy/scripts/verify-m0a.sh
+
+security:
+  command: bash deploy/scripts/check-security.sh
+
+clean_code:
+  command: kubectl kustomize deploy/k8s/base >/dev/null
+  focus_paths: ["deploy/k8s/", "deploy/scripts/", ".factory/"]
+  exclude_paths: []
+  max_findings: 5
+
+deploy:
+  environments: [test, production]
