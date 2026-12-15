@@ -1,4 +1,7 @@
-"""Build ``:PendingReview`` records + Cypher write intents (DESIGN)."""
+"""Build ``:PendingReview`` records + Cypher write intents (DESIGN).
+
+스키마/`validation` only — ``identity_ambiguous`` uses ``er_pending`` (Postgres).
+"""
 
 from __future__ import annotations
 
@@ -7,6 +10,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from pipeline.storage_route import STORAGE_PENDING_REVIEW, require_storage
 from pipeline.types import BatchMeta, PendingReviewRecord
 
 
@@ -42,8 +46,10 @@ def make_pending(
     meta: BatchMeta,
     source_id: str,
     pending_review_template: str | None = None,
+    policy: Mapping[str, str | bool] | None = None,
     created_at: str | None = None,
 ) -> PendingReviewRecord:
+    require_storage(reason, STORAGE_PENDING_REVIEW, policy=policy)
     created = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     payload_dict = dict(payload)
     fp = fingerprint_for(
@@ -64,6 +70,7 @@ def make_pending(
         "created_at": created,
     }
     write_intent: dict[str, Any] = {
+        "storage": STORAGE_PENDING_REVIEW,
         "fingerprint": fp,
         "tenant_id": meta.tenant_id,
         "properties": properties,

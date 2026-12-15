@@ -51,6 +51,8 @@ def normalize_extract(
 ) -> NormalizeResult:
     entities_spec: Mapping[str, Any] = schema.get("entities") or {}
     rels_spec: Mapping[str, Any] = schema.get("relationships") or {}
+    policy = schema.get("pending_review_policy")
+    policy_map = policy if isinstance(policy, Mapping) else None
 
     ok_entities: list[dict[str, Any]] = []
     ok_relationships: list[dict[str, Any]] = []
@@ -66,6 +68,7 @@ def normalize_extract(
                     meta=meta,
                     source_id=source_id,
                     pending_review_template=pending_review_template,
+                    policy=policy_map,
                 )
             )
             continue
@@ -83,6 +86,7 @@ def normalize_extract(
                     meta=meta,
                     source_id=source_id,
                     pending_review_template=pending_review_template,
+                    policy=policy_map,
                 )
             )
             continue
@@ -111,6 +115,7 @@ def normalize_extract(
                     meta=meta,
                     source_id=source_id,
                     pending_review_template=pending_review_template,
+                    policy=policy_map,
                 )
             )
             continue
@@ -128,6 +133,7 @@ def normalize_extract(
                     meta=meta,
                     source_id=source_id,
                     pending_review_template=pending_review_template,
+                    policy=policy_map,
                 )
             )
             continue
