@@ -111,9 +111,21 @@ actions:
 - `actions[].name`은 동일 `entity` 내 유일.
 - URL, HTTP 메서드, 헤더, `secret_ref`는 여기에 두지 않고 `tenants/<id>/catalog.yaml`로 분리한다.
 
+## 파일럿 최소 세트 (확정)
+
+M0 Canonical 고정 전 합의 범위 ([ROADMAP.md](../ROADMAP.md) 결정 로그 2026-12-15):
+
+| 종류 | name | 비고 |
+|------|------|------|
+| entity | `Person` | `id_keys=[ext_id]`; `ext_id`·`name` (`string`) |
+| entity | `Organization` | 동일 |
+| relationship | `WORKS_AT` | `from=Person` → `to=Organization`; 속성 없음 |
+
+범위 밖(이후 필요 시): 추가 타입(Document 등), `date`/`datetime`/`string[]`, 복합 `id_keys`.
+
 ## 샘플
 
-- 논리 골격: [examples/minimal.yaml](examples/minimal.yaml)
+- 논리 골격(= 파일럿 세트 상세): [examples/minimal.yaml](examples/minimal.yaml)
 - 테넌트(Hydra 예): [../tenants/demo/catalog.yaml](../tenants/demo/catalog.yaml)
 
 ## Commands
