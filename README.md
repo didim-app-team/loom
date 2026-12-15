@@ -9,9 +9,9 @@
 - **적재(Stage1)**: Pipeline — Hydra면 추출·`pending_review`(reason 구분); Puppy면 schema 배포만
 - **사용(Stage2)**: MCP — 온톨로지-가드 Cypher + 통합 `search_entities`(내부 `loom`/exact); 인스턴스당 테넌트·버전·백엔드 하나
 - **백엔드**: self-host HydraDB / PuppyGraph
-- **코드**: Python 모노레포 (`compiler` · `pipeline` · `mcp`) — 착수 후 `.venv`
+- **코드**: Python 모노레포 (`compiler` · `pipeline` · `mcp`) — 루트 `.venv` + `pyproject.toml`
 
-**M0a**: OrbStack K8s 인프라 스모크. 런타임 Python 코드는 M1부터.
+**M0a**: OrbStack K8s 인프라 스모크. **M1**: `compiler/` TDD 착수.
 
 ## 문서
 
@@ -28,9 +28,21 @@
 
 ## Quickstart
 
+**인프라 (M0a)**
+
 ```bash
 kubectl config use-context orbstack
 bash deploy/k8s/base/smoke.sh
 ```
 
 상세는 [deploy/SETUP.md](deploy/SETUP.md).
+
+**Python 모노레포 (M1+)**
+
+```bash
+uv venv .venv && source .venv/bin/activate
+uv pip install -e ".[dev]"
+pytest
+```
+
+`compiler/` Commands: [compiler/DESIGN.md](compiler/DESIGN.md).
