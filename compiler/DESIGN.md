@@ -139,10 +139,18 @@ M0~M4 범위 밖. Action 레이어 도입 시 `mcp_tool_descriptors`에 `actions
 |------|------|
 | `artifact_root(ontology_version, tenant_id, backend)` | 공통 루트; 빈 `tenant_id` → `ValueError` |
 | `pending_review_policy()` | `extract_schema.pending_review_policy` — `identity_ambiguous`→`er_pending`, 스키마/`validation`→`pending_review`, `discard: false` |
+| `extract_schema(…)` | hydra 전용 — entities/relationships/`pending_review_policy` 조립 |
 | `hydra_load_templates(…)` | `backend: hydra` 고정 + entities/relationships/pending_review Cypher (`$tenant_id` 바인딩) |
 | `mcp_tool_descriptors(…)` | 루트 `tenant_id` + 허용 타입·`filter_operators`·도구 이름 목록 |
 
-ontology+catalog 로드·`extract_schema` 조립·도구 스키마 상세·`backend` 분기는 후속 M1 항목.
+## hydra compile API
+
+`compiler.load` · `compiler.compile` — ontology+catalog → §4 산출물 일괄 발행.
+
+| 함수 | 역할 |
+|------|------|
+| `load_ontology(path)` / `load_catalog(path)` | YAML mapping 로드 (`PyYAML`) |
+| `compile_artifacts(ontology, catalog)` | `backend: hydra`만 — `extract_schema` + `hydra_load_templates` + `mcp_tool_descriptors`. 버전 핀 일치·관계 from/to 무결성 검증. `puppy`는 ValueError(후속 M1). 도구 JSON Schema 상세는 후속. |
 
 ## Commands
 

@@ -4,23 +4,30 @@ from __future__ import annotations
 
 from compiler.artifacts import (
     artifact_root,
+    extract_schema,
     hydra_load_templates,
     mcp_tool_descriptors,
     pending_review_policy,
 )
+from compiler.compile import compile_artifacts
 from compiler.id_keys import (
     merge_map_props,
     node_merge_template,
     pending_review_merge_template,
     relationship_merge_template,
 )
+from compiler.load import load_catalog, load_ontology
 
 __version__ = "0.0.0"
 
 __all__ = [
     "__version__",
     "artifact_root",
+    "compile_artifacts",
+    "extract_schema",
     "hydra_load_templates",
+    "load_catalog",
+    "load_ontology",
     "mcp_tool_descriptors",
     "merge_map_props",
     "node_merge_template",

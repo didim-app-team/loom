@@ -34,6 +34,90 @@ def pending_review_policy() -> dict[str, str | bool]:
     return dict(_PENDING_REVIEW_POLICY)
 
 
+def _property_map(properties: Sequence[Mapping[str, Any]] | None) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for prop in properties or ():
+        name = prop["name"]
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"invalid property name: {name!r}")
+        prop_type = prop.get("type")
+        if not isinstance(prop_type, str) or not prop_type:
+            raise ValueError(f"property {name!r} needs a type string")
+        out[name] = prop_type
+    return out
+
+
+def _required_properties(
+    id_keys: Sequence[str],
+    properties: Sequence[Mapping[str, Any]] | None,
+) -> list[str]:
+    required: list[str] = []
+    seen: set[str] = set()
+    for key in id_keys:
+        if key not in seen:
+            required.append(key)
+            seen.add(key)
+    for prop in properties or ():
+        name = prop["name"]
+        if prop.get("required") is True and name not in seen:
+            required.append(name)
+            seen.add(name)
+    return required
+
+
+def extract_schema(
+    *,
+    ontology_version: str,
+    tenant_id: str,
+    entities: Sequence[Mapping[str, Any]],
+    relationships: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Assemble ``extract_schema`` for ``backend: hydra`` (DESIGN §1)."""
+    root = artifact_root(
+        ontology_version=ontology_version,
+        tenant_id=tenant_id,
+        backend="hydra",
+    )
+    entity_out: dict[str, Any] = {}
+    for ent in entities:
+        name = ent["name"]
+        id_keys = ent["id_keys"]
+        if not isinstance(id_keys, Sequence) or isinstance(id_keys, (str, bytes)):
+            raise ValueError(f"entities[{name!r}].id_keys must be a sequence")
+        if not id_keys:
+            raise ValueError(f"entities[{name!r}].id_keys must be non-empty")
+        props = ent.get("properties") or []
+        prop_map = _property_map(props)
+        for key in id_keys:
+            if key not in prop_map:
+                raise ValueError(
+                    f"entities[{name!r}].id_keys entry {key!r} missing from properties"
+                )
+        entity_out[name] = {
+            "id_keys": list(id_keys),
+            "required_properties": _required_properties(id_keys, props),
+            "properties": prop_map,
+            "extract_hints": dict(ent.get("extract_hints") or {}),
+        }
+
+    rel_out: dict[str, Any] = {}
+    for rel in relationships:
+        name = rel["name"]
+        rel_out[name] = {
+            "from": rel["from"],
+            "to": rel["to"],
+            "properties": _property_map(rel.get("properties") or []),
+            "extract_hints": dict(rel.get("extract_hints") or {}),
+        }
+
+    return {
+        **root,
+        "entities": entity_out,
+        "relationships": rel_out,
+        "pending_review_policy": pending_review_policy(),
+    }
+
+
 def artifact_root(
     *,
     ontology_version: str,
