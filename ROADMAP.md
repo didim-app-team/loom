@@ -97,7 +97,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] Active 수동 승격; 확정분만 Hydra 일괄 `MERGE` 후 인덱스 동기화
 - [x] 수동 승격·거절용 최소 CLI/스크립트 (`:PendingReview` · `loom.er_pending` 조회/처리 — 리뷰 UI 전까지 사용)
 - [x] 이웃 1홉 변경 시 재임베딩; Puppy 경로에 ER/벡터 없음
-- [ ] Puppy: `puppy_schema.json` + catalog 배포만
+- [x] Puppy: `puppy_schema.json` + catalog 배포만
 - [ ] Argo Workflows controller + CronWorkflow/WorkflowTemplate (server/UI 비활성)
 
 ---
