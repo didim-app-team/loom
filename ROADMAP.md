@@ -76,7 +76,7 @@ golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / 
 - [x] `tenant_id`를 hydra 템플릿·descriptors에 반영
 - [x] `pending_review_policy`에 `identity_ambiguous` 포함 (스키마/`validation`과 분리 — ARCHITECTURE §5.4)
 - [x] `backend: hydra` → extract_schema + hydra_load_templates + mcp descriptors
-- [x] `backend: puppy` → puppy_schema.json + mcp descriptors (extract/hydra 미생성)
+- [ ] `backend: puppy` → puppy_schema.json + mcp descriptors (extract/hydra 미생성)
 - [ ] 속성 타입: 파일럿에 `date` / `datetime` / `string[]` 필요 시 ontology·compiler 동시 확장
 
 ---
