@@ -14,10 +14,10 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = ["compiler/src"]
-include = ["compiler*"]
+where = ["compiler/src", "pipeline/src"]
+include = ["compiler*", "pipeline*"]
 
 [tool.pytest.ini_options]
-testpaths = ["compiler/tests"]
-pythonpath = ["compiler/src"]
+testpaths = ["compiler/tests", "pipeline/tests"]
+pythonpath = ["compiler/src", "pipeline/src"]
 addopts = "-q"

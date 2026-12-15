@@ -169,7 +169,27 @@ mappings:
 
 ### 5.3 추출 payload (Hydra 모드)
 
-ARCHITECTURE 기존 골격과 동일하되, 적재 시 `tenant_id`를 모든 노드/관계에 부여한다.
+Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 기록 시 `tenant_id`를 모든 노드/관계(및 `:PendingReview`)에 부여한다.
+
+```json
+{
+  "entities": [
+    { "type": "Person", "properties": { "ext_id": "p-1", "name": "Ada" } }
+  ],
+  "relationships": [
+    {
+      "type": "WORKS_AT",
+      "from_type": "Person",
+      "from_keys": { "ext_id": "p-1" },
+      "to_type": "Organization",
+      "to_keys": { "ext_id": "o-1" },
+      "properties": {}
+    }
+  ]
+}
+```
+
+정규화 통과분에는 `tenant_id`·`source_id`가 붙고, 실패분은 §5.4 `reason`으로 `:PendingReview` write-intent가 된다. 상세: [pipeline/DESIGN.md](pipeline/DESIGN.md).
 
 ### 5.4 `pending_review` / ER 분류 (Hydra 모드)
 
