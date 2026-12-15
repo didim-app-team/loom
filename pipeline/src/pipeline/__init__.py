@@ -12,6 +12,26 @@ from pipeline.er import (
 from pipeline.er_pending import ErPendingRecord, make_er_pending
 from pipeline.hydra_path import HydraPreErResult, run_hydra_pre_er
 from pipeline.ingest import IngestDocument, ingest_documents
+from pipeline.index_sync import (
+    IndexSyncCursor,
+    IndexSyncError,
+    IndexSyncPlan,
+    IndexSyncResult,
+    advance_cursor,
+    apply_index_sync,
+    plan_index_sync,
+    replay_index_sync,
+)
+from pipeline.index_sync import (
+    IndexSyncCursor,
+    IndexSyncError,
+    IndexSyncPlan,
+    IndexSyncResult,
+    advance_cursor,
+    apply_index_sync,
+    plan_index_sync,
+    replay_index_sync,
+)
 from pipeline.loom_index import (
     STORAGE_LOOM_INDEX,
     IndexRecord,
@@ -40,6 +60,10 @@ __all__ = [
     "ExtractPayload",
     "HydraPreErResult",
     "IndexRecord",
+    "IndexSyncCursor",
+    "IndexSyncError",
+    "IndexSyncPlan",
+    "IndexSyncResult",
     "IngestDocument",
     "RejectedRecord",
     "STORAGE_ER_PENDING",
@@ -47,6 +71,8 @@ __all__ = [
     "STORAGE_PENDING_REVIEW",
     "STORAGE_REJECTED",
     "StorageMixError",
+    "advance_cursor",
+    "apply_index_sync",
     "build_context_text",
     "cosine_similarity",
     "embed_text",
@@ -54,6 +80,8 @@ __all__ = [
     "ingest_documents",
     "make_er_pending",
     "make_rejected",
+    "plan_index_sync",
+    "replay_index_sync",
     "resolve_entity",
     "route_reason",
     "run_hydra_pre_er",
