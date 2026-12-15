@@ -78,9 +78,11 @@ SET n += row.properties, n.tenant_id = $tenant_id
 ### 3. `puppy_schema.json` (`backend: puppy`만)
 
 - catalog `mappings.entities` / `mappings.relationships` → `node[]` / `edge[]` + `mappedField[]`
-- `sources` → `catalog[]` (`secret_ref`는 배포 시 주입)
+- `sources` → `catalog[]` (`secret_ref`는 배포 시 주입; JDBC는 Pipeline이 채움)
 - 매핑 없는 타입은 schema에 넣지 않음
-- Canonical의 `id_keys`·property 이름과 `fields` 타깃이 일치해야 함
+- Canonical의 `id_keys`·property 이름과 `fields` 타깃이 일치해야 함 (`id_keys` ⊆ `fields` keys ⊆ entity properties)
+- relationship 매핑: `from_fields` / `to_fields`(엔드포인트 `id_keys` → 원천 컬럼) + 선택 `fields`(엣지 props). from/to entity는 둘 다 `mappings.entities`에 있어야 함
+- 속성 타입: 파일럿 `string` → Puppy `STRING` (date/datetime/string[]는 후속)
 
 ### 4. `mcp_tool_descriptors` (항상)
 
@@ -141,16 +143,17 @@ M0~M4 범위 밖. Action 레이어 도입 시 `mcp_tool_descriptors`에 `actions
 | `pending_review_policy()` | `extract_schema.pending_review_policy` — `identity_ambiguous`→`er_pending`, 스키마/`validation`→`pending_review`, `discard: false` |
 | `extract_schema(…)` | hydra 전용 — entities/relationships/`pending_review_policy` 조립 |
 | `hydra_load_templates(…)` | `backend: hydra` 고정 + entities/relationships/pending_review Cypher (`$tenant_id` 바인딩) |
+| `puppy_schema(…)` | puppy 전용 — `catalog[]`/`node[]`/`edge[]` (+ `mappedField[]`); secret JDBC 미포함 |
 | `mcp_tool_descriptors(…)` | 루트 `tenant_id` + 허용 타입·`filter_operators`·도구 이름 목록 |
 
-## hydra compile API
+## compile API
 
 `compiler.load` · `compiler.compile` — ontology+catalog → §4 산출물 일괄 발행.
 
 | 함수 | 역할 |
 |------|------|
 | `load_ontology(path)` / `load_catalog(path)` | YAML mapping 로드 (`PyYAML`) |
-| `compile_artifacts(ontology, catalog)` | `backend: hydra`만 — `extract_schema` + `hydra_load_templates` + `mcp_tool_descriptors`. 버전 핀 일치·관계 from/to 무결성 검증. `puppy`는 ValueError(후속 M1). 도구 JSON Schema 상세는 후속. |
+| `compile_artifacts(ontology, catalog)` | `backend: hydra` → extract+hydra templates+mcp; `backend: puppy` → puppy_schema+mcp (extract/hydra 미생성). 버전 핀·관계 from/to·puppy 매핑 무결성 검증. 도구 JSON Schema 상세는 후속. |
 
 ## Commands
 

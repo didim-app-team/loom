@@ -8,6 +8,7 @@ from compiler.artifacts import (
     extract_schema,
     hydra_load_templates,
     mcp_tool_descriptors,
+    puppy_schema,
 )
 
 
@@ -33,26 +34,47 @@ def _entity_index(ontology: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return index
 
 
-def _validate_relationships(
+def _relationship_index(
     relationships: list[Any],
     entity_names: set[str],
-) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    seen: set[str] = set()
+) -> dict[str, dict[str, Any]]:
+    index: dict[str, dict[str, Any]] = {}
     for rel in relationships:
         if not isinstance(rel, dict) or "name" not in rel:
             raise ValueError("each relationship must be a mapping with name")
         name = rel["name"]
-        if name in seen:
+        if name in index:
             raise ValueError(f"duplicate relationship name: {name!r}")
-        seen.add(name)
         frm = rel.get("from")
         to = rel.get("to")
         if frm not in entity_names:
             raise ValueError(f"relationship {name!r} from={frm!r} is unknown entity")
         if to not in entity_names:
             raise ValueError(f"relationship {name!r} to={to!r} is unknown entity")
-        out.append(rel)
+        index[name] = rel
+    return index
+
+
+def _mapping_section(
+    catalog: dict[str, Any], section: str
+) -> dict[str, dict[str, Any]]:
+    mappings = catalog.get("mappings")
+    if not isinstance(mappings, dict):
+        raise ValueError("catalog.mappings must be a mapping")
+    raw = mappings.get(section)
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"catalog.mappings.{section} must be a mapping")
+    out: dict[str, dict[str, Any]] = {}
+    for name, spec in raw.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"catalog.mappings.{section} keys must be non-empty strings")
+        if not isinstance(spec, dict):
+            raise ValueError(
+                f"catalog.mappings.{section}[{name!r}] must be a mapping"
+            )
+        out[name] = spec
     return out
 
 
@@ -60,7 +82,7 @@ def compile_artifacts(
     ontology: dict[str, Any],
     catalog: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
-    """Emit artifacts for ``backend: hydra`` only (puppy is a later M1 item)."""
+    """Emit §4 artifacts for ``backend: hydra`` or ``backend: puppy``."""
     ontology_version = _require_str(ontology, "ontology_version")
     catalog_version = _require_str(catalog, "ontology_version")
     if ontology_version != catalog_version:
@@ -71,22 +93,45 @@ def compile_artifacts(
 
     tenant_id = _require_str(catalog, "tenant_id")
     backend = catalog.get("backend")
-    if backend == "puppy":
-        raise ValueError(
-            "backend 'puppy' compile is not implemented "
-            "(see ROADMAP M1 puppy_schema item)"
-        )
-    if backend != "hydra":
+    if backend not in ("hydra", "puppy"):
         raise ValueError("backend must be 'hydra' or 'puppy'")
 
     entity_index = _entity_index(ontology)
     relationships_raw = ontology.get("relationships")
     if not isinstance(relationships_raw, list):
         raise ValueError("ontology.relationships must be a list")
-    relationships = _validate_relationships(
+    relationship_index = _relationship_index(
         relationships_raw, set(entity_index)
     )
     entities = list(entity_index.values())
+    relationships = list(relationship_index.values())
+
+    if backend == "puppy":
+        sources = catalog.get("sources")
+        if not isinstance(sources, list):
+            raise ValueError("catalog.sources must be a list for backend puppy")
+        entity_mappings = _mapping_section(catalog, "entities")
+        relationship_mappings = _mapping_section(catalog, "relationships")
+        schema = puppy_schema(
+            ontology_version=ontology_version,
+            tenant_id=tenant_id,
+            sources=sources,
+            entity_mappings=entity_mappings,
+            relationship_mappings=relationship_mappings,
+            entity_index=entity_index,
+            relationship_index=relationship_index,
+        )
+        mcp = mcp_tool_descriptors(
+            ontology_version=ontology_version,
+            tenant_id=tenant_id,
+            backend="puppy",
+            allowed_entity_types=sorted(entity_mappings),
+            allowed_relationship_types=sorted(relationship_mappings),
+        )
+        return {
+            "puppy_schema": schema,
+            "mcp_tool_descriptors": mcp,
+        }
 
     schema = extract_schema(
         ontology_version=ontology_version,

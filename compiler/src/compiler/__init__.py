@@ -8,6 +8,7 @@ from compiler.artifacts import (
     hydra_load_templates,
     mcp_tool_descriptors,
     pending_review_policy,
+    puppy_schema,
 )
 from compiler.compile import compile_artifacts
 from compiler.id_keys import (
@@ -33,5 +34,6 @@ __all__ = [
     "node_merge_template",
     "pending_review_merge_template",
     "pending_review_policy",
+    "puppy_schema",
     "relationship_merge_template",
 ]
