@@ -1,0 +1,69 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: loom-puppy-stage1
+  namespace: loom
+  labels:
+    app.kubernetes.io/part-of: loom
+    loom.didim.app/backend: puppy
+spec:
+  entrypoint: stage1
+  serviceAccountName: loom-pipeline
+  arguments:
+    parameters:
+    - name: run_id
+      value: ''
+    - name: tenant_id
+      value: pilot
+    - name: ontology_version
+      value: 0.1.0
+    - name: source_version
+      value: ''
+    - name: backend
+      value: puppy
+  templates:
+  - name: stage1
+    dag:
+      tasks:
+      - name: deploy-schema
+        template: deploy-schema
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+  - name: deploy-schema
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.puppy_path
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'

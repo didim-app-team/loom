@@ -20,6 +20,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `tenants/<id>/catalog.yaml` | 테넌트 백엔드 모드·원천·source_mapping (논리 온톨로지 아님) | `tenants/` |
 | `deploy/SETUP.md` | 배포·로컬 클러스터 런북 (OrbStack M0a) | `deploy/` |
 | `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
+| `deploy/k8s/argo/` | Stage1 Argo Workflows (controller values·WorkflowTemplate·CronWorkflow; Server/UI off) | `deploy/k8s/argo/` |
 | `.factory/` | 공장 CD·품질 게이트 (`cd.yaml`, `quality.yaml`) | 루트 |
 | `pyproject.toml` | Python 모노레포 루트 (editable `compiler` · pytest) | 루트 |
 | `.venv/` | 로컬 가상환경 (gitignore; Commands는 각 `DESIGN.md`) | 루트 |
@@ -44,5 +45,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M2** (`pipeline/` TDD). M0/M0a·M1 완료. Hydra pre-ER·저장 분리·임베딩 인덱스·ER·인덱스 메타·Active 수동 승격·리뷰 CLI·1홉 재임베딩·Puppy schema/catalog 배포 완료; Argo 다음.
+현재 프로젝트는 **M2** 체크리스트 완료 (`pipeline/` TDD + Argo). 다음: **M3** (`mcp/`). M0/M0a·M1 완료.
 

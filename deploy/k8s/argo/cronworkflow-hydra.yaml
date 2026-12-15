@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: loom-hydra-stage1-daily
+  namespace: loom
+  labels:
+    app.kubernetes.io/part-of: loom
+    loom.didim.app/backend: hydra
+spec:
+  schedule: 0 2 * * *
+  timezone: UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  workflowSpec:
+    workflowTemplateRef:
+      name: loom-hydra-stage1
+    arguments:
+      parameters:
+      - name: run_id
+        value: '{{workflow.name}}'
+      - name: tenant_id
+        value: pilot
+      - name: ontology_version
+        value: 0.1.0
+      - name: source_version
+        value: '{{workflow.creationTimestamp}}'
+      - name: backend
+        value: hydra

@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: loom
+resources:
+- workflow-template-hydra.yaml
+- workflow-template-puppy.yaml
+- cronworkflow-hydra.yaml
+- cronworkflow-puppy.yaml
