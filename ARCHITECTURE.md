@@ -66,8 +66,10 @@ entities:
         required: true
       - name: name
         type: string
-    extract_hints: {}
-    search_hints: {}
+    extract_hints:
+      aliases: [person, employee]
+    search_hints:
+      filterable: [name]
   - name: Organization
     id_keys: [ext_id]
     properties:
@@ -76,15 +78,19 @@ entities:
         required: true
       - name: name
         type: string
-    extract_hints: {}
-    search_hints: {}
+    extract_hints:
+      aliases: [org, company]
+    search_hints:
+      filterable: [name]
 relationships:
   - name: WORKS_AT
     from: Person
     to: Organization
     properties: []
-    extract_hints: {}
-    search_hints: {}
+    extract_hints:
+      aliases: [works at, employed by]
+    search_hints:
+      default_direction: out
 ```
 
 규칙:
