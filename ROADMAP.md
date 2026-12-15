@@ -27,6 +27,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | M0a 인프라 스모크 = **K8s (OrbStack)** + `deploy/k8s/base` (compose 폐기) | ROADMAP 게이트 |
 | 2026-12-15 | 파일럿 최소 세트 = **entities** `Person`·`Organization` (`id_keys=[ext_id]`, props `string` only) · **relationship** `WORKS_AT` (`Person`→`Organization`). Document 등 확장·`date`/`datetime`/`string[]`는 필요 시 이후 마일스톤 | ARCHITECTURE §3 · ontology/pilot.yaml |
 | 2026-12-15 | 파일럿 Canonical YAML = **`ontology/pilot.yaml`** (`ontology_version: "0.1.0"`). `examples/minimal.yaml`은 미러 | ARCHITECTURE §1.2·§3 · ontology/DESIGN.md |
+| 2026-12-15 | M1 속성 타입 `date`/`datetime`/`string[]` = **연기**. 파일럿 props는 `string` only; Canonical에 해당 타입이 필요할 때 ontology·compiler 동시 확장 | ontology/pilot.yaml · ticket e00ae304 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
 
@@ -77,7 +78,6 @@ golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / 
 - [x] `pending_review_policy`에 `identity_ambiguous` 포함 (스키마/`validation`과 분리 — ARCHITECTURE §5.4)
 - [x] `backend: hydra` → extract_schema + hydra_load_templates + mcp descriptors
 - [x] `backend: puppy` → puppy_schema.json + mcp descriptors (extract/hydra 미생성)
-- [ ] 속성 타입: 파일럿에 `date` / `datetime` / `string[]` 필요 시 ontology·compiler 동시 확장
 
 ---
 
@@ -133,6 +133,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [~] ER Pending Active 승격·Rejected 검토 UI (스키마 `pending_review` 승인 UI 포함)
 - [~] Puppy 원천 옆 외부 벡터 시드 (Stage1 밖, 필요 시)
 - [~] 온톨로지 기반 Action 레이어 — API 단일화 (`ontology/` entity 타입에 논리 액션 정의, `tenants/` catalog에 엔드포인트·`secret_ref` 바인딩, `compiler`→`mcp_tool_descriptors`, `mcp/` 가드 실행 도구; 읽기 전용 `run_cypher`와 분리)
+- [~] 속성 타입: `date` / `datetime` / `string[]` — Canonical에 필요해질 때 ontology·compiler 동시 확장 (파일럿 `string` only)
 
 ---
 
@@ -142,7 +143,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 - ~~파일럿 도메인 온톨로지 세트~~ → 결정 로그 (`Person`·`Organization` + `WORKS_AT`; Canonical=`ontology/pilot.yaml`)
 - ~~비정형 추출기~~ → 결정 로그 (**C**: 규칙 + Ollama LLM 스키마 + 가드; `gemma4:e2b-mlx`)
-- 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
+- ~~속성 타입 확장 여부 (`date` / `datetime` / `string[]`)~~ → 결정 로그 (M1 연기; Canonical 필요 시 재개)
 - 추출 LLM 운영 수치(temperature·배치 크기·타임아웃) · 전용 NER 전처리 추가 여부(초기 제외)
 - ~~임베딩 모델·차원~~ → 결정 로그 (`embeddinggemma-2:270m-mxfp8-text` / 768)
 - `skills/ontology-authoring` · `tenant-provisioning` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)

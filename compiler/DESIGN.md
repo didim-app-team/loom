@@ -82,7 +82,7 @@ SET n += row.properties, n.tenant_id = $tenant_id
 - 매핑 없는 타입은 schema에 넣지 않음
 - Canonical의 `id_keys`·property 이름과 `fields` 타깃이 일치해야 함 (`id_keys` ⊆ `fields` keys ⊆ entity properties)
 - relationship 매핑: `from_fields` / `to_fields`(엔드포인트 `id_keys` → 원천 컬럼) + 선택 `fields`(엣지 props). from/to entity는 둘 다 `mappings.entities`에 있어야 함
-- 속성 타입: 파일럿 `string` → Puppy `STRING` (date/datetime/string[]는 후속)
+- 속성 타입: 파일럿 `string` → Puppy `STRING` (`date`/`datetime`/`string[]`는 ROADMAP Defer)
 
 ### 4. `mcp_tool_descriptors` (항상)
 

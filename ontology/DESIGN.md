@@ -57,7 +57,7 @@ skills/                       # 에이전트 skill 정본 (아래)
 | `id_keys` | string[] | yes | 정규화·MERGE 키(순서 고정, 복합 키 가능) |
 | `properties` | list | yes | 속성 정의 |
 | `properties[].name` | string | yes | |
-| `properties[].type` | `string` \| `int` \| `float` \| `bool` | yes | 파일럿에서 `date`/`datetime`/`string[]` 필요 시 ROADMAP에서 확장 |
+| `properties[].type` | `string` \| `int` \| `float` \| `bool` | yes | `date`/`datetime`/`string[]`는 ROADMAP Defer — Canonical에 필요 시 ontology·compiler 동시 확장 |
 | `properties[].required` | bool | no | 기본 false. `id_keys` 멤버는 사실상 required |
 | `extract_hints` | object | no | Stage1 추출기 힌트 |
 | `search_hints` | object | no | Stage2 검색 힌트 |
@@ -122,7 +122,7 @@ actions:
 | entity | `Organization` | 동일 |
 | relationship | `WORKS_AT` | `from=Person` → `to=Organization`; 속성 없음 |
 
-범위 밖(이후 필요 시): 추가 타입(Document 등), `date`/`datetime`/`string[]`, 복합 `id_keys`.
+범위 밖(이후 필요 시): 추가 타입(Document 등), `date`/`datetime`/`string[]`(ROADMAP Defer), 복합 `id_keys`.
 
 ## 샘플
 
