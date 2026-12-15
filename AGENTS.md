@@ -44,5 +44,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M2** (`pipeline/` TDD). M0/M0a·M1 완료. Hydra pre-ER·저장 분리·임베딩 인덱스·ER(`id_keys`/hard conflict/mid·low 밴드) 완료; 인덱스 메타·Active 수동 승격·Argo 다음.
+현재 프로젝트는 **M2** (`pipeline/` TDD). M0/M0a·M1 완료. Hydra pre-ER·저장 분리·임베딩 인덱스·ER·인덱스 메타·Active 수동 승격·리뷰 CLI 완료; 1홉 재임베딩·Puppy·Argo 다음.
 
