@@ -120,4 +120,12 @@ M0~M4 범위 밖. Action 레이어 도입 시 `mcp_tool_descriptors`에 `actions
 
 ## Commands
 
-(코드 없음 — 구현 마일스톤에서 추가)
+루트 `.venv` (Python ≥3.12). `ensurepip` 없는 호스트는 `uv venv`로 생성.
+
+```bash
+# from repo root
+uv venv .venv                    # or: python3 -m venv .venv
+source .venv/bin/activate
+uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
+pytest                           # compiler/tests
+```

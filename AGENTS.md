@@ -21,6 +21,8 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `deploy/SETUP.md` | 배포·로컬 클러스터 런북 (OrbStack M0a) | `deploy/` |
 | `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
 | `.factory/` | 공장 CD·품질 게이트 (`cd.yaml`, `quality.yaml`) | 루트 |
+| `pyproject.toml` | Python 모노레포 루트 (editable `compiler` · pytest) | 루트 |
+| `.venv/` | 로컬 가상환경 (gitignore; Commands는 각 `DESIGN.md`) | 루트 |
  
 규칙:
  
@@ -42,5 +44,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M0** (파일럿 Canonical YAML + demo catalog). 런타임 Python 코드는 M1부터.
+현재 프로젝트는 **M1** (`compiler/` TDD). M0/M0a 완료. Python 모노레포 골격(`compiler` · pytest · `.venv`) 착수.
 
