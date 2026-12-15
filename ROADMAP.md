@@ -25,7 +25,8 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | 임베딩 = Ollama **`embeddinggemma-2:270m-mxfp8-text`**, 차원 **768** (`halfvec(768)`) | 미결정→확정 |
 | 2026-12-14 | Hydra 추출 = **C**: 규칙(결정적 필드) + Ollama LLM 스키마 추출(`format` JSON) + normalize/가드. Active 직행 금지(실패→`:PendingReview`). 1차 LLM = 로컬 `gemma4:e2b-mlx` | 미결정→확정 |
 | 2026-12-14 | M0a 인프라 스모크 = **K8s (OrbStack)** + `deploy/k8s/base` (compose 폐기) | ROADMAP 게이트 |
-| 2026-12-15 | 파일럿 최소 세트 = **entities** `Person`·`Organization` (`id_keys=[ext_id]`, props `string` only) · **relationship** `WORKS_AT` (`Person`→`Organization`). Document 등 확장·`date`/`datetime`/`string[]`는 필요 시 이후 마일스톤 | ARCHITECTURE §3 · ontology/examples/minimal.yaml |
+| 2026-12-15 | 파일럿 최소 세트 = **entities** `Person`·`Organization` (`id_keys=[ext_id]`, props `string` only) · **relationship** `WORKS_AT` (`Person`→`Organization`). Document 등 확장·`date`/`datetime`/`string[]`는 필요 시 이후 마일스톤 | ARCHITECTURE §3 · ontology/pilot.yaml |
+| 2026-12-15 | 파일럿 Canonical YAML = **`ontology/pilot.yaml`** (`ontology_version: "0.1.0"`). `examples/minimal.yaml`은 미러 | ARCHITECTURE §1.2·§3 · ontology/DESIGN.md |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
 
@@ -60,7 +61,7 @@ compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings.
 **M0 착수 조건:** 파일럿 최소 entities / relationships 세트 확정 후에만 Canonical YAML을 고정한다.
 
 - [x] 파일럿 최소 entities / relationships 세트 확정 — `Person`·`Organization` + `WORKS_AT` (2026-12-15 결정 로그)
-- [ ] 파일럿 Canonical YAML (`ontology/`)
+- [x] 파일럿 Canonical YAML (`ontology/pilot.yaml`, `ontology_version: "0.1.0"`)
 - [ ] demo `tenants/<id>/catalog.yaml` (`backend` + Puppy면 mappings)
 - [ ] ARCHITECTURE/examples와 정합 확인
 
@@ -139,7 +140,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 평문 목록(sync 티켓 대상 아님). 확정 시 결정 로그 또는 해당 `##` 체크리스트로 옮긴다.
 
-- 파일럿 도메인 온톨로지 세트 (**M0 게이트** — 확정 전 Canonical YAML 고정 금지)
+- ~~파일럿 도메인 온톨로지 세트~~ → 결정 로그 (`Person`·`Organization` + `WORKS_AT`; Canonical=`ontology/pilot.yaml`)
 - ~~비정형 추출기~~ → 결정 로그 (**C**: 규칙 + Ollama LLM 스키마 + 가드; `gemma4:e2b-mlx`)
 - 속성 타입 확장 여부 (`date` / `datetime` / `string[]`)
 - 추출 LLM 운영 수치(temperature·배치 크기·타임아웃) · 전용 NER 전처리 추가 여부(초기 제외)

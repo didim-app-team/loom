@@ -11,8 +11,9 @@ git에 둔 YAML이 **논리** 추출·검색 허용 집합의 단일 정본이�
 ```
 ontology/
   DESIGN.md
+  pilot.yaml                # 파일럿 Canonical 정본 (M0)
   examples/
-    minimal.yaml            # 논리 Canonical 샘플
+    minimal.yaml            # pilot.yaml 미러(문서·예시용)
 tenants/
   demo/
     catalog.yaml            # backend · sources · mappings (정본 아님)
@@ -113,7 +114,7 @@ actions:
 
 ## 파일럿 최소 세트 (확정)
 
-M0 Canonical 고정 전 합의 범위 ([ROADMAP.md](../ROADMAP.md) 결정 로그 2026-12-15):
+합의 범위 ([ROADMAP.md](../ROADMAP.md) 결정 로그 2026-12-15). Canonical 정본: [pilot.yaml](pilot.yaml).
 
 | 종류 | name | 비고 |
 |------|------|------|
@@ -125,7 +126,8 @@ M0 Canonical 고정 전 합의 범위 ([ROADMAP.md](../ROADMAP.md) 결정 로그
 
 ## 샘플
 
-- 논리 골격(= 파일럿 세트 상세): [examples/minimal.yaml](examples/minimal.yaml)
+- 파일럿 Canonical 정본: [pilot.yaml](pilot.yaml)
+- 예시 미러: [examples/minimal.yaml](examples/minimal.yaml)
 - 테넌트(Hydra 예): [../tenants/demo/catalog.yaml](../tenants/demo/catalog.yaml)
 
 ## Commands

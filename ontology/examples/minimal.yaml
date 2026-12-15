@@ -1,5 +1,5 @@
-# 논리 온톨로지 골격 — backend/source_mapping 없음.
-# 테넌트 배치는 tenants/<id>/catalog.yaml.
+# 예시 미러 — 정본은 ../pilot.yaml (M0 Canonical).
+# backend/source_mapping 없음. 테넌트 배치는 tenants/<id>/catalog.yaml.
 
 ontology_version: "0.1.0"
 

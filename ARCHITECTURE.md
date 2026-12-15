@@ -53,7 +53,7 @@ flowchart LR
 
 정본은 `ontology/` 아래 YAML — **논리 스키마만**.
 
-**파일럿 최소 세트 (확정 2026-12-15):** entities `Person`·`Organization`; relationship `WORKS_AT` (`Person`→`Organization`). 상세 힌트·필드는 [ontology/examples/minimal.yaml](ontology/examples/minimal.yaml). Canonical 루트 YAML 고정은 M0 다음 체크리스트.
+**파일럿 최소 세트 (확정 2026-12-15):** entities `Person`·`Organization`; relationship `WORKS_AT` (`Person`→`Organization`). Canonical 정본: [ontology/pilot.yaml](ontology/pilot.yaml) (`ontology_version: "0.1.0"`).
 
 ```yaml
 ontology_version: "0.1.0"
