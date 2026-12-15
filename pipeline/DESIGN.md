@@ -103,6 +103,7 @@ flowchart TD
 - `loom_schema_ddl()` — `CREATE SCHEMA IF NOT EXISTS loom;` 만 (앱 객체 생성 없음)
 
 재계산 트리거: 노드 변경 또는 **이웃 1홉** 변경 시 해당 노드(및 정책상 이웃) 재임베딩.  
+구현: `collect_reembed_ids` / `reembed_affected_entities` — 변경 entity ∪ 1홉 이웃(및 `changed_relationships` 양끝)만 `only_ids`로 재임베딩; context는 전체 스냅샷으로 구성. Puppy는 `assert_puppy_no_er_vector` + index/reembed `backend='hydra'` 가드로 ER/벡터 경로 없음.  
 일일 배치에서 1홉 텍스트는 당 배치의 관계 후보/직전 Active 스냅샷을 쓰며, Active MERGE 이후 인덱스를 맞춰 다음 배치에 반영한다.
 
 ### 인덱스 동기화 메타 · replay (`pipeline.index_sync`)
@@ -222,7 +223,8 @@ CREATE TABLE loom.er_pending (
 | `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
-| `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`) |
+| `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
+| `puppy_path` | Puppy Stage1 진입 가드 `assert_puppy_no_er_vector` — ER/임베딩 없음 (schema/catalog 배포는 별 체크리스트) |
 | `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
