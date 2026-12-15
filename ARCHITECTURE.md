@@ -51,12 +51,24 @@ flowchart LR
 
 ## 3. Canonical Ontology 형태
 
-정본은 `ontology/` 아래 YAML — **논리 스키마만**:
+정본은 `ontology/` 아래 YAML — **논리 스키마만**.
+
+**파일럿 최소 세트 (확정 2026-12-15):** entities `Person`·`Organization`; relationship `WORKS_AT` (`Person`→`Organization`). 상세 힌트·필드는 [ontology/examples/minimal.yaml](ontology/examples/minimal.yaml). Canonical 루트 YAML 고정은 M0 다음 체크리스트.
 
 ```yaml
 ontology_version: "0.1.0"
 entities:
   - name: Person
+    id_keys: [ext_id]
+    properties:
+      - name: ext_id
+        type: string
+        required: true
+      - name: name
+        type: string
+    extract_hints: {}
+    search_hints: {}
+  - name: Organization
     id_keys: [ext_id]
     properties:
       - name: ext_id
