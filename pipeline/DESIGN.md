@@ -63,17 +63,18 @@ flowchart TD
 
 ## 엔티티 해석 (ER) — Hydra만
 
-판정은 벡터 유사도만으로 끝내지 않는다. 권장 순서:
+판정은 벡터 유사도만으로 끝내지 않는다. 권장 순서(`pipeline.er`):
 
-1. `id_keys` 정확 매칭 → Active 병합 후보
-2. 이름 등 어휘 후보(필요 시)
-3. 컨텍스트 임베딩 유사도 + 타입 일치
-4. hard conflict가 있으면 병합 금지
+1. `id_keys` 정확 매칭(동일 label) → Active 병합 (`active_merge`, `match_via=id_keys`)
+2. 이름 등 어휘 후보(동일 label · 비어 있지 않은 `name` 정규화 일치)
+3. 컨텍스트 임베딩 코사인 유사도 + 타입(label) 일치 (고밴드 임계 ≈ **0.75**, ROADMAP 결정 로그)
+4. **hard conflict** — 이름/임베딩이 기존 Active를 가리키지만 `id_keys`가 다르면 **Active 병합 금지** (`hard_conflict` → `identity_ambiguous` / ER Pending). 벡터만으로 충돌을 덮어 Active MERGE 하지 않는다.
+5. 후보 없음 → `unmatched` (신규 Active 후보; 중간/낮은 밴드·Rejected는 후속 체크리스트)
 
 | 밴드 | 결과 | 보관 |
 |------|------|------|
-| 확정 (높은 유사도 또는 `id_keys`) | Active | Hydra 본그래프 + Postgres 인덱스 `status=Active` |
-| 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
+| 확정 (`id_keys` 일치; 또는 충돌 없는 확정분) | Active | Hydra 본그래프 + Postgres 인덱스 `status=Active` |
+| hard conflict / 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
 | 낮음 / 수동 거절 | Rejected | **`loom` 스키마 별도 테이블** (그래프 Active 미반영) |
 
 ## 임베딩·Postgres 파생 인덱스 — Hydra만
@@ -197,8 +198,9 @@ CREATE TABLE loom.er_pending (
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`) |
+| `er` | Active 후보 대비 `id_keys`→이름→임베딩 우선 판정; hard conflict 시 `allow_active_merge=False` (+ 선택 `make_er_pending`) |
 
-통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER 체크리스트에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
+통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
 ### 저장 위치 분리 (혼용 금지)
 
