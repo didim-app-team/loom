@@ -61,7 +61,7 @@ compiler 입력 가능한 논리 온톨로지 + 테넌트 `backend`/mappings.
 
 - [x] 파일럿 최소 entities / relationships 세트 확정 — `Person`·`Organization` + `WORKS_AT` (2026-12-15 결정 로그)
 - [ ] 파일럿 Canonical YAML (`ontology/`)
-- [ ] demo `tenants/<id>/catalog.yaml` (`backend` + Puppy면 mappings)
+- [x] demo `tenants/<id>/catalog.yaml` (`backend: hydra`, mappings 빈 값 — Puppy 불필요) — 2026-12-15
 - [ ] ARCHITECTURE/examples와 정합 확인
 
 ---
