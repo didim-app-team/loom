@@ -44,5 +44,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M1** (`compiler/` TDD). M0/M0a 완료. Python 모노레포 골격(`compiler` · pytest · `.venv`) 착수.
+현재 프로젝트는 **M2** (`pipeline/` TDD). M0/M0a·M1 완료. Hydra pre-ER(ingest→extract→normalize→스키마/검증 pending) 착수.
 

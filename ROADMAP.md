@@ -85,7 +85,7 @@ golden: extract/hydra 템플릿(복합 `id_keys`·`tenant_id`) / puppy_schema / 
 
 Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 동기화. Puppy: schema 배포만. 오케스트레이션: Argo Workflows(UI 없음).
 
-- [ ] Hydra: ingest → extract → normalize → 스키마/검증 pending 경로
+- [x] Hydra: ingest → extract → normalize → 스키마/검증 pending 경로
 - [ ] 스키마/`validation` → Hydra `:PendingReview`; ER Pending/`identity_ambiguous` → Postgres `loom` (저장 위치 혼용 금지)
 - [ ] 노드 텍스트 + 1홉 관계 텍스트 임베딩 → Postgres `loom` 파생 인덱스
 - [ ] ER: `id_keys` 우선 → (이름 등) → 컨텍스트 임베딩; **hard conflict 시 병합 금지**(벡터만으로 Active 병합 금지)

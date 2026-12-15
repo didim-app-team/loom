@@ -182,6 +182,26 @@ CREATE TABLE loom.er_pending (
 
 `run_id`, `tenant_id`, `ontology_version`, `backend`, Active/ER-Pending/Rejected/스키마-pending(reason별)/실패 카운트, 임베딩 재계산 건수.
 
+## Hydra pre-ER (M2 첫 체크)
+
+패키지: `pipeline` (`pipeline/src/pipeline/`). compiler `extract_schema`만 소비(Canonical YAML 직접 해석 금지).
+
+| 모듈 | 역할 |
+|------|------|
+| `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
+| `extract` | 규칙(`extract_hints` 별칭·fields) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
+| `normalize` | `unknown_type` / `unknown_relationship` / `validation_failure` → pending |
+| `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) |
+| `hydra_path.run_hydra_pre_er` | ingest→extract→normalize 오케스트레이션 (ER·Active MERGE 없음) |
+
+통과분(`ok_entities` / `ok_relationships`)은 이후 임베딩·ER 체크리스트에서 소비한다. LLM 결과를 Active에 직행시키지 않는다.
+
 ## Commands
 
-(코드 없음 — 구현 마일스톤에서 추가)
+```bash
+# 루트 .venv (모노레포)
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest pipeline/tests
+# 또는 전체
+.venv/bin/pytest
+```
