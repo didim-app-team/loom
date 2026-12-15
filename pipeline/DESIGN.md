@@ -90,6 +90,16 @@ flowchart TD
 3. 모든 loom 객체는 **`CREATE SCHEMA loom`** 아래만 (`search_path`/`loom.*`). aura 앱 스키마·테이블과 섞지 않음
 4. Rejected는 **`loom.rejected`** (파일·별도 클러스터 아님). ER Pending은 `loom.nodes.status='Pending'` (+ 선택 `loom.er_pending`)
 
+해석 구현: `pipeline.pg_target.resolve_pg_target(AuraPgObservation)` (`ARCHITECTURE` §1.13).
+
+| `mode` | 조건 | 결과 |
+|--------|------|------|
+| `reuse_aura` | `aura` NS `aura-pg` Ready + pooler host | host=`aura-pg-pooler.aura.svc…`, db=`aura`(또는 obs), `schema`/`search_path`=`loom` |
+| `install_cnpg` | aura 미Ready/부재 | `loom` NS `loom-pg` CNPG 설치 플랜; image=obs 또는 `AURA_COMPAT_IMAGE`(major 핀); host=`loom-pg-rw.loom.svc…` |
+
+- `qualify_loom_table` / `assert_loom_table` — `public.*`·aura 앱 스키마 등 비-`loom` 한정자 거부
+- `loom_schema_ddl()` — `CREATE SCHEMA IF NOT EXISTS loom;` 만 (앱 객체 생성 없음)
+
 재계산 트리거: 노드 변경 또는 **이웃 1홉** 변경 시 해당 노드(및 정책상 이웃) 재임베딩.  
 일일 배치에서 1홉 텍스트는 당 배치의 관계 후보/직전 Active 스냅샷을 쓰며, Active MERGE 이후 인덱스를 맞춰 다음 배치에 반영한다.
 
@@ -210,6 +220,7 @@ CREATE TABLE loom.er_pending (
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`) |
 | `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
+| `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.

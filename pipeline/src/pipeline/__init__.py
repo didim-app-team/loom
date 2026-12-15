@@ -22,21 +22,27 @@ from pipeline.index_sync import (
     plan_index_sync,
     replay_index_sync,
 )
-from pipeline.index_sync import (
-    IndexSyncCursor,
-    IndexSyncError,
-    IndexSyncPlan,
-    IndexSyncResult,
-    advance_cursor,
-    apply_index_sync,
-    plan_index_sync,
-    replay_index_sync,
-)
 from pipeline.loom_index import (
     STORAGE_LOOM_INDEX,
     IndexRecord,
     build_context_text,
     index_entities_with_embeddings,
+)
+from pipeline.pg_target import (
+    AURA_COMPAT_IMAGE,
+    AURA_NS,
+    AURA_PG_CLUSTER,
+    AURA_POOLER_HOST,
+    LOOM_SCHEMA,
+    AuraPgObservation,
+    CnpgInstallPlan,
+    PgTarget,
+    PgTargetError,
+    assert_loom_table,
+    loom_schema_ddl,
+    parse_postgres_major,
+    qualify_loom_table,
+    resolve_pg_target,
 )
 from pipeline.rejected import STORAGE_REJECTED, RejectedRecord, make_rejected
 from pipeline.storage_route import (
@@ -48,8 +54,14 @@ from pipeline.storage_route import (
 from pipeline.types import BatchMeta, ExtractPayload
 
 __all__ = [
+    "AURA_COMPAT_IMAGE",
+    "AURA_NS",
+    "AURA_PG_CLUSTER",
+    "AURA_POOLER_HOST",
     "ActiveCandidate",
+    "AuraPgObservation",
     "BatchMeta",
+    "CnpgInstallPlan",
     "EMBED_DIM",
     "EMBED_MODEL_KEY",
     "ER_HIGH_SIMILARITY",
@@ -65,6 +77,9 @@ __all__ = [
     "IndexSyncPlan",
     "IndexSyncResult",
     "IngestDocument",
+    "LOOM_SCHEMA",
+    "PgTarget",
+    "PgTargetError",
     "RejectedRecord",
     "STORAGE_ER_PENDING",
     "STORAGE_LOOM_INDEX",
@@ -73,16 +88,21 @@ __all__ = [
     "StorageMixError",
     "advance_cursor",
     "apply_index_sync",
+    "assert_loom_table",
     "build_context_text",
     "cosine_similarity",
     "embed_text",
     "index_entities_with_embeddings",
     "ingest_documents",
+    "loom_schema_ddl",
     "make_er_pending",
     "make_rejected",
+    "parse_postgres_major",
     "plan_index_sync",
+    "qualify_loom_table",
     "replay_index_sync",
     "resolve_entity",
+    "resolve_pg_target",
     "route_reason",
     "run_hydra_pre_er",
 ]
