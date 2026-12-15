@@ -4,8 +4,8 @@
 
 - 클러스터: **OrbStack** (`kubectl` context `orbstack`)
 - M0a 베이스: [k8s/base](k8s/base) (Kustomize)
-- Hydra 보조 PG: **`aura` NS** `aura-pg` (스키마 `loom`만 생성; 앱 스키마와 분리)
-- Puppy 원천 PG: `loom` NS `puppy-postgres` (modern 시드 — aura와 별개)
+- Hydra 보조 PG: **`aura` NS** `aura-pg` 우선 (스키마 `loom`만; 앱 스키마와 분리). 없으면 `pipeline.pg_target`이 aura 동 major CNPG(`loom` NS `loom-pg`) 설치 플랜을 냄
+- Puppy 원천 PG: `loom` NS `puppy-postgres` (modern 시드 — Hydra 인덱스 PG와 별개)
 
 ## 전제
 

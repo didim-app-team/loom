@@ -93,7 +93,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] ER: `id_keys` 우선 → (이름 등) → 컨텍스트 임베딩; **hard conflict 시 병합 금지**(벡터만으로 Active 병합 금지)
 - [x] 중간 밴드 `identity_ambiguous`(Pending), 낮은 밴드 Rejected(`loom` 테이블)
 - [x] 인덱스 동기화 메타 `source_version` / `updated_at` — 실패 시 replay 가능
-- [ ] PG: aura NS 우선 · 없으면 aura 동버전 · 스키마 `loom`만
+- [x] PG: aura NS 우선 · 없으면 aura 동버전 · 스키마 `loom`만
 - [ ] Active 수동 승격; 확정분만 Hydra 일괄 `MERGE` 후 인덱스 동기화
 - [ ] 수동 승격·거절용 최소 CLI/스크립트 (`:PendingReview` · `loom.er_pending` 조회/처리 — 리뷰 UI 전까지 사용)
 - [ ] 이웃 1홉 변경 시 재임베딩; Puppy 경로에 ER/벡터 없음
