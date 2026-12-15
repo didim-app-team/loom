@@ -20,6 +20,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `tenants/<id>/catalog.yaml` | 테넌트 백엔드 모드·원천·source_mapping (논리 온톨로지 아님) | `tenants/` |
 | `deploy/SETUP.md` | 배포·로컬 클러스터 런북 (OrbStack M0a) | `deploy/` |
 | `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
+| `.factory/` | 공장 CD·품질 게이트 (`cd.yaml`, `quality.yaml`) | 루트 |
  
 규칙:
  
