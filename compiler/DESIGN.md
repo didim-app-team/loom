@@ -125,10 +125,23 @@ M0~M4 범위 밖. Action 레이어 도입 시 `mcp_tool_descriptors`에 `actions
 | 함수 | 역할 |
 |------|------|
 | `merge_map_props(id_keys, keys_path=…)` | `tenant_id` + `keys_path.<name>` map fragment |
-| `node_merge_template(label, id_keys)` | `UNWIND` + `MERGE` 노드 + `SET` |
-| `relationship_merge_template(…)` | from/to `id_keys` → `row.from_keys` / `row.to_keys` MATCH 후 엣지 `MERGE` |
+| `node_merge_template(label, id_keys)` | `UNWIND` + `MERGE` 노드 + `SET n.tenant_id` |
+| `relationship_merge_template(…)` | from/to `id_keys` MATCH 후 엣지 `MERGE` + `SET r.tenant_id` |
+| `pending_review_merge_template()` | `:PendingReview` MERGE on `fingerprint` + `tenant_id` |
 
-빈 `id_keys`는 `ValueError`. 전체 `hydra_load_templates` 산출물 조립은 후속 M1 항목.
+빈 `id_keys`는 `ValueError`.
+
+## tenant_id 산출물 API
+
+`compiler.artifacts` — 모든 §4 산출물 루트에 `tenant_id`를 강제하고, hydra 템플릿·descriptors에 반영한다.
+
+| 함수 | 역할 |
+|------|------|
+| `artifact_root(ontology_version, tenant_id, backend)` | 공통 루트; 빈 `tenant_id` → `ValueError` |
+| `hydra_load_templates(…)` | `backend: hydra` 고정 + entities/relationships/pending_review Cypher (`$tenant_id` 바인딩) |
+| `mcp_tool_descriptors(…)` | 루트 `tenant_id` + 허용 타입·`filter_operators`·도구 이름 목록 |
+
+ontology+catalog 로드·`extract_schema`·도구 스키마 상세·`backend` 분기는 후속 M1 항목.
 
 ## Commands
 

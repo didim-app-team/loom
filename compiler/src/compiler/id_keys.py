@@ -52,5 +52,13 @@ def relationship_merge_template(
         f"MATCH (a:{from_label} {{{from_props}}})\n"
         f"MATCH (b:{to_label} {{{to_props}}})\n"
         f"MERGE (a)-[r:{rel_type}]->(b)\n"
-        f"SET r += row.properties"
+        f"SET r += row.properties, r.tenant_id = $tenant_id"
+    )
+
+
+def pending_review_merge_template() -> str:
+    """MERGE ``:PendingReview`` keyed by fingerprint + ``tenant_id`` (§1.11)."""
+    return (
+        "MERGE (p:PendingReview {fingerprint: $fingerprint, tenant_id: $tenant_id})\n"
+        "SET p += $properties, p.tenant_id = $tenant_id"
     )
