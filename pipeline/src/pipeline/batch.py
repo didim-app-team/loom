@@ -8,6 +8,7 @@ writers are ports for a later deploy step — this module stays library-first.
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -31,6 +32,10 @@ class BatchRunError(ValueError):
     """Pilot batch cannot run (wrong backend / pin mismatch)."""
 
 
+class ObservationStampError(ValueError):
+    """Batch observation record is missing or mismatches ``run_id``."""
+
+
 @dataclass
 class BatchObservation:
     """ARCHITECTURE §5.1 meta + Stage1 observation counts (DESIGN «관측»)."""
@@ -50,6 +55,53 @@ class BatchObservation:
     rejected: list[RejectedRecord] = field(default_factory=list)
     index_records: list[IndexRecord] = field(default_factory=list)
     pre_er: HydraPreErResult | None = None
+
+
+def summarize_batch_observation(obs: BatchObservation) -> dict[str, Any]:
+    """Stable DESIGN «관측» snapshot: run_id + pending·Active counts.
+
+    ``reembed_count`` is 0 on the pilot batch-once path (neighbor re-embed is
+    a separate Stage1 trigger, not part of ``run_pilot_batch_once``).
+    """
+    by_reason = Counter(str(p.reason) for p in obs.schema_pending)
+    return {
+        "run_id": obs.meta.run_id,
+        "tenant_id": obs.meta.tenant_id,
+        "ontology_version": obs.meta.ontology_version,
+        "backend": obs.meta.backend,
+        "ok_entity_count": obs.ok_entity_count,
+        "ok_relationship_count": obs.ok_relationship_count,
+        "schema_pending_count": obs.schema_pending_count,
+        "schema_pending_by_reason": dict(sorted(by_reason.items())),
+        "er_pending_count": obs.er_pending_count,
+        "rejected_count": obs.rejected_count,
+        "unmatched_count": obs.unmatched_count,
+        "active_merge_count": obs.active_merge_count,
+        "index_record_count": obs.index_record_count,
+        "reembed_count": 0,
+    }
+
+
+def verify_observation_run_ids(obs: BatchObservation) -> None:
+    """Require every pending / rejected / index record to carry ``meta.run_id``."""
+    expected = obs.meta.run_id
+    if not expected:
+        raise ObservationStampError("meta.run_id is required")
+
+    def _check(kind: str, run_id: str | None, *, identity: str) -> None:
+        if run_id != expected:
+            raise ObservationStampError(
+                f"{kind} {identity} run_id={run_id!r} != meta.run_id={expected!r}"
+            )
+
+    for p in obs.schema_pending:
+        _check("schema_pending", p.run_id, identity=p.fingerprint)
+    for p in obs.er_pending:
+        _check("er_pending", p.run_id, identity=p.id)
+    for r in obs.rejected:
+        _check("rejected", r.run_id, identity=r.id)
+    for rec in obs.index_records:
+        _check("index", rec.run_id, identity=rec.id)
 
 
 def _resolve_ontology_catalog(

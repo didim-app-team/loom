@@ -120,7 +120,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 - [x] 파일럿 테넌트 모드로 Pipeline 배치 1회 — `pipeline.batch.run_pilot_batch_once` (demo catalog · hydra · pilot ontology 0.1.0); oneshot Workflow + `loom-pipeline` SA
 - [x] 동일 핀으로 MCP 조회 스모크 — `mcp.query_smoke.run_pilot_mcp_query_smoke` (demo/0.1.0/hydra · list · search query+filters · run_cypher)
-- [ ] run_id / pending·Active 관측 카운트 확인
+- [x] run_id / pending·Active 관측 카운트 확인 — `pipeline.batch.summarize_batch_observation` + `verify_observation_run_ids` (run_id stamp · reason별 pending · Active)
 
 ---
 
