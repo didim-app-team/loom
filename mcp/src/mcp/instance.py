@@ -43,6 +43,11 @@ class McpInstance:
     allowed_relationship_types: tuple[str, ...]
     tools: tuple[str, ...]
 
+    @property
+    def supports_loom_index(self) -> bool:
+        """Postgres ``loom`` semantic/name search exists only on Hydra (ARCHITECTURE §1.6 · §6.2)."""
+        return self.pin.backend == "hydra"
+
     @classmethod
     def from_descriptors(
         cls,

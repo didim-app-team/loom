@@ -94,7 +94,7 @@ def search_entities(
     type_filter = _resolve_types(instance, type=type, types=types)
 
     if route == "loom":
-        if instance.pin.backend != "hydra":
+        if not instance.supports_loom_index:
             raise SearchEntitiesError(
                 "query/loom search requires Hydra backend (puppy has no loom index)",
                 error="loom_unavailable",
