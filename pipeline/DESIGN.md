@@ -207,7 +207,8 @@ CREATE TABLE loom.er_pending (
 
 ## 관측
 
-`run_id`, `tenant_id`, `ontology_version`, `backend`, Active/ER-Pending/Rejected/스키마-pending(reason별)/실패 카운트, 임베딩 재계산 건수.
+`run_id`, `tenant_id`, `ontology_version`, `backend`, Active/ER-Pending/Rejected/스키마-pending(reason별)/실패 카운트, 임베딩 재계산 건수.  
+검증: `pipeline.batch.summarize_batch_observation` + `verify_observation_run_ids` — run_id stamp · reason별 schema-pending · Active/ER/Rejected 카운트.
 
 ## Hydra pre-ER (M2 첫 체크)
 
@@ -232,7 +233,7 @@ CREATE TABLE loom.er_pending (
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
 | `review` / `review_cli` | `:PendingReview`·`loom.er_pending` 조회/승격/거절 최소 CLI (리뷰 UI 전). 저장소 혼용 금지 · promote=`confirm_manual` + clear-intent · reject=`loom.rejected` · JSON snapshot (`python -m pipeline.review_cli`) |
 | `argo` | Stage1 K8s 오케스트레이션: controller Helm values(`server.enabled=false`·UI off) + Hydra/Puppy `WorkflowTemplate`/`CronWorkflow` (`run_id`·스텝 `retryStrategy`). 매니페스트 SoR=`deploy/k8s/argo/` |
-| `batch` | M4 파일럿 테넌트 Hydra **배치 1회**: compiler(pilot YAML + catalog) → pre-ER → embed/index → ER classify → `BatchObservation` 카운트. Active MERGE 없음. `build_oneshot_workflow` + `loom-pipeline` SA |
+| `batch` | M4 파일럿 테넌트 Hydra **배치 1회**: compiler(pilot YAML + catalog) → pre-ER → embed/index → ER classify → `BatchObservation` 카운트. Active MERGE 없음. `build_oneshot_workflow` + `loom-pipeline` SA. 관측 확인: `summarize_batch_observation` / `verify_observation_run_ids` |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
@@ -287,6 +288,16 @@ obs = run_pilot_batch_once(
     embedder=embedder, llm=llm, run_id="…",
 )
 # obs.meta.run_id · ok_* · schema_pending · er_pending · rejected · unmatched · active_merge
+```
+
+### 관측 카운트 확인 (`summarize_batch_observation`)
+
+```python
+from pipeline.batch import run_pilot_batch_once, summarize_batch_observation, verify_observation_run_ids
+obs = run_pilot_batch_once(docs, …, run_id="…")
+summary = summarize_batch_observation(obs)
+# summary["run_id"] · schema_pending_by_reason · er_pending_count · active_merge_count · …
+verify_observation_run_ids(obs)  # pending/rejected/index run_id stamp
 ```
 
 ## Commands

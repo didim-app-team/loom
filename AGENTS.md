@@ -45,5 +45,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M4** 진행 중 — Pipeline 배치 1회·동일 핀 MCP 조회 스모크 완료; 남은 항목은 run_id / pending·Active 관측 카운트. M0–M3 완료.
+현재 프로젝트는 **M4** 체크리스트 완료 — Pipeline 배치 1회·동일 핀 MCP 조회 스모크·run_id/pending·Active 관측 카운트. M0–M3 완료.
 
