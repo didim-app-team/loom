@@ -11,6 +11,17 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 **인스턴스 1 = `tenant_id` 1 + `ontology_version` 1 + `backend` 1.**  
 기동 시 `mcp_tool_descriptors` 하나를 로드한다. 버전 맵·멀티 테넌트 공용 프로세스는 초기 범위 밖.
 
+### Instance API
+
+`mcp.instance` — 단일 descriptors 봉투만 로드한다.
+
+| 심볼 | 역할 |
+|------|------|
+| `McpPin(tenant_id, ontology_version, backend)` | 프로세스 핀 (`backend` ∈ `{hydra, puppy}`) |
+| `McpInstance.from_descriptors(…, expected_pin=?)` | 핀·허용 목록·tools 적재; 버전 맵/리스트 거부; `expected_pin` 불일치 시 기동 실패 |
+| `OntologyVersionMismatch` | 설정 핀 vs descriptors `ontology_version` (`error=ontology_version_mismatch`) |
+| `McpInstanceError` | 빈 핀·`both`·멀티 인스턴스 등 |
+
 ## 구성
 
 | 부분 | 설명 |
@@ -92,4 +103,11 @@ M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 �
 
 ## Commands
 
-(코드 없음 — 구현 마일스톤에서 추가)
+루트 `.venv` (Python ≥3.12).
+
+```bash
+# from repo root
+source .venv/bin/activate
+uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
+pytest mcp/tests                 # instance pin (+ later tools)
+```
