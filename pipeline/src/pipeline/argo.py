@@ -72,7 +72,7 @@ def assert_controller_server_disabled(values: Mapping[str, Any]) -> None:
 def _common_parameters(*, backend: str) -> list[dict[str, Any]]:
     return [
         {"name": "run_id", "value": ""},
-        {"name": "tenant_id", "value": "pilot"},
+        {"name": "tenant_id", "value": "demo"},
         {"name": "ontology_version", "value": "0.1.0"},
         {"name": "source_version", "value": ""},
         {"name": "backend", "value": backend},
@@ -249,7 +249,7 @@ def build_cron_workflow(*, backend: str, template_name: str) -> dict[str, Any]:
                 "arguments": {
                     "parameters": [
                         {"name": "run_id", "value": "{{workflow.name}}"},
-                        {"name": "tenant_id", "value": "pilot"},
+                        {"name": "tenant_id", "value": "demo"},
                         {"name": "ontology_version", "value": "0.1.0"},
                         {"name": "source_version", "value": "{{workflow.creationTimestamp}}"},
                         {"name": "backend", "value": backend},
@@ -308,6 +308,7 @@ def load_deploy_argo_dir(path: Path | str) -> DeployArgoLoad:
 
     manifests: list[dict[str, Any]] = []
     for name in (
+        "serviceaccount-pipeline.yaml",
         "workflow-template-hydra.yaml",
         "workflow-template-puppy.yaml",
         "cronworkflow-hydra.yaml",

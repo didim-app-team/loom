@@ -232,6 +232,7 @@ CREATE TABLE loom.er_pending (
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
 | `review` / `review_cli` | `:PendingReview`·`loom.er_pending` 조회/승격/거절 최소 CLI (리뷰 UI 전). 저장소 혼용 금지 · promote=`confirm_manual` + clear-intent · reject=`loom.rejected` · JSON snapshot (`python -m pipeline.review_cli`) |
 | `argo` | Stage1 K8s 오케스트레이션: controller Helm values(`server.enabled=false`·UI off) + Hydra/Puppy `WorkflowTemplate`/`CronWorkflow` (`run_id`·스텝 `retryStrategy`). 매니페스트 SoR=`deploy/k8s/argo/` |
+| `batch` | M4 파일럿 테넌트 Hydra **배치 1회**: compiler(pilot YAML + catalog) → pre-ER → embed/index → ER classify → `BatchObservation` 카운트. Active MERGE 없음. `build_oneshot_workflow` + `loom-pipeline` SA |
 
 통과분(`ok_entities` / `ok_relationships`)은 `index_entities_with_embeddings`로 파생 인덱스 write-intent를 만든 뒤 ER에서 소비한다. LLM 결과를 Active에 직행시키지 않는다. Puppy/`backend!=hydra`에는 벡터 인덱스 경로 없음.
 
@@ -272,8 +273,21 @@ CREATE TABLE loom.er_pending (
 - Controller: Helm `argo/argo-workflows` + `values-controller.yaml` — **Server/UI 비활성** (`server.enabled=false`). 관측은 `kubectl` / `argo` CLI.
 - Templates: `loom-hydra-stage1` (pre-er → embed-index → er-classify), `loom-puppy-stage1` (deploy-schema only).
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
+- 기본 `tenant_id=demo` (`tenants/demo/catalog.yaml` · 파일럿 hydra 핀).
+- SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
 - Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
+
+### 파일럿 배치 1회 (`pipeline.batch`)
+
+```python
+from pipeline.batch import run_pilot_batch_once
+obs = run_pilot_batch_once(
+    docs, ontology_path="ontology/pilot.yaml", catalog_path="tenants/demo/catalog.yaml",
+    embedder=embedder, llm=llm, run_id="…",
+)
+# obs.meta.run_id · ok_* · schema_pending · er_pending · rejected · unmatched · active_merge
+```
 
 ## Commands
 
@@ -287,4 +301,5 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
 # Argo controller + templates (클러스터)
 bash deploy/k8s/argo/install-controller.sh
+kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA
 ```

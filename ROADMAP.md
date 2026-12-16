@@ -118,7 +118,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 선택한 모드로 Pipeline→MCP 스모크 (인프라는 M0a K8s 베이스 재사용).
 
-- [ ] 파일럿 테넌트 모드로 Pipeline 배치 1회
+- [x] 파일럿 테넌트 모드로 Pipeline 배치 1회 — `pipeline.batch.run_pilot_batch_once` (demo catalog · hydra · pilot ontology 0.1.0); oneshot Workflow + `loom-pipeline` SA
 - [ ] 동일 핀으로 MCP 조회 스모크
 - [ ] run_id / pending·Active 관측 카운트 확인
 
