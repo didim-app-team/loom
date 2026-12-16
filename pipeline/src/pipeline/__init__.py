@@ -15,6 +15,15 @@ from pipeline.argo import (
     build_cron_workflow,
     build_workflow_template,
 )
+from pipeline.batch import (
+    PILOT_ONTOLOGY_VERSION,
+    PILOT_SERVICE_ACCOUNT,
+    BatchObservation,
+    BatchRunError,
+    build_oneshot_workflow,
+    build_pipeline_service_account,
+    run_pilot_batch_once,
+)
 from pipeline.active import (
     STORAGE_HYDRA_ACTIVE,
     ActiveLoadError,
@@ -117,6 +126,10 @@ __all__ = [
     "ArgoOrchestrationError",
     "AuraPgObservation",
     "BatchMeta",
+    "BatchObservation",
+    "BatchRunError",
+    "PILOT_ONTOLOGY_VERSION",
+    "PILOT_SERVICE_ACCOUNT",
     "ConfirmedActive",
     "CnpgInstallPlan",
     "DEFAULT_CRON_SCHEDULE",
@@ -166,8 +179,11 @@ __all__ = [
     "build_controller_helm_values",
     "build_cron_workflow",
     "build_er_pending_list_sql",
+    "build_oneshot_workflow",
     "build_pending_review_list_cypher",
+    "build_pipeline_service_account",
     "build_workflow_template",
+    "run_pilot_batch_once",
     "collect_reembed_ids",
     "confirm_from_er",
     "confirm_manual",

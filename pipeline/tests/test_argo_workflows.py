@@ -54,6 +54,8 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     }
     assert "run_id" in params
     assert "tenant_id" in params
+    assert params["tenant_id"]["value"] == "demo"
+    assert wt["spec"].get("serviceAccountName") == "loom-pipeline"
     assert "ontology_version" in params
     assert "source_version" in params
     templates = {t["name"]: t for t in wt["spec"]["templates"]}
@@ -115,11 +117,19 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
     assert DEPLOY_ARGO.is_dir(), f"missing {DEPLOY_ARGO}"
     loaded = load_deploy_argo_dir(DEPLOY_ARGO)
     assert_controller_server_disabled(loaded.controller_values)
+    kinds = {doc["kind"] for doc in loaded.manifests}
+    assert "ServiceAccount" in kinds
+    sa = next(d for d in loaded.manifests if d["kind"] == "ServiceAccount")
+    assert sa["metadata"]["name"] == "loom-pipeline"
+    assert sa["metadata"]["namespace"] == LOOM_WORKFLOW_NS
     for doc in loaded.manifests:
         kind = doc["kind"]
+        if kind == "ServiceAccount":
+            continue
         if kind == "WorkflowTemplate":
             backend = doc["metadata"]["labels"]["loom.didim.app/backend"]
             assert_workflow_template_contract(doc, backend=backend)
+            assert doc["spec"].get("serviceAccountName") == "loom-pipeline"
         elif kind == "CronWorkflow":
             ref = doc["spec"]["workflowSpec"]["workflowTemplateRef"]["name"]
             assert_cron_refs_template(doc, template_name=ref)
