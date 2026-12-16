@@ -15,6 +15,13 @@ from mcp.instance import (
     McpPin,
     OntologyVersionMismatch,
 )
+from mcp.query_smoke import (
+    PILOT_MCP_PIN,
+    PILOT_ONTOLOGY_VERSION,
+    QuerySmokeError,
+    QuerySmokeObservation,
+    run_pilot_mcp_query_smoke,
+)
 from mcp.search import (
     SearchEntitiesError,
     SearchEntityHit,
@@ -33,10 +40,15 @@ __all__ = [
     "McpInstanceError",
     "McpPin",
     "OntologyVersionMismatch",
+    "PILOT_MCP_PIN",
+    "PILOT_ONTOLOGY_VERSION",
+    "QuerySmokeError",
+    "QuerySmokeObservation",
     "RunCypherError",
     "SearchEntitiesError",
     "SearchEntityHit",
     "resolve_search_route",
     "run_cypher",
+    "run_pilot_mcp_query_smoke",
     "search_entities",
 ]

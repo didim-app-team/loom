@@ -80,6 +80,26 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 }
 ```
 
+## M4 파일럿 조회 스모크 (`mcp.query_smoke`)
+
+Pipeline 배치와 **동일 핀** (`tenant_id=demo` · `ontology_version=0.1.0` · `backend=hydra`)으로 Stage2 도구를 한 번에 돌린다. live 드라이버는 포트 주입; 라이브러리 우선.
+
+```python
+from mcp.query_smoke import run_pilot_mcp_query_smoke
+obs = run_pilot_mcp_query_smoke(
+    ontology_path="ontology/pilot.yaml",
+    catalog_path="tenants/demo/catalog.yaml",
+    loom_client=…, graph_client=…, graph_cypher_client=…,
+)
+# obs.pin · entity_types · query_hit_count · filter_hit_count · cypher_record_count
+```
+
+| 심볼 | 역할 |
+|------|------|
+| `PILOT_MCP_PIN` / `PILOT_ONTOLOGY_VERSION` | 파일럿 핀 상수 (catalog와 불일치 시 거부) |
+| `run_pilot_mcp_query_smoke` | compiler descriptors → `expected_pin` 로드 → list 표면 + `search_entities`(query·filters) + `run_cypher` |
+| `QuerySmokeObservation` | 핀·허용 타입·히트 카운트 |
+
 ## 명시적 비범위
 
 - 무가드 raw Cypher (가드 없는 임의 쿼리 실행)
@@ -110,7 +130,7 @@ M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 �
 # from repo root
 source .venv/bin/activate
 uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
-pytest mcp/tests                 # instance pin · search_entities · puppy no-loom · run_cypher · unguarded/write reject
+pytest mcp/tests                 # instance pin · search_entities · puppy no-loom · run_cypher · unguarded/write reject · pilot query smoke
 ```
 
 
