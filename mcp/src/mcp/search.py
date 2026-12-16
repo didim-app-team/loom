@@ -1,0 +1,175 @@
+"""Unified ``search_entities`` — internal loom vs graph exact routing (ARCHITECTURE §6.2)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+from typing import Any, Protocol
+
+from mcp.instance import McpInstance
+
+_DEFAULT_LIMIT = 20
+
+
+class SearchEntitiesError(ValueError):
+    """Invalid args, ontology guard, or backend capability failure for search."""
+
+    def __init__(self, message: str, *, error: str) -> None:
+        super().__init__(message)
+        self.error = error
+
+
+@dataclass(frozen=True)
+class SearchEntityHit:
+    """Unified hit shape for both loom and graph paths (agent-facing)."""
+
+    id: str
+    type: str
+    name: str
+    score: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class LoomIndexClient(Protocol):
+    def search_by_query(
+        self,
+        *,
+        tenant_id: str,
+        query: str,
+        types: tuple[str, ...] | None,
+        limit: int,
+        status: str = "Active",
+    ) -> list[SearchEntityHit]: ...
+
+
+class GraphExactClient(Protocol):
+    def search_exact(
+        self,
+        *,
+        tenant_id: str,
+        filters: dict[str, Any],
+        entity_type: str | None,
+        limit: int,
+    ) -> list[SearchEntityHit]: ...
+
+
+def resolve_search_route(
+    *,
+    query: str | None,
+    filters: Mapping[str, Any] | None,
+) -> str:
+    """Fixed priority: non-empty exact ``filters`` → ``graph``; else ``query`` → ``loom``."""
+    has_filters = bool(filters)
+    has_query = isinstance(query, str) and bool(query.strip())
+    if has_filters:
+        return "graph"
+    if has_query:
+        return "loom"
+    raise SearchEntitiesError(
+        "search_entities requires query and/or filters",
+        error="invalid_search_args",
+    )
+
+
+def search_entities(
+    instance: McpInstance,
+    *,
+    query: str | None = None,
+    type: str | None = None,
+    types: Sequence[str] | None = None,
+    filters: Mapping[str, Any] | None = None,
+    limit: int = _DEFAULT_LIMIT,
+    loom_client: LoomIndexClient,
+    graph_client: GraphExactClient,
+) -> dict[str, Any]:
+    """Run unified search; do not expose which store was used in the response."""
+    if limit < 1:
+        raise SearchEntitiesError("limit must be >= 1", error="invalid_search_args")
+
+    normalized_filters = _normalize_filters(filters) if filters else None
+    route = resolve_search_route(query=query, filters=normalized_filters)
+
+    type_filter = _resolve_types(instance, type=type, types=types)
+
+    if route == "loom":
+        if instance.pin.backend != "hydra":
+            raise SearchEntitiesError(
+                "query/loom search requires Hydra backend (puppy has no loom index)",
+                error="loom_unavailable",
+            )
+        assert query is not None
+        hits = loom_client.search_by_query(
+            tenant_id=instance.pin.tenant_id,
+            query=query.strip(),
+            types=type_filter,
+            limit=limit,
+            status="Active",
+        )
+    else:
+        assert normalized_filters is not None
+        entity_type = type
+        if entity_type is None and type_filter is not None and len(type_filter) == 1:
+            entity_type = type_filter[0]
+        hits = graph_client.search_exact(
+            tenant_id=instance.pin.tenant_id,
+            filters=dict(normalized_filters),
+            entity_type=entity_type,
+            limit=limit,
+        )
+
+    return {"entities": [h.to_dict() for h in hits]}
+
+
+def _normalize_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, raw in filters.items():
+        if not isinstance(key, str) or not key:
+            raise SearchEntitiesError(
+                "filter keys must be non-empty strings",
+                error="invalid_search_args",
+            )
+        if isinstance(raw, Mapping):
+            if set(raw.keys()) != {"eq"}:
+                raise SearchEntitiesError(
+                    "search_entities filters support only the eq operator",
+                    error="invalid_search_args",
+                )
+            out[key] = {"eq": raw["eq"]}
+        else:
+            # shorthand value → eq
+            out[key] = {"eq": raw}
+    if not out:
+        raise SearchEntitiesError(
+            "filters must contain at least one exact predicate",
+            error="invalid_search_args",
+        )
+    return out
+
+
+def _resolve_types(
+    instance: McpInstance,
+    *,
+    type: str | None,
+    types: Sequence[str] | None,
+) -> tuple[str, ...] | None:
+    requested: list[str] = []
+    if type:
+        requested.append(type)
+    if types:
+        for t in types:
+            if t not in requested:
+                requested.append(t)
+
+    if not requested:
+        return None
+
+    allowed = set(instance.allowed_entity_types)
+    for t in requested:
+        if t not in allowed:
+            raise SearchEntitiesError(
+                f"entity type {t!r} not allowed",
+                error="ontology_guard_rejected",
+            )
+    return tuple(requested)

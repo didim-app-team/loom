@@ -8,6 +8,12 @@ from mcp.instance import (
     McpPin,
     OntologyVersionMismatch,
 )
+from mcp.search import (
+    SearchEntitiesError,
+    SearchEntityHit,
+    resolve_search_route,
+    search_entities,
+)
 
 __version__ = "0.0.0"
 
@@ -17,4 +23,8 @@ __all__ = [
     "McpInstanceError",
     "McpPin",
     "OntologyVersionMismatch",
+    "SearchEntitiesError",
+    "SearchEntityHit",
+    "resolve_search_route",
+    "search_entities",
 ]
