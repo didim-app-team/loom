@@ -45,5 +45,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M3** (`mcp/`) 진행 중 — 인스턴스 핀·`search_entities`·`run_cypher` 가드·무가드/쓰기 거부 완료, Puppy loom 명시 잔여. M0/M0a·M1·M2 완료.
+현재 프로젝트는 **M3** (`mcp/`) 체크리스트 완료 — 인스턴스 핀·`search_entities`·`run_cypher` 가드·무가드/쓰기 거부·Puppy `loom` 없음(exact/그래프만). M0/M0a·M1·M2 완료. 다음은 M4 E2E.
 

@@ -28,10 +28,10 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 |------|------|
 | Tool registry | 단일 descriptors 로드 |
 | Guard | 허용 entity/relationship; Cypher 검증; Hydra `tenant_id` |
-| Search router | `search_entities` 입력을 `loom` 또는 그래프 exact로 분기 |
+| Search router | `search_entities` 입력을 `loom` 또는 그래프 exact로 분기 (`McpInstance.supports_loom_index`) |
 | Graph client | descriptors.`backend`에 따라 Hydra **또는** Puppy 하나만 |
-| Node index client | Hydra일 때 Postgres `loom` (aura NS 우선, §1.13) |
-| Tenant scope | 그래프·`loom` 모두 `tenant_id` 필수 |
+| Node index client | **Hydra only** — Postgres `loom` (aura NS 우선, §1.13). Puppy 인스턴스에는 연결·호출하지 않음 |
+| Tenant scope | 그래프·(Hydra) `loom` 모두 `tenant_id` 필수 |
 
 ## 도구
 
@@ -51,8 +51,8 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 응답 통일(경로·백엔드 키 노출 금지): `{ "entities": [ { id, type, name, score? } ] }`.
 
-- Hydra: `loom` + 그래프 둘 다 사용 가능 (`LoomIndexClient` / `GraphExactClient` 주입)
-- Puppy: `loom` 없음 → exact/그래프만; `query` 요청은 `error=loom_unavailable`
+- Hydra (`supports_loom_index=true`): `loom` + 그래프 둘 다 (`LoomIndexClient` / `GraphExactClient` 주입)
+- Puppy (`supports_loom_index=false`): **`loom` 경로 없음** — exact/그래프만. `query`만(또는 loom으로 라우팅되는 신호)은 클라이언트를 호출하지 않고 `error=loom_unavailable`. `filters` exact(+ query 병행)는 그래프만
 
 ### `run_cypher`
 
@@ -110,6 +110,8 @@ M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 �
 # from repo root
 source .venv/bin/activate
 uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
-pytest mcp/tests                 # instance pin · search_entities · run_cypher · unguarded/write reject
+pytest mcp/tests                 # instance pin · search_entities · puppy no-loom · run_cypher · unguarded/write reject
 ```
+
+
 

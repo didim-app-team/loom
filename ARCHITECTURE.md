@@ -9,7 +9,7 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 3. **테넌트 배치는 `tenants/<id>/`에만 둔다.** 백엔드 모드(`hydra` \| `puppy`), 원천 연결, Puppy `source_mapping`, 시크릿 참조를 포함한다. Canonical YAML에 `source_mapping`·`backend`를 넣지 않는다.
 4. **테넌트당 백엔드는 하나만 고른다 (Hydra-only 또는 Puppy-only).** `both`, Hydra↔Puppy 교차 다홉, Entity Linking/Stub 노드는 초기 범위(M0~M4)에서 제외한다.
 5. **Stage1 적재 구현체는 Pipeline이다.** Hydra-only면 온톨로지 정렬 추출·적재. Puppy-only면 추출 없이 `puppy_schema`/catalog 배포만.
-6. **Stage2 사용 구현체는 MCP이다.** 에이전트는 **온톨로지-가드된 Cypher**(허용 라벨·관계·`tenant_id`·읽기 전용 등)와 **통합 `search_entities`**로 질의한다. 검색은 MCP가 내부에서 Postgres `loom`(의미/이름)과 그래프 exact를 라우팅하며, 에이전트에게 저장소를 나누지 않는다. 무가드 raw Cypher는 노출하지 않는다. **MCP 인스턴스 1개 = 테넌트 1개 + `ontology_version` 1개.**
+6. **Stage2 사용 구현체는 MCP이다.** 에이전트는 **온톨로지-가드된 Cypher**(허용 라벨·관계·`tenant_id`·읽기 전용 등)와 **통합 `search_entities`**로 질의한다. 검색은 MCP가 내부에서 라우팅하며 에이전트에게 저장소를 나누지 않는다: Hydra는 Postgres `loom`(의미/이름)과 그래프 exact, **Puppy는 `loom` 경로 없이 exact/그래프만**. 무가드 raw Cypher는 노출하지 않는다. **MCP 인스턴스 1개 = 테넌트 1개 + `ontology_version` 1개.**
 7. **`pending_review`는 폐기하지 않는다.** `reason`으로 원인을 구분한다: 스키마 미정의(`unknown_type` / `unknown_relationship`), 검증 실패(`validation_failure`), 엔티티 해석 모호(`identity_ambiguous`). 재처리 경로는 reason별로 다르다(§5.4).
 8. **정형 데이터를 HydraDB에 이중 복사하지 않는다.** Puppy-only 테넌트는 원천 DB에 데이터를 두고 PuppyGraph로만 조회한다.
 9. **백엔드 제품은 self-host HydraDB와 self-host PuppyGraph다.** 테넌트가 모드를 고르고, Puppy 모드일 때 고객사별 적합 원천 DB를 catalog로 연결한다.
@@ -235,7 +235,7 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
 1. type/predicate·Cypher 라벨/관계 ⊆ 허용 목록. 아니면 거부 + 허용 목록 힌트.
 2. 그래프 조회는 인스턴스에 고정된 단일 백엔드만. Hydra면 `tenant_id` 조건 필수.
 3. `run_cypher`는 읽기 전용; 무가드 raw / 쓰기 / 허용 밖 심볼 거부.
-4. `search_entities`의 `loom` 경로는 `tenant_id`·허용 type·기본 `Active`만.
+4. `search_entities`의 `loom` 경로는 Hydra만: `tenant_id`·허용 type·기본 `Active`. Puppy에서 `query`/loom 요청은 `error=loom_unavailable`(exact/`filters`만).
 5. 설정 핀과 descriptors 버전 불일치는 기동 실패 또는 전 도구 `ontology_version_mismatch`(운영에서는 기동 시 검증 권장).
 
 상세: [mcp/DESIGN.md](mcp/DESIGN.md).
