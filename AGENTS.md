@@ -45,5 +45,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M2** 체크리스트 완료 (`pipeline/` TDD + Argo). 다음: **M3** (`mcp/`). M0/M0a·M1 완료.
+현재 프로젝트는 **M3** (`mcp/`) 진행 중 — 인스턴스 핀 완료, 검색·가드 Cypher 잔여. M0/M0a·M1·M2 완료.
 
