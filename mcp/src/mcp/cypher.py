@@ -20,7 +20,19 @@ _FORBIDDEN_CLAUSE = re.compile(
     re.IGNORECASE,
 )
 _NODE_LABEL = re.compile(r"(?<!\[):([A-Za-z_][A-Za-z0-9_]*)")
-_REL_TYPE = re.compile(r"\[:([A-Za-z_][A-Za-z0-9_]*)")
+# Bracketed relationship: alias? :Type(|Type)*? *varlen? {props}?
+# Cypher union form is ``[:A|B]`` (single leading colon).
+_REL_BRACKET = re.compile(
+    r"\["
+    r"(?P<alias>[A-Za-z_][A-Za-z0-9_]*)?"
+    r"(?P<types>:[A-Za-z_][A-Za-z0-9_]*(?:\s*\|\s*[A-Za-z_][A-Za-z0-9_]*)*)?"
+    r"(?P<varlen>\*(?:(?:\d*)\.\.(?:\d*)|\d+)?)?"
+    r"(?P<props>\s*\{[^{}]*\})?"
+    r"\]"
+)
+_REL_UNION_NAMES = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# Untyped shorthand hops: (a)-->(b), (a)--(b), (a)<--(b) — no [ :Type ]
+_SHORTHAND_REL = re.compile(r"\)\s*<?-+>?\s*\(")
 _VAR_LEN = re.compile(
     r"\["
     r"(?P<head>[^\*\]]*?)"
@@ -43,6 +55,13 @@ _NODE_PATTERN = re.compile(
 )
 _LINE_COMMENT = re.compile(r"//.*?$", re.MULTILINE)
 _BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+# Pattern space only — avoid treating RETURN count(n) parens as node patterns.
+_MATCH_CLAUSE = re.compile(
+    r"\b(?:OPTIONAL\s+MATCH|MATCH)\b\s*(?P<body>.*?)"
+    r"(?=\b(?:WHERE|RETURN|WITH|ORDER|SKIP|LIMIT|UNION|"
+    r"OPTIONAL\s+MATCH|MATCH)\b|$)",
+    re.IGNORECASE | re.DOTALL,
+)
 
 
 class RunCypherError(ValueError):
@@ -90,6 +109,7 @@ def run_cypher(
 
     stripped = _strip_comments(query)
     _reject_writes_and_procedures(instance, stripped)
+    _reject_unguarded_raw(instance, stripped)
     _assert_allowlist(instance, stripped)
 
     rewritten = _cap_variable_depth(stripped)
@@ -110,37 +130,71 @@ def _strip_comments(query: str) -> str:
     return _LINE_COMMENT.sub(" ", no_block)
 
 
+def _guard_reject(instance: McpInstance, message: str) -> RunCypherError:
+    return RunCypherError(
+        message,
+        error="ontology_guard_rejected",
+        allowed_entity_types=instance.allowed_entity_types,
+        allowed_relationship_types=instance.allowed_relationship_types,
+    )
+
+
 def _reject_writes_and_procedures(instance: McpInstance, query: str) -> None:
     if _FORBIDDEN_CLAUSE.search(query):
-        raise RunCypherError(
-            "write or procedure clause not allowed in run_cypher",
-            error="ontology_guard_rejected",
-            allowed_entity_types=instance.allowed_entity_types,
-            allowed_relationship_types=instance.allowed_relationship_types,
+        raise _guard_reject(
+            instance, "write or procedure clause not allowed in run_cypher"
         )
+
+
+def _match_pattern_bodies(query: str) -> list[str]:
+    bodies = [m.group("body") for m in _MATCH_CLAUSE.finditer(query)]
+    # No MATCH (e.g. bare CALL already rejected) — fall back to full query.
+    return bodies if bodies else [query]
+
+
+def _reject_unguarded_raw(instance: McpInstance, query: str) -> None:
+    """Reject patterns that bypass label/rel allowlist or Hydra tenant injection."""
+    for body in _match_pattern_bodies(query):
+        for match in _NODE_PATTERN.finditer(body):
+            if not match.group("labels"):
+                raise _guard_reject(
+                    instance,
+                    "unguarded raw Cypher: every node pattern must declare a label",
+                )
+
+        if _SHORTHAND_REL.search(body):
+            raise _guard_reject(
+                instance,
+                "unguarded raw Cypher: relationship shorthand must use [:TYPE]",
+            )
+
+        for match in _REL_BRACKET.finditer(body):
+            if not match.group("types"):
+                raise _guard_reject(
+                    instance,
+                    "unguarded raw Cypher: every relationship pattern must "
+                    "declare a type",
+                )
 
 
 def _assert_allowlist(instance: McpInstance, query: str) -> None:
     allowed_entities = set(instance.allowed_entity_types)
     allowed_rels = set(instance.allowed_relationship_types)
 
-    for label in _NODE_LABEL.findall(query):
-        if label not in allowed_entities:
-            raise RunCypherError(
-                f"entity type {label!r} not allowed",
-                error="ontology_guard_rejected",
-                allowed_entity_types=instance.allowed_entity_types,
-                allowed_relationship_types=instance.allowed_relationship_types,
-            )
+    for body in _match_pattern_bodies(query):
+        for label in _NODE_LABEL.findall(body):
+            if label not in allowed_entities:
+                raise _guard_reject(instance, f"entity type {label!r} not allowed")
 
-    for rel in _REL_TYPE.findall(query):
-        if rel not in allowed_rels:
-            raise RunCypherError(
-                f"relationship type {rel!r} not allowed",
-                error="ontology_guard_rejected",
-                allowed_entity_types=instance.allowed_entity_types,
-                allowed_relationship_types=instance.allowed_relationship_types,
-            )
+        for match in _REL_BRACKET.finditer(body):
+            types = match.group("types")
+            if not types:
+                continue
+            for rel in _REL_UNION_NAMES.findall(types):
+                if rel not in allowed_rels:
+                    raise _guard_reject(
+                        instance, f"relationship type {rel!r} not allowed"
+                    )
 
 
 def _cap_variable_depth(query: str) -> str:

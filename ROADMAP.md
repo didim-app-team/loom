@@ -109,7 +109,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] MCP 인스턴스 = `tenant_id` 1 + `ontology_version` 1 + `backend` 1
 - [x] 통합 `search_entities` — 내부 라우팅: `query`→`loom`(Hydra) / `filters` exact→그래프; 응답 스키마 통일
 - [x] `run_cypher` — 읽기 전용, 라벨/관계 허용 목록·Hydra `tenant_id` 가드; depth/limit 상한
-- [ ] 무가드 raw Cypher·쓰기 거부 경로 테스트
+- [x] 무가드 raw Cypher·쓰기 거부 경로 테스트
 - [ ] Puppy: `loom` 경로 없음(exact/그래프만) 명시
 
 ---

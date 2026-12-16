@@ -58,13 +58,14 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 온톨로지-가드 **읽기** Cypher. 구현: `mcp.cypher.run_cypher` + `GraphCypherClient`. 이웃·다홉·서브그래프도 이것으로 표현한다.
 
-1. 등장 라벨·관계 타입이 허용 목록 안인지 검사 (`ontology_guard_rejected` + 허용 목록 힌트)
-2. Hydra: 라벨이 있는 노드 패턴에 `tenant_id: $tenant_id` 삽입·기존 값 덮어쓰기; params의 `tenant_id`는 핀 값으로 강제. Puppy는 삽입하지 않음
-3. 쓰기(`CREATE`/`MERGE`/`DELETE`/`SET` 등)·프로시저(`CALL`/`LOAD` …) 거부
-4. 통과 시에만 고정 백엔드로 실행 → `{ "records": [ … ] }`
-5. 서버 상한: 가변 길이 `*` → `*1..MAX_DEPTH`(기본 3); `LIMIT` 없으면 `DEFAULT_LIMIT`(50), 있으면 `MAX_LIMIT`(100)으로 캡
+1. 쓰기(`CREATE`/`MERGE`/`DELETE`/`SET` 등)·프로시저(`CALL`/`LOAD` …) 거부
+2. **무가드 raw 거부 (MATCH 패턴만):** 라벨 없는 노드·타입 없는 관계 브래킷·`-->` 등 무타입 shorthand — allowlist/`tenant_id` 우회 차단
+3. 등장 라벨·관계 타입(유니온 `[:A|B]` 포함) ⊆ 허용 목록 (`ontology_guard_rejected` + 허용 목록 힌트)
+4. Hydra: 라벨이 있는 노드 패턴에 `tenant_id: $tenant_id` 삽입·기존 값 덮어쓰기; params의 `tenant_id`는 핀 값으로 강제. Puppy는 삽입하지 않음
+5. 통과 시에만 고정 백엔드로 실행 → `{ "records": [ … ] }`
+6. 서버 상한: 가변 길이 `*` → `*1..MAX_DEPTH`(기본 3); `LIMIT` 없으면 `DEFAULT_LIMIT`(50), 있으면 `MAX_LIMIT`(100)으로 캡
 
-무가드 raw Cypher 엔드포인트는 두지 않는다.
+무가드 raw Cypher 엔드포인트는 두지 않는다. 거부 경로 고정: `mcp/tests/test_unguarded_raw_write_reject.py`.
 
 ## 가드 실패
 
@@ -109,6 +110,6 @@ M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 �
 # from repo root
 source .venv/bin/activate
 uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
-pytest mcp/tests                 # instance pin · search_entities · run_cypher
+pytest mcp/tests                 # instance pin · search_entities · run_cypher · unguarded/write reject
 ```
 
