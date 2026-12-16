@@ -41,18 +41,18 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 ### `search_entities` (통합)
 
-에이전트 API는 **하나**. 내부:
+에이전트 API는 **하나**. 구현: `mcp.search.search_entities` + `resolve_search_route`.
 
 | 신호 | 경로 |
 |------|------|
-| `filters`에 exact 키 위주 (query 없음/보조) | 그래프 백엔드 exact (`eq`), 허용 `type` |
-| `query`(또는 임베딩) 위주 | Postgres `loom`: 이름·벡터, 기본 `status=Active`, 허용 `types[]` |
-| 둘 다 | 구현 시 우선순위 고정(권장: exact로 좁힌 뒤 `loom` 재순위, 또는 exact hit면 exact만) |
+| `filters`에 exact(`eq`) 있음 (query 병행 포함) | 그래프 백엔드 exact, 허용 `type` |
+| `query`만 (filters 없음/빈) | Postgres `loom`: 이름·벡터, 기본 `status=Active`, 허용 `types[]` |
+| 둘 다 | **고정:** exact/`graph`만 (loom 재순위는 후속) |
 
-응답은 경로와 무관하게 통일(예: `id`, `type`/`label`, `name`, `score?`)해 시드로 `run_cypher`에 넘기기 쉽게 한다.
+응답 통일(경로·백엔드 키 노출 금지): `{ "entities": [ { id, type, name, score? } ] }`.
 
-- Hydra: `loom` + 그래프 둘 다 사용 가능
-- Puppy: `loom` 없음 → exact/그래프 경로만 (의미 검색 요청 시 명시적 오류 또는 exact 폴백 — 구현 시 하나 고정)
+- Hydra: `loom` + 그래프 둘 다 사용 가능 (`LoomIndexClient` / `GraphExactClient` 주입)
+- Puppy: `loom` 없음 → exact/그래프만; `query` 요청은 `error=loom_unavailable`
 
 ### `run_cypher`
 
@@ -109,5 +109,5 @@ M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 �
 # from repo root
 source .venv/bin/activate
 uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
-pytest mcp/tests                 # instance pin (+ later tools)
+pytest mcp/tests                 # instance pin · search_entities routing
 ```

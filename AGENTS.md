@@ -45,5 +45,5 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M3** (`mcp/`) 진행 중 — 인스턴스 핀 완료, 검색·가드 Cypher 잔여. M0/M0a·M1·M2 완료.
+현재 프로젝트는 **M3** (`mcp/`) 진행 중 — 인스턴스 핀·`search_entities` 라우팅 완료, `run_cypher` 가드 잔여. M0/M0a·M1·M2 완료.
 
