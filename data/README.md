@@ -70,8 +70,13 @@ curl -sS -G "https://opendart.fss.or.kr/api/exctvSttus.json" \
 
 ## 기업마스터 (`corpCode.xml`)
 
-계획 정본: `tenants/dart-puppy/docs/corp-master.md`. 아직 적재기에 연결되어 있지 않다.  
+계획 정본: `tenants/dart-puppy/docs/corp-master.md`.  
 `company.json`을 회사마다 호출하지 않는다. ZIP 안 `CORPCODE.xml`이 전체 목록이다. dump는 gitignore.
+
+```bash
+set -a && source .env && set +a
+.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-master --apply-kubectl
+```
 
 ```
 data/opendart/raw/corp_code/corpCode.zip

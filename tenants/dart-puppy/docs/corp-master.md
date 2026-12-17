@@ -2,7 +2,7 @@
 
 Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 테이블에 넣는 계획.  
 테넌트 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
-아직 구현하지 않는다.
+적재 CLI는 `pipeline.dart_pg --corp-master`. 스케줄(Cron)은 아직 없다.
 
 ## 출처
 
@@ -62,7 +62,17 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 - 마스터 적재 경로가 `company.json`을 호출하지 않음
 - Puppy catalog는 아직 `dart.organizations`를 본다. `corp_master`는 조회·선별용 원천
 
+## 실행
+
+```bash
+set -a && source .env && set +a
+.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-master --apply-kubectl
+```
+
+ZIP·XML은 `data/opendart/raw/corp_code/`에 둔다. `--from-corp-zip`이면 네트워크 없이 다시 적재한다.  
+Argo Cron에는 아직 넣지 않는다.
+
 ## 열어 둔 점
 
 - 개황 상세를 `dart.corp_profile` 같은 별 테이블로 둘지. 1차는 마스터 5필드만.
-- 마스터 재수신 주기. 1차는 수동 또는 분기 재무 적재 전에 한 번.
+- 마스터 재수신 주기. 1차는 수동. 스케줄은 이후.

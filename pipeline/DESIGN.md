@@ -228,7 +228,7 @@ CREATE TABLE loom.er_pending (
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
-| `dart_pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. 기업마스터는 `corpCode.xml` 계획만 — [corp-master.md](../tenants/dart-puppy/docs/corp-master.md). 재무제표 일괄 TXT 적재는 계획만 — [fnltt-bulk.md](../tenants/dart-puppy/docs/fnltt-bulk.md) |
+| `dart_pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart-puppy/docs/corp-master.md)). 재무제표 일괄 TXT 적재는 계획만 — [fnltt-bulk.md](../tenants/dart-puppy/docs/fnltt-bulk.md) |
 | `puppy_path` | Puppy Stage1: `assert_puppy_no_er_vector` + `inject_catalog_jdbc` / `deploy_puppy_schema` (schema/catalog; ER/임베딩 없음). CLI: `python -m pipeline.puppy_path` |
 | `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
@@ -324,4 +324,6 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 # Puppy DART 정형 적재 (fixture)
 .venv/bin/python -m pipeline.dart_pg --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
+# Puppy DART 기업마스터 (corpCode ZIP, 스케줄 없음)
+.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-master --apply-kubectl
 ```

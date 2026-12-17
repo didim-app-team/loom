@@ -23,6 +23,13 @@ data:
     INSERT INTO modern.knows VALUES ('e7','v1','v2',0.5), ('e8','v1','v4',1.0);
   02-dart.sql: |
     CREATE SCHEMA IF NOT EXISTS dart;
+    CREATE TABLE IF NOT EXISTS dart.corp_master (
+      corp_code text PRIMARY KEY,
+      corp_name text NOT NULL,
+      corp_eng_name text NOT NULL,
+      stock_code text NOT NULL,
+      modify_date text NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS dart.organizations (
       ext_id text PRIMARY KEY,
       name text NOT NULL

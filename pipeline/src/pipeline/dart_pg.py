@@ -6,14 +6,21 @@ PuppyGraph reads these tables. Hydra ``loom`` is not the source.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from pipeline.fetch_source import (
+    OPENDART_BASE,
     UrllibJsonGetter,
     load_sources_plan,
     resolve_secret_ref,
@@ -37,6 +44,13 @@ class DartTables:
 def dart_schema_sql() -> str:
     return """
 CREATE SCHEMA IF NOT EXISTS dart;
+CREATE TABLE IF NOT EXISTS dart.corp_master (
+  corp_code text PRIMARY KEY,
+  corp_name text NOT NULL,
+  corp_eng_name text NOT NULL,
+  stock_code text NOT NULL,
+  modify_date text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS dart.organizations (
   ext_id text PRIMARY KEY,
   name text NOT NULL
@@ -55,6 +69,157 @@ CREATE TABLE IF NOT EXISTS dart.works_at (
 
 def _sql_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _xml_text(node: ET.Element, tag: str) -> str:
+    child = node.find(tag)
+    if child is None or child.text is None:
+        return ""
+    return child.text.strip()
+
+
+def _corp_code_error_status(body: bytes) -> str:
+    text = body.decode("utf-8", errors="replace")
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError:
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError:
+            return ""
+        if isinstance(payload, dict):
+            return str(payload.get("status") or "")
+        return ""
+    status = root.findtext("status") or ""
+    return status.strip()
+
+
+def rows_from_corp_xml(xml: bytes) -> list[dict[str, str]]:
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError as exc:
+        raise DartPgError("CORPCODE.xml is not valid XML") from exc
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for node in root.findall("list"):
+        corp_code = _xml_text(node, "corp_code")
+        if not corp_code:
+            raise DartPgError("corp_code must be a non-empty string")
+        if corp_code in seen:
+            raise DartPgError(f"duplicate corp_code {corp_code}")
+        seen.add(corp_code)
+        rows.append(
+            {
+                "corp_code": corp_code,
+                "corp_name": _xml_text(node, "corp_name"),
+                "corp_eng_name": _xml_text(node, "corp_eng_name"),
+                "stock_code": _xml_text(node, "stock_code"),
+                "modify_date": _xml_text(node, "modify_date"),
+            }
+        )
+    if not rows:
+        raise DartPgError("CORPCODE.xml has no list rows")
+    return rows
+
+
+def rows_from_corp_zip(body: bytes) -> list[dict[str, str]]:
+    if not body.startswith(b"PK"):
+        status = _corp_code_error_status(body)
+        if status:
+            raise DartPgError(f"opendart corpCode status {status}")
+        raise DartPgError("opendart corpCode response is not a ZIP")
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as zf:
+            names = [name for name in zf.namelist() if name.lower().endswith(".xml")]
+            if not names:
+                raise DartPgError("corpCode ZIP has no XML member")
+            preferred = next((name for name in names if name.upper().endswith("CORPCODE.XML")), names[0])
+            xml = zf.read(preferred)
+    except zipfile.BadZipFile as exc:
+        raise DartPgError("opendart corpCode response is not a ZIP") from exc
+    return rows_from_corp_xml(xml)
+
+
+def corp_master_sql(rows: Sequence[Mapping[str, str]], *, batch_size: int = 500) -> str:
+    lines = [dart_schema_sql()]
+    batch: list[str] = []
+
+    def flush() -> None:
+        if not batch:
+            return
+        lines.append(
+            "INSERT INTO dart.corp_master "
+            "(corp_code, corp_name, corp_eng_name, stock_code, modify_date) VALUES\n"
+            + ",\n".join(batch)
+            + "\nON CONFLICT (corp_code) DO UPDATE SET "
+            "corp_name = EXCLUDED.corp_name, "
+            "corp_eng_name = EXCLUDED.corp_eng_name, "
+            "stock_code = EXCLUDED.stock_code, "
+            "modify_date = EXCLUDED.modify_date;"
+        )
+        batch.clear()
+
+    for row in rows:
+        batch.append(
+            "("
+            f"{_sql_literal(row['corp_code'])}, "
+            f"{_sql_literal(row['corp_name'])}, "
+            f"{_sql_literal(row['corp_eng_name'])}, "
+            f"{_sql_literal(row['stock_code'])}, "
+            f"{_sql_literal(row['modify_date'])}"
+            ")"
+        )
+        if len(batch) >= batch_size:
+            flush()
+    flush()
+    return "\n".join(lines) + "\n"
+
+
+def fetch_corp_zip(secret: str) -> bytes:
+    query = urllib.parse.urlencode({"crtfc_key": secret})
+    req = urllib.request.Request(
+        f"{OPENDART_BASE}/corpCode.xml?{query}",
+        headers={"User-Agent": "loom-pipeline"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return resp.read()
+    except urllib.error.URLError as exc:
+        raise DartPgError(f"opendart corpCode request failed: {exc.reason}") from exc
+
+
+def write_corp_dump(dump_dir: Path, body: bytes) -> None:
+    dump_dir.mkdir(parents=True, exist_ok=True)
+    (dump_dir / "corpCode.zip").write_bytes(body)
+    if body.startswith(b"PK"):
+        with zipfile.ZipFile(io.BytesIO(body)) as zf:
+            names = [name for name in zf.namelist() if name.lower().endswith(".xml")]
+            if names:
+                preferred = next(
+                    (name for name in names if name.upper().endswith("CORPCODE.XML")),
+                    names[0],
+                )
+                (dump_dir / "CORPCODE.xml").write_bytes(zf.read(preferred))
+
+
+def corp_rows_from_sources(
+    sources_path: Path | str,
+    *,
+    zip_path: str = "",
+    dump_dir: str = "",
+) -> list[dict[str, str]]:
+    if zip_path:
+        body = Path(zip_path).read_bytes()
+    else:
+        plan = load_sources_plan(sources_path)
+        dart = _opendart_source(plan)
+        if dart is None:
+            raise DartPgError("sources.yaml has no opendart source")
+        secret = resolve_secret_ref(str(dart.get("secret_ref") or ""))
+        body = fetch_corp_zip(secret)
+    if dump_dir:
+        write_corp_dump(Path(dump_dir), body)
+    return rows_from_corp_zip(body)
 
 
 def tables_from_opendart(
@@ -242,6 +407,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tenant-id", default="dart-puppy")
     parser.add_argument("--sources", default="")
     parser.add_argument("--from-fixtures", default="")
+    parser.add_argument("--corp-master", action="store_true")
+    parser.add_argument("--from-corp-zip", default="")
+    parser.add_argument("--dump-dir", default="")
     parser.add_argument("--sql-out", default="")
     parser.add_argument("--apply-kubectl", action="store_true")
     parser.add_argument("--dsn", default="")
@@ -257,12 +425,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     if args.backend != "puppy":
         raise DartPgError("dart_pg load is puppy-only")
-    if args.from_fixtures:
-        tables = tables_from_fixture_dir(args.from_fixtures)
-    else:
+    if args.corp_master:
         sources = args.sources or f"tenants/{args.tenant_id}/sources.yaml"
-        tables = tables_from_sources(sources)
-    sql = load_sql(tables)
+        dump_dir = args.dump_dir or "data/opendart/raw/corp_code"
+        rows = corp_rows_from_sources(
+            sources,
+            zip_path=args.from_corp_zip,
+            dump_dir=dump_dir,
+        )
+        sql = corp_master_sql(rows)
+        summary = f"corp_master={len(rows)}"
+    else:
+        if args.from_fixtures:
+            tables = tables_from_fixture_dir(args.from_fixtures)
+        else:
+            sources = args.sources or f"tenants/{args.tenant_id}/sources.yaml"
+            tables = tables_from_sources(sources)
+        sql = load_sql(tables)
+        summary = f"organizations={len(tables.organizations)} persons={len(tables.persons)}"
     if args.sql_out:
         Path(args.sql_out).write_text(sql, encoding="utf-8")
     dsn = args.dsn or _dsn_from_env()
@@ -274,7 +454,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         apply_sql_dsn(sql, dsn)
     elif not args.sql_out:
         raise DartPgError("specify --apply-kubectl, --dsn, --apply, or --sql-out")
-    print(f"organizations={len(tables.organizations)} persons={len(tables.persons)}")
+    print(summary)
     return 0
 
 
