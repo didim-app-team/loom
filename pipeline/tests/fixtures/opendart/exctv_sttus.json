@@ -1,0 +1,20 @@
+{
+  "status": "000",
+  "message": "정상",
+  "list": [
+    {
+      "rcept_no": "20250315000000",
+      "corp_cls": "Y",
+      "corp_code": "00100000",
+      "corp_name": "예시전자",
+      "nm": "홍길동",
+      "sexdstn": "남",
+      "birth_ym": "1970년 01월",
+      "ofcps": "대표이사",
+      "rgist_exctv_at": "등기임원",
+      "fte_at": "상근",
+      "chrg_job": "대표이사",
+      "stlm_dt": "2025-12-31"
+    }
+  ]
+}

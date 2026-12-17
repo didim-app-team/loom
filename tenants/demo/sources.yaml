@@ -1,0 +1,12 @@
+# demo 테넌트 Hydra ingest 원천 계획. compiler는 catalog.yaml만 읽는다.
+# 상세·fetch 절차: data/README.md
+
+sources:
+  - name: opendart
+    type: opendart
+    secret_ref: env:DART_CRTFC_KEY
+    sample:
+      corp_codes: ["00126380"]   # 문자열. 앞자리 0 유지
+      bsns_year: "2025"
+      reprt_code: "11011"        # 사업보고서
+      apis: [company, exctvSttus]

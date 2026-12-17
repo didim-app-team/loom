@@ -1,0 +1,11 @@
+{
+  "status": "000",
+  "message": "정상",
+  "corp_code": "00100000",
+  "corp_name": "예시전자",
+  "corp_name_eng": "Example Electronics",
+  "stock_name": "예시전자",
+  "stock_code": "000000",
+  "ceo_nm": "홍길동",
+  "corp_cls": "Y"
+}
