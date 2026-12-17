@@ -12,6 +12,7 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 
 ```mermaid
 flowchart TD
+  Fetch[Fetch_source]
   In[Ingest]
   Ext[Extract]
   Norm[Normalize_Validate]
@@ -23,7 +24,7 @@ flowchart TD
   Rejected[Rejected_DB]
   SchemaPending[PendingReview_Hydra]
   SyncIdx[Sync_Postgres_index]
-  In --> Ext --> Norm --> SchemaSplit
+  Fetch --> In --> Ext --> Norm --> SchemaSplit
   SchemaSplit -->|unknown_or_validation| SchemaPending
   SchemaSplit -->|ok| Embed --> ER
   ER -->|allow_merge| Confirm
@@ -33,7 +34,7 @@ flowchart TD
   Confirm[ConfirmedActive] --> Active --> SyncIdx
 ```
 
-1. Ingest → Extract → Normalize(`id_keys`, 타입)
+1. Fetch-source(`tenants/<id>/sources.yaml`) → Ingest → Extract → Normalize(`id_keys`, 타입)
 2. 스키마/검증 실패 → Hydra `:PendingReview` (`unknown_*` / `validation_failure`)
 3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
 4. **확정분**(`confirm_from_er` / `confirm_manual`)만 Hydra Active 일괄 `MERGE` 후 Postgres 인덱스 동기화 (`pipeline.active`)
@@ -216,6 +217,7 @@ CREATE TABLE loom.er_pending (
 
 | 모듈 | 역할 |
 |------|------|
+| `fetch_source` | `sources.yaml` 원천 수집 → `ingest.jsonl` (`source_id`·`text`·`fields`). 첫 어댑터=`opendart`. 키는 `secret_ref` env만 |
 | `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
 | `extract` | 규칙(`extract_hints` 별칭·fields) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
 | `normalize` | `unknown_type` / `unknown_relationship` / `validation_failure` → pending |
@@ -272,7 +274,9 @@ CREATE TABLE loom.er_pending (
 ### Argo Workflows (`pipeline.argo` · `deploy/k8s/argo`)
 
 - Controller: Helm `argo/argo-workflows` + `values-controller.yaml` — **Server/UI 비활성** (`server.enabled=false`). 관측은 `kubectl` / `argo` CLI.
-- Templates: `loom-hydra-stage1` (pre-er → embed-index → er-classify), `loom-puppy-stage1` (deploy-schema only).
+- Templates: `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify), `loom-puppy-stage1` (deploy-schema only).
+- Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 fetch-source 없음.
+- `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
 - 기본 `tenant_id=demo` (`tenants/demo/catalog.yaml` · 파일럿 hydra 핀).
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
@@ -312,5 +316,9 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
 # Argo controller + templates (클러스터)
 bash deploy/k8s/argo/install-controller.sh
-kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA
+kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-work PVC
+# Open DART 키 (클러스터; 값은 저장소에 두지 않음)
+# kubectl -n loom create secret generic loom-opendart --from-literal=crtfc_key="$DART_CRTFC_KEY"
+# 로컬 fetch
+.venv/bin/python -m pipeline.fetch_source --tenant-id demo --out-dir data/opendart
 ```

@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: loom
 resources:
 - serviceaccount-pipeline.yaml
+- pvc-stage1-work.yaml
 - workflow-template-hydra.yaml
 - workflow-template-puppy.yaml
 - cronworkflow-hydra.yaml

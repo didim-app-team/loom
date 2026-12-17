@@ -9,6 +9,10 @@ metadata:
 spec:
   entrypoint: stage1
   serviceAccountName: loom-pipeline
+  volumes:
+  - name: work
+    persistentVolumeClaim:
+      claimName: loom-stage1-work
   arguments:
     parameters:
     - name: run_id
@@ -25,8 +29,8 @@ spec:
   - name: stage1
     dag:
       tasks:
-      - name: pre-er
-        template: pre-er
+      - name: fetch-source
+        template: fetch-source
         arguments:
           parameters:
           - name: run_id
@@ -39,6 +43,22 @@ spec:
             value: '{{workflow.parameters.source_version}}'
           - name: backend
             value: '{{workflow.parameters.backend}}'
+      - name: pre-er
+        template: pre-er
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{tasks.fetch-source.outputs.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - fetch-source
       - name: embed-index
         template: embed-index
         arguments:
@@ -50,7 +70,7 @@ spec:
           - name: ontology_version
             value: '{{workflow.parameters.ontology_version}}'
           - name: source_version
-            value: '{{workflow.parameters.source_version}}'
+            value: '{{tasks.fetch-source.outputs.parameters.source_version}}'
           - name: backend
             value: '{{workflow.parameters.backend}}'
         dependencies:
@@ -66,11 +86,55 @@ spec:
           - name: ontology_version
             value: '{{workflow.parameters.ontology_version}}'
           - name: source_version
-            value: '{{workflow.parameters.source_version}}'
+            value: '{{tasks.fetch-source.outputs.parameters.source_version}}'
           - name: backend
             value: '{{workflow.parameters.backend}}'
         dependencies:
         - embed-index
+  - name: fetch-source
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.fetch_source
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --out-dir
+      - /work
+      env:
+      - name: DART_CRTFC_KEY
+        valueFrom:
+          secretKeyRef:
+            name: loom-opendart
+            key: crtfc_key
+      volumeMounts:
+      - name: work
+        mountPath: /work
+    outputs:
+      parameters:
+      - name: source_version
+        valueFrom:
+          path: /work/source_version
   - name: pre-er
     retryStrategy:
       limit: 2
@@ -99,6 +163,11 @@ spec:
       - '{{inputs.parameters.source_version}}'
       - --backend
       - '{{inputs.parameters.backend}}'
+      - --ingest
+      - /work/ingest.jsonl
+      volumeMounts:
+      - name: work
+        mountPath: /work
   - name: embed-index
     retryStrategy:
       limit: 2
@@ -127,6 +196,9 @@ spec:
       - '{{inputs.parameters.source_version}}'
       - --backend
       - '{{inputs.parameters.backend}}'
+      volumeMounts:
+      - name: work
+        mountPath: /work
   - name: er-classify
     retryStrategy:
       limit: 2
@@ -155,3 +227,6 @@ spec:
       - '{{inputs.parameters.source_version}}'
       - --backend
       - '{{inputs.parameters.backend}}'
+      volumeMounts:
+      - name: work
+        mountPath: /work

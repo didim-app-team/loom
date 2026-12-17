@@ -6,9 +6,15 @@ write-intents — never mixed into Hydra ``:PendingReview``.
 
 from __future__ import annotations
 
+import argparse
+import json
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from compiler.compile import compile_artifacts
+from compiler.load import load_catalog, load_ontology
 from pipeline.er_pending import ErPendingRecord, make_er_pending
 from pipeline.extract import extract_from_document
 from pipeline.ingest import IngestDocument, ingest_documents
@@ -80,3 +86,72 @@ def run_hydra_pre_er(
             )
         )
     return out
+
+
+def load_ingest_jsonl(path: Path | str) -> list[IngestDocument]:
+    rows: list[dict[str, Any]] = []
+    text = Path(path).read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line.strip():
+            item = json.loads(line)
+            if not isinstance(item, dict):
+                raise ValueError("ingest.jsonl rows must be objects")
+            rows.append(item)
+    return ingest_documents(rows)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Hydra pre-ER from ingest.jsonl")
+    parser.add_argument("--ingest", default="/work/ingest.jsonl")
+    parser.add_argument("--out-dir", default="/work")
+    parser.add_argument("--run-id", default="")
+    parser.add_argument("--tenant-id", default="demo")
+    parser.add_argument("--ontology-version", default="0.1.0")
+    parser.add_argument("--source-version", default="")
+    parser.add_argument("--backend", default="hydra")
+    parser.add_argument("--ontology", default="ontology/pilot.yaml")
+    parser.add_argument("--catalog", default="")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _build_parser().parse_args(list(argv) if argv is not None else None)
+    catalog_path = args.catalog or f"tenants/{args.tenant_id}/catalog.yaml"
+    ontology = load_ontology(args.ontology)
+    catalog = load_catalog(catalog_path)
+    artifacts = compile_artifacts(ontology, catalog)
+    schema = artifacts["extract_schema"]
+    templates = artifacts.get("hydra_load_templates") or {}
+    docs = load_ingest_jsonl(args.ingest)
+    meta = BatchMeta(
+        run_id=args.run_id,
+        tenant_id=args.tenant_id,
+        ontology_version=args.ontology_version,
+        backend=args.backend,
+        source_version=args.source_version,
+        started_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    )
+    result = run_hydra_pre_er(
+        docs,
+        schema=schema,
+        meta=meta,
+        llm=None,
+        pending_review_template=templates.get("pending_review"),
+    )
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    summary = {
+        "run_id": meta.run_id,
+        "ok_entity_count": len(result.ok_entities),
+        "ok_relationship_count": len(result.ok_relationships),
+        "pending_count": len(result.pending),
+    }
+    (out_dir / "pre_er.json").write_text(
+        json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

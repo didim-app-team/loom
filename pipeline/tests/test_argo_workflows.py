@@ -60,10 +60,27 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     assert "source_version" in params
     templates = {t["name"]: t for t in wt["spec"]["templates"]}
     assert "stage1" in templates
+    assert "fetch-source" in templates
     assert "pre-er" in templates
     assert "embed-index" in templates
     assert "er-classify" in templates
-    for step_name in ("pre-er", "embed-index", "er-classify"):
+    dag_tasks = {t["name"]: t for t in templates["stage1"]["dag"]["tasks"]}
+    assert dag_tasks["pre-er"]["dependencies"] == ["fetch-source"]
+    assert "dependencies" not in dag_tasks["fetch-source"]
+    fetch = templates["fetch-source"]
+    assert fetch["container"]["command"][-1] == "pipeline.fetch_source"
+    env_names = {e["name"] for e in fetch["container"].get("env") or []}
+    assert "DART_CRTFC_KEY" in env_names
+    secret_env = next(e for e in fetch["container"]["env"] if e["name"] == "DART_CRTFC_KEY")
+    assert secret_env["valueFrom"]["secretKeyRef"]["name"] == "loom-opendart"
+    mounts = fetch["container"].get("volumeMounts") or []
+    assert any(m.get("mountPath") == "/work" for m in mounts)
+    outputs = (fetch.get("outputs") or {}).get("parameters") or []
+    assert any(p["name"] == "source_version" for p in outputs)
+    pre_er_args = dag_tasks["pre-er"]["arguments"]["parameters"]
+    source_param = next(p for p in pre_er_args if p["name"] == "source_version")
+    assert source_param["value"] == "{{tasks.fetch-source.outputs.parameters.source_version}}"
+    for step_name in ("fetch-source", "pre-er", "embed-index", "er-classify"):
         retry = templates[step_name]["retryStrategy"]
         assert retry["limit"] >= 1
         assert "python" in " ".join(templates[step_name]["container"]["command"]).lower() or \
@@ -76,6 +93,7 @@ def test_puppy_workflow_template_schema_deploy_only() -> None:
     assert_workflow_template_contract(wt, backend="puppy")
     templates = {t["name"]: t for t in wt["spec"]["templates"]}
     assert "deploy-schema" in templates
+    assert "fetch-source" not in templates
     assert "pre-er" not in templates
     assert "er-classify" not in templates
 
@@ -122,9 +140,28 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
     sa = next(d for d in loaded.manifests if d["kind"] == "ServiceAccount")
     assert sa["metadata"]["name"] == "loom-pipeline"
     assert sa["metadata"]["namespace"] == LOOM_WORKFLOW_NS
+    assert "PersistentVolumeClaim" in kinds
+    pvc = next(d for d in loaded.manifests if d["kind"] == "PersistentVolumeClaim")
+    assert pvc["metadata"]["name"] == "loom-stage1-work"
+    hydra = next(
+        d
+        for d in loaded.manifests
+        if d["kind"] == "WorkflowTemplate"
+        and d["metadata"]["labels"]["loom.didim.app/backend"] == "hydra"
+    )
+    hydra_templates = {t["name"]: t for t in hydra["spec"]["templates"]}
+    assert "fetch-source" in hydra_templates
+    puppy = next(
+        d
+        for d in loaded.manifests
+        if d["kind"] == "WorkflowTemplate"
+        and d["metadata"]["labels"]["loom.didim.app/backend"] == "puppy"
+    )
+    puppy_templates = {t["name"] for t in puppy["spec"]["templates"]}
+    assert "fetch-source" not in puppy_templates
     for doc in loaded.manifests:
         kind = doc["kind"]
-        if kind == "ServiceAccount":
+        if kind in {"ServiceAccount", "PersistentVolumeClaim"}:
             continue
         if kind == "WorkflowTemplate":
             backend = doc["metadata"]["labels"]["loom.didim.app/backend"]
