@@ -10,6 +10,7 @@ import io
 import json
 import os
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from pipeline.fetch_source import (
+    HttpJsonGetter,
     OPENDART_BASE,
     UrllibJsonGetter,
     load_sources_plan,
@@ -28,10 +30,34 @@ from pipeline.fetch_source import (
 )
 
 SCHEMA_NAME = "dart"
+DEFAULT_PROFILE_DAILY_LIMIT = 19000
+PROFILE_REQUEST_GAP_SEC = 0.1
+PROFILE_TEXT_FIELDS = (
+    "corp_name",
+    "corp_name_eng",
+    "stock_name",
+    "stock_code",
+    "ceo_nm",
+    "corp_cls",
+    "jurir_no",
+    "bizr_no",
+    "adres",
+    "hm_url",
+    "ir_url",
+    "phn_no",
+    "fax_no",
+    "induty_code",
+    "est_dt",
+    "acc_mt",
+)
 
 
 class DartPgError(ValueError):
     """DART postgres load cannot proceed."""
+
+
+class DartPgQuotaError(DartPgError):
+    """Open DART daily request quota is exhausted."""
 
 
 @dataclass(frozen=True)
@@ -50,6 +76,26 @@ CREATE TABLE IF NOT EXISTS dart.corp_master (
   corp_eng_name text NOT NULL,
   stock_code text NOT NULL,
   modify_date text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dart.corp_profile (
+  corp_code text PRIMARY KEY REFERENCES dart.corp_master(corp_code),
+  corp_name text NOT NULL,
+  corp_name_eng text NOT NULL,
+  stock_name text NOT NULL,
+  stock_code text NOT NULL,
+  ceo_nm text NOT NULL,
+  corp_cls text NOT NULL,
+  jurir_no text NOT NULL,
+  bizr_no text NOT NULL,
+  adres text NOT NULL,
+  hm_url text NOT NULL,
+  ir_url text NOT NULL,
+  phn_no text NOT NULL,
+  fax_no text NOT NULL,
+  induty_code text NOT NULL,
+  est_dt text NOT NULL,
+  acc_mt text NOT NULL,
+  status text NOT NULL
 );
 CREATE TABLE IF NOT EXISTS dart.organizations (
   ext_id text PRIMARY KEY,
@@ -348,6 +394,207 @@ def tables_from_sources(sources_path: Path | str) -> DartTables:
     return DartTables(organizations=orgs, persons=persons, works_at=works)
 
 
+def corp_profile_schema_sql() -> str:
+    return """
+CREATE SCHEMA IF NOT EXISTS dart;
+CREATE TABLE IF NOT EXISTS dart.corp_master (
+  corp_code text PRIMARY KEY,
+  corp_name text NOT NULL,
+  corp_eng_name text NOT NULL,
+  stock_code text NOT NULL,
+  modify_date text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dart.corp_profile (
+  corp_code text PRIMARY KEY REFERENCES dart.corp_master(corp_code),
+  corp_name text NOT NULL,
+  corp_name_eng text NOT NULL,
+  stock_name text NOT NULL,
+  stock_code text NOT NULL,
+  ceo_nm text NOT NULL,
+  corp_cls text NOT NULL,
+  jurir_no text NOT NULL,
+  bizr_no text NOT NULL,
+  adres text NOT NULL,
+  hm_url text NOT NULL,
+  ir_url text NOT NULL,
+  phn_no text NOT NULL,
+  fax_no text NOT NULL,
+  induty_code text NOT NULL,
+  est_dt text NOT NULL,
+  acc_mt text NOT NULL,
+  status text NOT NULL
+);
+""".strip() + "\n"
+
+
+def _profile_text(payload: Mapping[str, Any], key: str) -> str:
+    value = payload.get(key)
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def profile_row_from_payload(corp_code: str, payload: Mapping[str, Any]) -> dict[str, str]:
+    if not isinstance(corp_code, str) or not corp_code:
+        raise DartPgError("corp_code must be a non-empty string")
+    status = str(payload.get("status") or "")
+    if status == "020":
+        raise DartPgQuotaError("opendart company status 020")
+    if status == "013":
+        row = {field: "" for field in PROFILE_TEXT_FIELDS}
+        row["corp_code"] = corp_code
+        row["status"] = "013"
+        return row
+    if status != "000":
+        message = str(payload.get("message") or "")
+        raise DartPgError(f"opendart company status {status}: {message}".strip())
+    payload_code = _profile_text(payload, "corp_code") or corp_code
+    if payload_code != corp_code:
+        raise DartPgError(f"company corp_code {payload_code} != {corp_code}")
+    row = {field: _profile_text(payload, field) for field in PROFILE_TEXT_FIELDS}
+    row["corp_code"] = corp_code
+    row["status"] = "000"
+    return row
+
+
+def corp_profile_sql(rows: Sequence[Mapping[str, str]], *, batch_size: int = 200) -> str:
+    lines = [corp_profile_schema_sql()]
+    columns = ("corp_code", *PROFILE_TEXT_FIELDS, "status")
+    updates = ", ".join(f"{col} = EXCLUDED.{col}" for col in columns if col != "corp_code")
+    batch: list[str] = []
+
+    def flush() -> None:
+        if not batch:
+            return
+        lines.append(
+            "INSERT INTO dart.corp_profile ("
+            + ", ".join(columns)
+            + ") VALUES\n"
+            + ",\n".join(batch)
+            + "\nON CONFLICT (corp_code) DO UPDATE SET "
+            + updates
+            + ";"
+        )
+        batch.clear()
+
+    for row in rows:
+        batch.append("(" + ", ".join(_sql_literal(row[col]) for col in columns) + ")")
+        if len(batch) >= batch_size:
+            flush()
+    flush()
+    return "\n".join(lines) + "\n"
+
+
+def pending_profile_codes(
+    *,
+    master_codes: Sequence[str],
+    loaded_codes: Sequence[str],
+    daily_limit: int,
+) -> list[str]:
+    if daily_limit < 0:
+        raise DartPgError("daily_limit must be >= 0")
+    loaded = set(loaded_codes)
+    pending = [code for code in master_codes if code not in loaded]
+    return pending[:daily_limit]
+
+
+def write_company_dump(dump_dir: Path, corp_code: str, payload: Mapping[str, Any]) -> None:
+    dump_dir.mkdir(parents=True, exist_ok=True)
+    (dump_dir / f"{corp_code}.json").write_text(
+        json.dumps(dict(payload), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+
+def query_sql_kubectl(sql: str) -> list[str]:
+    proc = subprocess.run(
+        [
+            "kubectl",
+            "-n",
+            "loom",
+            "exec",
+            "-i",
+            "deploy/puppy-postgres",
+            "--",
+            "psql",
+            "-U",
+            "postgres",
+            "-d",
+            "postgres",
+            "-t",
+            "-A",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-c",
+            sql,
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise DartPgError(proc.stderr.strip() or "kubectl psql query failed")
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _profile_secret(sources_path: Path | str) -> str:
+    plan = load_sources_plan(sources_path)
+    dart = _opendart_source(plan)
+    if dart is None:
+        raise DartPgError("sources.yaml has no opendart source")
+    return resolve_secret_ref(str(dart.get("secret_ref") or ""))
+
+
+def load_corp_profile_kubectl(
+    *,
+    sources_path: Path | str,
+    dump_dir: Path | str,
+    daily_limit: int = DEFAULT_PROFILE_DAILY_LIMIT,
+    getter: HttpJsonGetter | None = None,
+    gap_sec: float = PROFILE_REQUEST_GAP_SEC,
+) -> tuple[int, int]:
+    apply_sql_kubectl(corp_profile_schema_sql())
+    master_codes = query_sql_kubectl("SELECT corp_code FROM dart.corp_master ORDER BY corp_code;")
+    loaded_codes = query_sql_kubectl("SELECT corp_code FROM dart.corp_profile ORDER BY corp_code;")
+    pending = pending_profile_codes(
+        master_codes=master_codes,
+        loaded_codes=loaded_codes,
+        daily_limit=daily_limit,
+    )
+    secret = _profile_secret(sources_path)
+    client = getter or UrllibJsonGetter()
+    dump_root = Path(dump_dir)
+    added = 0
+    batch: list[dict[str, str]] = []
+
+    def flush() -> None:
+        if batch:
+            apply_sql_kubectl(corp_profile_sql(batch))
+            batch.clear()
+
+    for index, corp_code in enumerate(pending):
+        payload = client.get_json(
+            f"{OPENDART_BASE}/company.json",
+            {"crtfc_key": secret, "corp_code": corp_code},
+        )
+        write_company_dump(dump_root, corp_code, payload)
+        try:
+            row = profile_row_from_payload(corp_code, payload)
+        except DartPgQuotaError:
+            flush()
+            remaining = len(master_codes) - len(loaded_codes) - added
+            return added, remaining
+        batch.append(row)
+        added += 1
+        if len(batch) >= 50:
+            flush()
+        if index + 1 < len(pending) and gap_sec > 0:
+            time.sleep(gap_sec)
+    flush()
+    remaining = len(master_codes) - len(loaded_codes) - added
+    return added, remaining
+
+
 def apply_sql_kubectl(sql: str) -> None:
     proc = subprocess.run(
         [
@@ -408,6 +655,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--sources", default="")
     parser.add_argument("--from-fixtures", default="")
     parser.add_argument("--corp-master", action="store_true")
+    parser.add_argument("--corp-profile", action="store_true")
+    parser.add_argument("--daily-limit", type=int, default=DEFAULT_PROFILE_DAILY_LIMIT)
     parser.add_argument("--from-corp-zip", default="")
     parser.add_argument("--dump-dir", default="")
     parser.add_argument("--sql-out", default="")
@@ -425,6 +674,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     if args.backend != "puppy":
         raise DartPgError("dart_pg load is puppy-only")
+    if args.corp_master and args.corp_profile:
+        raise DartPgError("choose one of --corp-master or --corp-profile")
+    if args.corp_profile:
+        if not args.apply_kubectl:
+            raise DartPgError("--corp-profile requires --apply-kubectl")
+        sources = args.sources or f"tenants/{args.tenant_id}/sources.yaml"
+        dump_dir = args.dump_dir or "data/opendart/raw/company"
+        added, remaining = load_corp_profile_kubectl(
+            sources_path=sources,
+            dump_dir=dump_dir,
+            daily_limit=args.daily_limit,
+        )
+        print(f"corp_profile_added={added} remaining={remaining}")
+        return 0
     if args.corp_master:
         sources = args.sources or f"tenants/{args.tenant_id}/sources.yaml"
         dump_dir = args.dump_dir or "data/opendart/raw/corp_code"

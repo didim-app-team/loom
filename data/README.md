@@ -32,6 +32,7 @@ DART_CRTFC_KEY=...   # 40자리
 
 범위는 `tenants/dart/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
 기업마스터(`corpCode.xml` → `dart.corp_master`) 계획: `tenants/dart-puppy/docs/corp-master.md`.  
+기업개황(`company.json` → `dart.corp_profile`) 계획: `tenants/dart-puppy/docs/corp-profile.md`.  
 재무제표 일괄(`fnltt` ZIP/TXT → `dart.fs_*`) 계획: `tenants/dart-puppy/docs/fnltt-bulk.md`.  
 `corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.  
 전체 회사 목록은 `company.json`이 아니라 `corpCode.xml` ZIP으로 받는다. `company.json`은 `corp_code` 1곳 개황이다.
@@ -93,6 +94,18 @@ curl -sS -G "https://opendart.fss.or.kr/api/corpCode.xml" \
 ```
 
 가이드: [고유번호](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019018).
+
+## 기업개황 (`company.json`)
+
+계획 정본: `tenants/dart-puppy/docs/corp-profile.md`.  
+`corp_master`의 `corp_code`마다 `company.json`을 받아 `dart.corp_profile`에 넣는다. 하루 호출 한도가 있어 여러 날 이어 받는다. dump는 gitignore. 키는 dump에 넣지 않는다.
+
+```bash
+set -a && source .env && set +a
+.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-profile --apply-kubectl
+```
+
+남은 행이 있으면 다음 날 같은 명령을 다시 실행한다.
 
 ## 오늘 공시 목록·원문
 

@@ -31,7 +31,7 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 | `stock_code` | `stock_code` | 상장만 6자리 문자열. 비상장은 빈 값. 숫자로 읽지 않음 |
 | `modify_date` | `modify_date` | `YYYYMMDD` 문자열 |
 
-개황 상세(`ceo_nm`, `adres`, `bizr_no`, `induty_code`, `acc_mt` 등)는 `corp_master`에 넣지 않는다.
+개황 상세(`ceo_nm`, `adres`, `bizr_no`, `induty_code`, `acc_mt` 등)는 `corp_master`에 넣지 않는다. 별 테이블 `dart.corp_profile` — [corp-profile.md](corp-profile.md).
 
 ## 결정
 
@@ -40,8 +40,8 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 - 전체 목록을 그대로 둔다. 비상장(`stock_code` 공백)을 오류로 보지 않는다.
 - `organizations`는 파일럿 샘플(`sources.yaml` `corp_codes`)만 유지한다. 마스터 전체를 Puppy `Organization`으로 올리지 않는다.
 - 이후 `company` · `exctvSttus` · `list` 호출의 `corp_code`는 마스터에서 고른다.
-- `company.json`은 샘플 회사의 개황 상세가 필요할 때만 호출한다. 현재 `fetch_source` · `dart_pg`가 그 경로다.
-- 전 회사 개황 상세가 필요해지면 그때 범위를 다시 정한다. 개인 키는 하루 호출 한도(`020`)가 있고, 회사 수(약 12만)가 한도를 넘는다.
+- 전 회사 `company.json`은 `dart.corp_profile` 적재가 호출한다. `fetch_source` · 샘플 `dart_pg`는 샘플 `corp_codes`만 본다.
+- 전 회사 개황은 `dart.corp_profile`에 둔다. 개인 키 하루 한도(`020`) 때문에 여러 날 받는다. [corp-profile.md](corp-profile.md).
 - ZIP·XML dump는 `data/opendart/raw/corp_code/` (gitignore). git fixture는 합성 소수 행만.
 - 실패도 HTTP 200일 수 있다. ZIP이 아니면 본문 `status`를 본다. `000`만 적재, `013` 빈 결과, `020` 실패.
 - 적재는 `corp_code` 기준 upsert. 키는 `env:DART_CRTFC_KEY`만.
@@ -74,5 +74,5 @@ Argo Cron에는 아직 넣지 않는다.
 
 ## 열어 둔 점
 
-- 개황 상세를 `dart.corp_profile` 같은 별 테이블로 둘지. 1차는 마스터 5필드만.
+- 마스터는 5필드만 유지한다. 개황은 [corp-profile.md](corp-profile.md).
 - 마스터 재수신 주기. 1차는 수동. 스케줄은 이후.

@@ -7,5 +7,6 @@ Hydra 원문 수집은 테넌트 `dart`가 실행한다. 구현 전에 여기 �
 | 문서 | 내용 | 상태 |
 |------|------|------|
 | [corp-master.md](corp-master.md) | `corpCode.xml` 파일 → `dart.corp_master`. `company.json`은 건별 개황만 | 구현. 스케줄 없음 |
+| [corp-profile.md](corp-profile.md) | `company.json` → `dart.corp_profile`. 하루 한도 안에서 여러 날 | 구현. 스케줄 없음 |
 | [today-filings.md](today-filings.md) | 오늘 `list.json` → `document.xml` → Hydra Pipeline | 계획 |
 | [fnltt-bulk.md](fnltt-bulk.md) | 재무정보 일괄다운로드 → `dart.fs_bs` · `fs_is` · `fs_cf` · `fs_sce` | 계획 |

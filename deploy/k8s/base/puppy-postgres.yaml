@@ -30,6 +30,26 @@ data:
       stock_code text NOT NULL,
       modify_date text NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS dart.corp_profile (
+      corp_code text PRIMARY KEY REFERENCES dart.corp_master(corp_code),
+      corp_name text NOT NULL,
+      corp_name_eng text NOT NULL,
+      stock_name text NOT NULL,
+      stock_code text NOT NULL,
+      ceo_nm text NOT NULL,
+      corp_cls text NOT NULL,
+      jurir_no text NOT NULL,
+      bizr_no text NOT NULL,
+      adres text NOT NULL,
+      hm_url text NOT NULL,
+      ir_url text NOT NULL,
+      phn_no text NOT NULL,
+      fax_no text NOT NULL,
+      induty_code text NOT NULL,
+      est_dt text NOT NULL,
+      acc_mt text NOT NULL,
+      status text NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS dart.organizations (
       ext_id text PRIMARY KEY,
       name text NOT NULL
