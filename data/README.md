@@ -2,7 +2,8 @@
 
 원천에서 받은 샘플·캐시. git에는 이 README만 두고, 실제 dump는 로컬에 둔다.  
 테넌트 원천 계획은 `tenants/<id>/sources.yaml`, 테스트용 최소 fixture는 `pipeline/tests/fixtures/<source>/`.  
-dart Hydra DART 계획·설계: `tenants/dart/PLAN.md` · `tenants/dart/DESIGN.md`.
+dart Hydra 계획·설계: `tenants/dart/PLAN.md` · `tenants/dart/DESIGN.md`.  
+dart-puppy 정형 PG 계획·설계: `tenants/dart-puppy/PLAN.md` · `tenants/dart-puppy/DESIGN.md`.
 
 ## 레이아웃
 

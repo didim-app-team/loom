@@ -30,6 +30,11 @@ def test_dart_tenant_is_hydra_pilot_and_demo_pin_remains() -> None:
     assert demo["tenant_id"] == "demo"
     assert demo["backend"] == "hydra"
     assert not (ROOT / "tenants" / "demo" / "sources.yaml").exists()
+    puppy = yaml.safe_load(
+        (ROOT / "tenants" / "dart-puppy" / "catalog.yaml").read_text(encoding="utf-8")
+    )
+    assert puppy["tenant_id"] == "dart-puppy"
+    assert puppy["backend"] == "puppy"
 
 
 def test_dart_sources_plan_has_opendart_sample_without_secret_value() -> None:

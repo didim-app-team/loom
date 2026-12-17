@@ -4,7 +4,7 @@ version = "0.0.0"
 description = "Ontology-centric knowledge loom (compiler · pipeline · mcp)"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["PyYAML>=6.0"]
+dependencies = ["PyYAML>=6.0", "psycopg[binary]>=3.2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

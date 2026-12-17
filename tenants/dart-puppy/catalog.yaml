@@ -1,0 +1,38 @@
+# dart-puppy 테넌트 catalog. Puppy가 puppy-postgres schema dart 를 읽는다.
+# JDBC 비밀번호는 secret_ref만. compiler는 catalog.yaml만 읽는다.
+
+tenant_id: dart-puppy
+ontology_version: "0.1.0"
+backend: puppy
+
+sources:
+  - name: primary
+    type: postgresql
+    secret_ref: env:PUPPY_PG
+
+mappings:
+  entities:
+    Organization:
+      catalog: primary
+      schema: dart
+      table: organizations
+      fields:
+        ext_id: ext_id
+        name: name
+    Person:
+      catalog: primary
+      schema: dart
+      table: persons
+      fields:
+        ext_id: ext_id
+        name: name
+  relationships:
+    WORKS_AT:
+      catalog: primary
+      schema: dart
+      table: works_at
+      from_fields:
+        ext_id: person_ext_id
+      to_fields:
+        ext_id: org_ext_id
+      fields: {}

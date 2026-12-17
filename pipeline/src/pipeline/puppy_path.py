@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import argparse
+import base64
+import json
+import os
+import urllib.error
+import urllib.request
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Protocol
+from typing import Any, Mapping, Protocol, Sequence
 
+from compiler.compile import compile_artifacts
+from compiler.load import load_catalog, load_ontology
 from pipeline.types import BatchMeta
 
 
@@ -169,3 +177,99 @@ def deploy_puppy_schema(
         payload=payload,
         response=response,
     )
+
+
+class EnvJdbcSecrets:
+    """Resolve catalog ``secret_ref`` ``env:PUPPY_PG`` from process env."""
+
+    def resolve_jdbc(self, secret_ref: str) -> JdbcSecret:
+        if secret_ref != "env:PUPPY_PG":
+            raise PuppyDeployError(f"unsupported secret_ref {secret_ref!r}")
+        password = os.environ.get("PUPPY_PG_PASSWORD", "")
+        user = os.environ.get("PUPPY_PG_USER", "postgres")
+        jdbc_uri = os.environ.get(
+            "PUPPY_PG_JDBC_URI",
+            "jdbc:postgresql://puppy-postgres.loom.svc.cluster.local:5432/postgres",
+        )
+        if not password:
+            raise PuppyDeployError("missing PUPPY_PG_PASSWORD")
+        return JdbcSecret(username=user, password=password, jdbc_uri=jdbc_uri)
+
+
+class HttpPuppySchemaPoster:
+    def __init__(self, *, url: str, username: str, password: str) -> None:
+        self.url = url
+        self.username = username
+        self.password = password
+
+    def post_schema(self, schema: Mapping[str, Any]) -> Mapping[str, Any]:
+        token = base64.b64encode(f"{self.username}:{self.password}".encode()).decode()
+        req = urllib.request.Request(
+            self.url,
+            data=json.dumps(schema).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {token}",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = resp.read().decode("utf-8")
+        except urllib.error.URLError as exc:
+            raise PuppyDeployError(f"puppy schema POST failed: {exc}") from exc
+        if not body.strip():
+            return {"ok": True}
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError:
+            return {"raw": body}
+        if isinstance(payload, dict):
+            return payload
+        return {"raw": payload}
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Deploy Puppy schema for a tenant catalog")
+    parser.add_argument("--tenant-id", default="dart-puppy")
+    parser.add_argument("--ontology", default="ontology/pilot.yaml")
+    parser.add_argument("--catalog", default="")
+    parser.add_argument("--ontology-version", default="0.1.0")
+    parser.add_argument("--run-id", default="")
+    parser.add_argument("--source-version", default="")
+    parser.add_argument("--backend", default="puppy")
+    parser.add_argument(
+        "--puppy-url",
+        default=os.environ.get("PUPPYGRAPH_URL", "http://127.0.0.1:8081/schema"),
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _build_parser().parse_args(list(argv) if argv is not None else None)
+    catalog_path = args.catalog or f"tenants/{args.tenant_id}/catalog.yaml"
+    compiled = compile_artifacts(load_ontology(args.ontology), load_catalog(catalog_path))
+    schema = compiled["puppy_schema"]
+    meta = BatchMeta(
+        run_id=args.run_id,
+        tenant_id=args.tenant_id,
+        ontology_version=args.ontology_version,
+        backend=args.backend,
+        source_version=args.source_version,
+        started_at="",
+    )
+    poster = HttpPuppySchemaPoster(
+        url=args.puppy_url,
+        username=os.environ.get("PUPPYGRAPH_USER", "puppygraph"),
+        password=os.environ.get("PUPPYGRAPH_PASSWORD", "puppygraph123"),
+    )
+    result = deploy_puppy_schema(
+        schema, meta=meta, secrets=EnvJdbcSecrets(), poster=poster
+    )
+    print(json.dumps({"ok": result.ok, "catalog": result.catalog_names}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

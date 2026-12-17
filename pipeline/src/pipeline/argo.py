@@ -73,8 +73,13 @@ def assert_controller_server_disabled(values: Mapping[str, Any]) -> None:
         raise ArgoOrchestrationError("Argo UI must be disabled")
 
 
+LOAD_SOURCE_STEP = "load-source"
+
+
 def _default_tenant_id(backend: str) -> str:
-    return "dart" if backend == "hydra" else "demo"
+    if backend == "hydra":
+        return "dart"
+    return "dart-puppy"
 
 
 def _common_parameters(*, backend: str) -> list[dict[str, Any]]:
@@ -235,10 +240,56 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
             {
                 "name": "stage1",
                 "dag": {
-                    "tasks": [_dag_task("deploy-schema", "deploy-schema")],
+                    "tasks": [
+                        _dag_task(LOAD_SOURCE_STEP, LOAD_SOURCE_STEP),
+                        _dag_task(
+                            "deploy-schema",
+                            "deploy-schema",
+                            dependencies=[LOAD_SOURCE_STEP],
+                        ),
+                    ],
                 },
             },
-            _python_step(name="deploy-schema", module_hint="pipeline.puppy_path"),
+            _python_step(
+                name=LOAD_SOURCE_STEP,
+                module_hint="pipeline.dart_pg",
+                extra_args=["--apply"],
+                env=[
+                    {
+                        "name": "DART_CRTFC_KEY",
+                        "valueFrom": {
+                            "secretKeyRef": {
+                                "name": OPENDART_SECRET_NAME,
+                                "key": "crtfc_key",
+                            }
+                        },
+                    },
+                    {
+                        "name": "PUPPY_PG_PASSWORD",
+                        "valueFrom": {
+                            "secretKeyRef": {
+                                "name": "puppy-postgres",
+                                "key": "POSTGRES_PASSWORD",
+                            }
+                        },
+                    },
+                ],
+            ),
+            _python_step(
+                name="deploy-schema",
+                module_hint="pipeline.puppy_path",
+                env=[
+                    {
+                        "name": "PUPPY_PG_PASSWORD",
+                        "valueFrom": {
+                            "secretKeyRef": {
+                                "name": "puppy-postgres",
+                                "key": "POSTGRES_PASSWORD",
+                            }
+                        },
+                    }
+                ],
+            ),
         ]
     else:
         raise ArgoOrchestrationError(f"unsupported backend for WorkflowTemplate: {backend!r}")
@@ -299,9 +350,18 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
         if (dag_tasks.get("pre-er") or {}).get("dependencies") != [FETCH_SOURCE_STEP]:
             raise ArgoOrchestrationError("hydra pre-er must depend on fetch-source")
     elif backend == "puppy":
+        if LOAD_SOURCE_STEP not in templates:
+            raise ArgoOrchestrationError("puppy template missing load-source")
+        _assert_step_retry(templates[LOAD_SOURCE_STEP], LOAD_SOURCE_STEP)
         if "deploy-schema" not in templates:
             raise ArgoOrchestrationError("puppy template missing deploy-schema")
         _assert_step_retry(templates["deploy-schema"], "deploy-schema")
+        dag_tasks = {
+            t["name"]: t
+            for t in ((templates.get("stage1") or {}).get("dag") or {}).get("tasks") or []
+        }
+        if (dag_tasks.get("deploy-schema") or {}).get("dependencies") != [LOAD_SOURCE_STEP]:
+            raise ArgoOrchestrationError("puppy deploy-schema must depend on load-source")
         for forbidden in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify"):
             if forbidden in templates:
                 raise ArgoOrchestrationError(f"puppy template must not include {forbidden}")

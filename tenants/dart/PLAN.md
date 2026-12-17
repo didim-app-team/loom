@@ -11,9 +11,9 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 | 테넌트 | `dart`. `backend: hydra` |
 | 온톨로지 | `ontology/pilot.yaml` `0.1.0` (`Person` · `Organization` · `WORKS_AT`) |
 | 데이터 | Open DART 정형 JSON + 공시 원문. 한 Pipeline에서 처리 |
-| Puppy | 이 테넌트 범위 밖. 원천 적재 계획만 별도 보관 |
+| Puppy | 별도 테넌트 `dart-puppy`. 이 catalog는 hydra 유지 |
 | `demo` | M0–M4 파일럿 핀. DART 원천 계획은 `dart`에 둔다 |
-| 두 테넌트 | Hydra+Puppy를 한 번에 열지 않음. `backend: both` 도 열지 않음 |
+| `backend: both` | 열지 않음. Hydra는 `dart`, Puppy는 `dart-puppy` |
 
 ## 범위
 
@@ -27,7 +27,7 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 
 제외:
 
-- PuppyGraph / `puppy-postgres` 적재
+- PuppyGraph / `puppy-postgres` 적재 (`dart-puppy` 일)
 - Hydra `loom` 인덱스를 Puppy 원천으로 쓰기
 - Canonical 확장(재무·Document·날짜 타입) — 필요해지면 ontology부터
 - 전 상장사 대량 수집
@@ -51,5 +51,4 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 
 ## 이후
 
-Puppy로 정형 테이블을 조회할 일이 생기면 그때 별도 테넌트를 연다.  
-계획·설계: [puppy-dart-source](../puppy-dart-source/PLAN.md).
+Puppy 정형 조회는 [dart-puppy](../dart-puppy/PLAN.md).

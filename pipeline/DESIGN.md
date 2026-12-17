@@ -61,7 +61,7 @@ flowchart TD
 ```
 
 - 추출·Hydra 적재·ER·임베딩·`pending_review` **없음**
-- `puppy_schema.json` + catalog secret 주입·배포만 (온톨로지/매핑 bump 또는 수동 트리거)
+- 정형 원천 테이블 적재(`pipeline.dart_pg` → `puppy-postgres` schema `dart`) 후 `puppy_schema.json` + catalog secret 주입·배포
 - 구현: `assert_puppy_no_er_vector` → `inject_catalog_jdbc`(`secret_ref`→`jdbc`) → `puppy_schema_payload`(envelope 제거) → `deploy_puppy_schema`(`PuppySchemaPoster.post_schema`). compiler 산출물의 `secret_ref`만 받고 JDBC는 배포 시 주입. live HTTP/시크릿 드라이버는 포트로 두고 테스트는 fake.
 - PuppyGraph 네이티브 벡터 검색 없음 → Stage1에서 외부 벡터 인덱스도 만들지 않음
 
@@ -228,7 +228,8 @@ CREATE TABLE loom.er_pending (
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
-| `puppy_path` | Puppy Stage1: `assert_puppy_no_er_vector` + `inject_catalog_jdbc` / `deploy_puppy_schema` (schema/catalog만; ER/임베딩 없음) |
+| `dart_pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님 |
+| `puppy_path` | Puppy Stage1: `assert_puppy_no_er_vector` + `inject_catalog_jdbc` / `deploy_puppy_schema` (schema/catalog; ER/임베딩 없음). CLI: `python -m pipeline.puppy_path` |
 | `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
@@ -274,11 +275,11 @@ CREATE TABLE loom.er_pending (
 ### Argo Workflows (`pipeline.argo` · `deploy/k8s/argo`)
 
 - Controller: Helm `argo/argo-workflows` + `values-controller.yaml` — **Server/UI 비활성** (`server.enabled=false`). 관측은 `kubectl` / `argo` CLI.
-- Templates: `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify), `loom-puppy-stage1` (deploy-schema only).
-- Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 fetch-source 없음.
+- Templates: `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify), `loom-puppy-stage1` (load-source → deploy-schema).
+- Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 Hydra fetch-source 없음. Puppy `load-source`는 `python -m pipeline.dart_pg --apply`.
 - `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
-- Hydra 기본 `tenant_id=dart` (`tenants/dart/catalog.yaml`). Puppy 기본은 `demo`. M4 파일럿 배치는 `tenants/demo/catalog.yaml`.
+- Hydra 기본 `tenant_id=dart` (`tenants/dart/catalog.yaml`). Puppy 기본 `tenant_id=dart-puppy`. M4 파일럿 배치는 `tenants/demo/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
 - Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
@@ -321,4 +322,6 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 # kubectl -n loom create secret generic loom-opendart --from-literal=crtfc_key="$DART_CRTFC_KEY"
 # 로컬 fetch
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
+# Puppy DART 정형 적재 (fixture)
+.venv/bin/python -m pipeline.dart_pg --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
 ```

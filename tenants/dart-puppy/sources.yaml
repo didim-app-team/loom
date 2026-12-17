@@ -1,0 +1,12 @@
+# dart-puppy 정형 수집 범위. compiler는 catalog.yaml만 읽는다.
+# 계획·설계: PLAN.md · DESIGN.md.
+
+sources:
+  - name: opendart
+    type: opendart
+    secret_ref: env:DART_CRTFC_KEY
+    sample:
+      corp_codes: ["00126380"]
+      bsns_year: "2025"
+      reprt_code: "11011"
+      apis: [company, exctvSttus]

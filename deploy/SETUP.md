@@ -5,7 +5,7 @@
 - 클러스터: **OrbStack** (`kubectl` context `orbstack`)
 - M0a 베이스: [k8s/base](k8s/base) (Kustomize)
 - Hydra 보조 PG: **`aura` NS** `aura-pg` 우선 (스키마 `loom`만; 앱 스키마와 분리). 없으면 `pipeline.pg_target`이 aura 동 major CNPG(`loom` NS `loom-pg`) 설치 플랜을 냄
-- Puppy 원천 PG: `loom` NS `puppy-postgres` (modern 시드 — Hydra 인덱스 PG와 별개)
+- Puppy 원천 PG: `loom` NS `puppy-postgres` (modern 시드 + schema `dart` — Hydra 인덱스 PG와 별개)
 
 ## 전제
 
@@ -57,7 +57,7 @@ bash deploy/k8s/argo/install-controller.sh
 ```
 
 - Hydra CronWorkflow → `loom-hydra-stage1` (pre-er → embed-index → er-classify)
-- Puppy CronWorkflow → `loom-puppy-stage1` (schema/catalog deploy only)
+- Puppy CronWorkflow → `loom-puppy-stage1` (load-source → schema/catalog deploy)
 - 내구성: 스텝 `retryStrategy` + 파라미터 `run_id` (idempotent MERGE)
 - UI 없음 — `kubectl -n loom get wf,cwf,wftmpl` / `argo` CLI
 

@@ -95,9 +95,12 @@ def test_puppy_workflow_template_schema_deploy_only() -> None:
         p["name"]: p
         for p in wt["spec"]["arguments"]["parameters"]
     }
-    assert params["tenant_id"]["value"] == "demo"
+    assert params["tenant_id"]["value"] == "dart-puppy"
     templates = {t["name"]: t for t in wt["spec"]["templates"]}
+    assert "load-source" in templates
     assert "deploy-schema" in templates
+    dag_tasks = {t["name"]: t for t in templates["stage1"]["dag"]["tasks"]}
+    assert dag_tasks["deploy-schema"]["dependencies"] == ["load-source"]
     assert "fetch-source" not in templates
     assert "pre-er" not in templates
     assert "er-classify" not in templates
@@ -170,11 +173,12 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
     )
     puppy_templates = {t["name"] for t in puppy["spec"]["templates"]}
     assert "fetch-source" not in puppy_templates
+    assert "load-source" in puppy_templates
     puppy_params = {
         p["name"]: p.get("value")
         for p in puppy["spec"]["arguments"]["parameters"]
     }
-    assert puppy_params["tenant_id"] == "demo"
+    assert puppy_params["tenant_id"] == "dart-puppy"
     for doc in loaded.manifests:
         kind = doc["kind"]
         if kind in {"ServiceAccount", "PersistentVolumeClaim"}:

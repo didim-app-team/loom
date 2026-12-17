@@ -54,7 +54,8 @@ Argo: `loom-hydra-stage1` = `fetch-source → pre-er → embed-index → er-clas
 
 ## 비범위
 
-Puppy schema 배포, `puppy-postgres` 테이블 적재, Hydra↔Puppy 교차 조회.
+Puppy schema 배포, `puppy-postgres` 테이블 적재, Hydra↔Puppy 교차 조회.  
+Puppy 원천은 [dart-puppy](../dart-puppy/DESIGN.md).
 
 ## Commands
 
