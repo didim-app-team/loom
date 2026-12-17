@@ -21,7 +21,7 @@ Open DART (`sources.yaml` `type: opendart`, `secret_ref: env:DART_CRTFC_KEY`).
 
 | 구분 | API | ingest |
 |------|-----|--------|
-| 정형 | `company.json` | `fields.type=Organization`, `ext_id=corp_code`, `name=corp_name` |
+| 정형 | `company.json` | `fields.type=Organization`, `ext_id=corp_code`, `name=corp_name`. `corp_code` 건별. 전체 마스터는 [corpCode](../dart-puppy/docs/corp-master.md) |
 | 정형 | `exctvSttus.json` | `Person` + `WORKS_AT`. `Person.ext_id={corp_code}:{nm}:{birth_ym}` |
 | 목록 | `list.json` | 원문 대상 `rcept_no` 선정. 그 자체는 엔티티가 아님 |
 | 비정형 | `document.xml` (ZIP) | 본문을 `text`에 넣고 `fields`는 회사 키 등 최소만 |

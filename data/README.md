@@ -33,7 +33,8 @@ DART_CRTFC_KEY=...   # 40자리
 범위는 `tenants/dart/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
 기업마스터(`corpCode.xml` → `dart.corp_master`) 계획: `tenants/dart-puppy/docs/corp-master.md`.  
 재무제표 일괄(`fnltt` ZIP/TXT → `dart.fs_*`) 계획: `tenants/dart-puppy/docs/fnltt-bulk.md`.  
-`corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.
+`corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.  
+전체 회사 목록은 `company.json`이 아니라 `corpCode.xml` ZIP으로 받는다. `company.json`은 `corp_code` 1곳 개황이다.
 
 ```bash
 set -a && source .env && set +a
@@ -66,6 +67,27 @@ curl -sS -G "https://opendart.fss.or.kr/api/exctvSttus.json" \
 
 테스트 fixture는 실제 공시 덤프가 아니라 합성 값(`00100000` / 예시전자 / 홍길동)이다.  
 공식 가이드: [기업개황](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019002), [임원 현황](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS002&apiId=2019010).
+
+## 기업마스터 (`corpCode.xml`)
+
+계획 정본: `tenants/dart-puppy/docs/corp-master.md`. 아직 적재기에 연결되어 있지 않다.  
+`company.json`을 회사마다 호출하지 않는다. ZIP 안 `CORPCODE.xml`이 전체 목록이다. dump는 gitignore.
+
+```
+data/opendart/raw/corp_code/corpCode.zip
+data/opendart/raw/corp_code/CORPCODE.xml
+```
+
+```bash
+set -a && source .env && set +a
+mkdir -p data/opendart/raw/corp_code
+curl -sS -G "https://opendart.fss.or.kr/api/corpCode.xml" \
+  --data-urlencode "crtfc_key=${DART_CRTFC_KEY}" \
+  -o data/opendart/raw/corp_code/corpCode.zip
+# 응답이 ZIP(PK)인지 확인. HTML/JSON이면 실패
+```
+
+가이드: [고유번호](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019018).
 
 ## 오늘 공시 목록·원문
 

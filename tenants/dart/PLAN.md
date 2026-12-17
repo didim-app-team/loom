@@ -53,6 +53,6 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 ## 이후
 
 Puppy 정형 조회는 [dart-puppy](../dart-puppy/PLAN.md).  
-기업마스터는 [dart-puppy/docs/corp-master.md](../dart-puppy/docs/corp-master.md).  
+기업마스터는 `corpCode.xml` 파일이다. `company.json` 전수 호출은 하지 않는다. [dart-puppy/docs/corp-master.md](../dart-puppy/docs/corp-master.md).  
 당일 목록·원문은 [dart-puppy/docs/today-filings.md](../dart-puppy/docs/today-filings.md).  
 재무제표 일괄 테이블은 [dart-puppy/docs/fnltt-bulk.md](../dart-puppy/docs/fnltt-bulk.md).

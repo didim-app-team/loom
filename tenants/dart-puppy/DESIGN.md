@@ -40,7 +40,7 @@ Open DART 정형 API
 | `dart.works_at` | `WORKS_AT` | `person_ext_id`, `org_ext_id` |
 
 `corp_master` 컬럼: `corp_code`, `corp_name`, `corp_eng_name`, `stock_code`, `modify_date`.  
-원천은 `corpCode.xml` ZIP/`CORPCODE.xml`. 계획 상세: [docs/corp-master.md](docs/corp-master.md).  
+원천은 `corpCode.xml` ZIP/`CORPCODE.xml` 한 파일. `company.json`은 `corp_code` 건별 개황이라 마스터 원천이 아니다. 계획 상세: [docs/corp-master.md](docs/corp-master.md).  
 재무제표 4테이블 원천은 [재무정보 일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do) ZIP/TXT. 계획 상세: [docs/fnltt-bulk.md](docs/fnltt-bulk.md). catalog mappings에는 아직 넣지 않는다.  
 공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. 원문은 Hydra `dart` ingest — [docs/today-filings.md](docs/today-filings.md). `CORPCODE.xml`만 마스터 테이블로 정규화한다.
 

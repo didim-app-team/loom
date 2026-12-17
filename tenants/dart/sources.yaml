@@ -10,4 +10,5 @@ sources:
       bsns_year: "2025"
       reprt_code: "11011"        # 사업보고서
       apis: [company, exctvSttus]
+      # company.json 은 샘플 corp_codes 개황만. 전체 마스터는 corpCode.xml
       # 당일 list · document.xml 은 today-filings 계획. 아직 fetch-source 미연결
