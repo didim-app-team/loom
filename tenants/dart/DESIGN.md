@@ -1,18 +1,19 @@
-# demo — DESIGN
+# dart — DESIGN
 
-Hydra 테넌트 `demo`의 Open DART 배치. 계획: [PLAN.md](PLAN.md).  
+Hydra 테넌트 `dart`의 Open DART 배치. 계획: [PLAN.md](PLAN.md).  
 컴포넌트 내부 구현은 [pipeline/DESIGN.md](../../pipeline/DESIGN.md). 계약은 [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
 ## 배치
 
 | 파일 | 역할 |
 |------|------|
-| `catalog.yaml` | `tenant_id: demo`, `backend: hydra`, `ontology_version: "0.1.0"` |
+| `catalog.yaml` | `tenant_id: dart`, `backend: hydra`, `ontology_version: "0.1.0"` |
 | `sources.yaml` | Hydra 수집 계획. compiler는 읽지 않음 |
 | `PLAN.md` | 범위·순서·검증 |
 | `ontology/pilot.yaml` | 논리 정본 (이 폴더에 두지 않음) |
 
-`catalog.yaml`의 `sources`/`mappings`는 Puppy용이므로 hydra에서는 비워 둔다.
+`catalog.yaml`의 `sources`/`mappings`는 Puppy용이므로 hydra에서는 비워 둔다.  
+`tenants/demo/`는 M0–M4 파일럿 catalog만 둔다.
 
 ## 원천
 
@@ -43,7 +44,7 @@ fetch-source → ingest.jsonl → extract(규칙 fields, LLM text) → normalize
 - LLM 결과는 Active 직행 금지
 
 Argo: `loom-hydra-stage1` = `fetch-source → pre-er → embed-index → er-classify`.  
-작업 파일은 PVC `loom-stage1-work`의 `/work`.
+기본 `tenant_id=dart`. 작업 파일은 PVC `loom-stage1-work`의 `/work`.
 
 ## 식별
 
@@ -59,7 +60,7 @@ Puppy schema 배포, `puppy-postgres` 테이블 적재, Hydra↔Puppy 교차 조
 
 ```bash
 # 로컬 수집
-.venv/bin/python -m pipeline.fetch_source --tenant-id demo --out-dir data/opendart
+.venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 
 # 단위 테스트
 .venv/bin/pytest pipeline/tests/test_fetch_source.py pipeline/tests/test_opendart_sample_layout.py

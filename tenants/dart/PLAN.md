@@ -1,6 +1,6 @@
-# demo — PLAN
+# dart — PLAN
 
-Hydra 테넌트 `demo`에서 Open DART 샘플을 검증하는 계획.  
+Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.  
 설계: [DESIGN.md](DESIGN.md). 수집 사용법: [data/README.md](../../data/README.md).  
 루트 계약·일정 문서에는 이 작업을 펼치지 않는다.
 
@@ -8,11 +8,12 @@ Hydra 테넌트 `demo`에서 Open DART 샘플을 검증하는 계획.
 
 | 항목 | 내용 |
 |------|------|
-| 테넌트 | `demo` 하나. `backend: hydra` |
+| 테넌트 | `dart`. `backend: hydra` |
 | 온톨로지 | `ontology/pilot.yaml` `0.1.0` (`Person` · `Organization` · `WORKS_AT`) |
 | 데이터 | Open DART 정형 JSON + 공시 원문. 한 Pipeline에서 처리 |
 | Puppy | 이 테넌트 범위 밖. 원천 적재 계획만 별도 보관 |
-| 두 테넌트 | 만들지 않음. `backend: both` 도 열지 않음 |
+| `demo` | M0–M4 파일럿 핀. DART 원천 계획은 `dart`에 둔다 |
+| 두 테넌트 | Hydra+Puppy를 한 번에 열지 않음. `backend: both` 도 열지 않음 |
 
 ## 범위
 
@@ -22,7 +23,7 @@ Hydra 테넌트 `demo`에서 Open DART 샘플을 검증하는 계획.
 - 정형 API → ingest `fields` (규칙 추출)
 - 공시 원문 → ingest `text` (LLM 스키마 추출)
 - Hydra Stage1: ingest → extract → normalize → ER 밴드 → 관측
-- MCP는 기존 demo 핀으로 조회 스모크
+- MCP는 `dart` 핀으로 조회 (`tenant_id=dart` · `ontology_version=0.1.0` · `backend=hydra`)
 
 제외:
 
@@ -30,6 +31,7 @@ Hydra 테넌트 `demo`에서 Open DART 샘플을 검증하는 계획.
 - Hydra `loom` 인덱스를 Puppy 원천으로 쓰기
 - Canonical 확장(재무·Document·날짜 타입) — 필요해지면 ontology부터
 - 전 상장사 대량 수집
+- `demo` 카탈로그를 DART 테넌트로 바꾸는 일
 
 ## 순서
 

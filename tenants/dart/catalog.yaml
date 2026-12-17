@@ -1,0 +1,13 @@
+# dart 테넌트 catalog. 논리 타입은 ontology/ (파일럿: Person·Organization·WORKS_AT).
+# 계약: ARCHITECTURE §3 — backend는 hydra | puppy 중 하나만. Canonical에 backend/mappings 금지.
+# Open DART 수집 계획은 sources.yaml. compiler는 catalog.yaml만 읽는다.
+
+tenant_id: dart
+ontology_version: "0.1.0"   # ontology/pilot.yaml 과 동일 핀
+backend: hydra
+
+# hydra: 원천 DB 매핑 없음 — Pipeline이 추출·Hydra 적재만 수행 (Puppy sources/mappings 불필요)
+sources: []
+mappings:
+  entities: {}
+  relationships: {}

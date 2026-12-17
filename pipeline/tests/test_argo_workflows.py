@@ -54,7 +54,7 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     }
     assert "run_id" in params
     assert "tenant_id" in params
-    assert params["tenant_id"]["value"] == "demo"
+    assert params["tenant_id"]["value"] == "dart"
     assert wt["spec"].get("serviceAccountName") == "loom-pipeline"
     assert "ontology_version" in params
     assert "source_version" in params
@@ -91,6 +91,11 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
 def test_puppy_workflow_template_schema_deploy_only() -> None:
     wt = build_workflow_template(backend="puppy")
     assert_workflow_template_contract(wt, backend="puppy")
+    params = {
+        p["name"]: p
+        for p in wt["spec"]["arguments"]["parameters"]
+    }
+    assert params["tenant_id"]["value"] == "demo"
     templates = {t["name"]: t for t in wt["spec"]["templates"]}
     assert "deploy-schema" in templates
     assert "fetch-source" not in templates
@@ -117,6 +122,7 @@ def test_cron_workflow_refs_template_and_schedule() -> None:
         for p in cron["spec"]["workflowSpec"]["arguments"]["parameters"]
     }
     assert "{{workflow.name}}" in str(cron_params.get("run_id", ""))
+    assert cron_params.get("tenant_id") == "dart"
 
 
 def test_bundle_includes_controller_templates_and_crons() -> None:
@@ -151,6 +157,11 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
     )
     hydra_templates = {t["name"]: t for t in hydra["spec"]["templates"]}
     assert "fetch-source" in hydra_templates
+    hydra_params = {
+        p["name"]: p.get("value")
+        for p in hydra["spec"]["arguments"]["parameters"]
+    }
+    assert hydra_params["tenant_id"] == "dart"
     puppy = next(
         d
         for d in loaded.manifests
@@ -159,6 +170,11 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
     )
     puppy_templates = {t["name"] for t in puppy["spec"]["templates"]}
     assert "fetch-source" not in puppy_templates
+    puppy_params = {
+        p["name"]: p.get("value")
+        for p in puppy["spec"]["arguments"]["parameters"]
+    }
+    assert puppy_params["tenant_id"] == "demo"
     for doc in loaded.manifests:
         kind = doc["kind"]
         if kind in {"ServiceAccount", "PersistentVolumeClaim"}:

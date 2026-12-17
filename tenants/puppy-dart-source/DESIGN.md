@@ -23,7 +23,7 @@ Open DART 정형 API
   → MCP exact / run_cypher
 ```
 
-Hydra 테넌트 `demo`의 fetch-source는 `ingest.jsonl`을 만든다.  
+Hydra 테넌트 `dart`의 fetch-source는 `ingest.jsonl`을 만든다.  
 이 경로의 산출은 ingest가 아니라 **SQL 테이블**이다.
 
 ## 테이블 초안 (pilot 온톨로지)
@@ -50,7 +50,7 @@ Hydra 테넌트 `demo`의 fetch-source는 `ingest.jsonl`을 만든다.
 - `aura-pg` schema `loom`을 Puppy catalog로 연결
 - Hydra Active를 Puppy 원천으로 복사해 이중 정본을 만들기
 - Puppy Stage1에서 추출·ER·임베딩
-- `demo` catalog의 `backend`를 puppy로 변경
+- `dart` catalog의 `backend`를 puppy로 변경
 
 ## Commands
 

@@ -2,14 +2,14 @@
 
 Puppy로 Open DART 정형 테이블을 조회할 때를 위한 **보류 계획**.  
 지금은 테넌트를 열지 않는다. `catalog.yaml` 없음.  
-Hydra DART 파일럿: [../demo/PLAN.md](../demo/PLAN.md). 설계: [DESIGN.md](DESIGN.md).
+Hydra DART 파일럿: [../dart/PLAN.md](../dart/PLAN.md). 설계: [DESIGN.md](DESIGN.md).
 
 ## 결정
 
 | 항목 | 내용 |
 |------|------|
-| 상태 | 보류. `demo` Hydra 파일럿이 우선 |
-| 테넌트 | 착수 시 새 `tenant_id` + `backend: puppy`. `demo`를 puppy로 바꾸지 않음 |
+| 상태 | 보류. `dart` Hydra 파일럿이 우선 |
+| 테넌트 | 착수 시 새 `tenant_id` + `backend: puppy`. `dart`를 puppy로 바꾸지 않음 |
 | 원천 | Open DART 정형 JSON → Postgres 테이블. PuppyGraph는 그 테이블을 읽기만 함 |
 | 적재 주체 | Pipeline. HydraDB·`loom` 인덱스가 넣지 않음 |
 | 대상 DB | `puppy-postgres` (Hydra `aura-pg`/`loom`과 분리) |
@@ -27,7 +27,7 @@ Hydra DART 파일럿: [../demo/PLAN.md](../demo/PLAN.md). 설계: [DESIGN.md](DE
 
 - 공시 원문 LLM 추출 (Hydra 테넌트 일)
 - ER·임베딩·`loom` 검색
-- `demo`와 한 MCP에서 교차 조회
+- `dart`와 한 MCP에서 교차 조회
 - `backend: both`
 
 ## 순서 (착수 시)
@@ -48,4 +48,4 @@ Hydra DART 파일럿: [../demo/PLAN.md](../demo/PLAN.md). 설계: [DESIGN.md](DE
 ## 착수 조건
 
 - 정형 DART를 SQL/그래프로 조회해야 한다는 요구가 확정될 것
-- `demo` Hydra 경로와 데이터를 섞지 않기로 유지할 것
+- `dart` Hydra 경로와 데이터를 섞지 않기로 유지할 것

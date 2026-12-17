@@ -105,7 +105,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ingest", default="/work/ingest.jsonl")
     parser.add_argument("--out-dir", default="/work")
     parser.add_argument("--run-id", default="")
-    parser.add_argument("--tenant-id", default="demo")
+    parser.add_argument("--tenant-id", default="dart")
     parser.add_argument("--ontology-version", default="0.1.0")
     parser.add_argument("--source-version", default="")
     parser.add_argument("--backend", default="hydra")

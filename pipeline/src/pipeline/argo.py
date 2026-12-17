@@ -73,10 +73,14 @@ def assert_controller_server_disabled(values: Mapping[str, Any]) -> None:
         raise ArgoOrchestrationError("Argo UI must be disabled")
 
 
+def _default_tenant_id(backend: str) -> str:
+    return "dart" if backend == "hydra" else "demo"
+
+
 def _common_parameters(*, backend: str) -> list[dict[str, Any]]:
     return [
         {"name": "run_id", "value": ""},
-        {"name": "tenant_id", "value": "demo"},
+        {"name": "tenant_id", "value": _default_tenant_id(backend)},
         {"name": "ontology_version", "value": "0.1.0"},
         {"name": "source_version", "value": ""},
         {"name": "backend", "value": backend},
@@ -345,7 +349,7 @@ def build_cron_workflow(*, backend: str, template_name: str) -> dict[str, Any]:
                 "arguments": {
                     "parameters": [
                         {"name": "run_id", "value": "{{workflow.name}}"},
-                        {"name": "tenant_id", "value": "demo"},
+                        {"name": "tenant_id", "value": _default_tenant_id(backend)},
                         {"name": "ontology_version", "value": "0.1.0"},
                         {"name": "source_version", "value": "{{workflow.creationTimestamp}}"},
                         {"name": "backend", "value": backend},

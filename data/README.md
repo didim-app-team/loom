@@ -2,7 +2,7 @@
 
 원천에서 받은 샘플·캐시. git에는 이 README만 두고, 실제 dump는 로컬에 둔다.  
 테넌트 원천 계획은 `tenants/<id>/sources.yaml`, 테스트용 최소 fixture는 `pipeline/tests/fixtures/<source>/`.  
-demo Hydra DART 계획·설계: `tenants/demo/PLAN.md` · `tenants/demo/DESIGN.md`.
+dart Hydra DART 계획·설계: `tenants/dart/PLAN.md` · `tenants/dart/DESIGN.md`.
 
 ## 레이아웃
 
@@ -28,7 +28,7 @@ data/<source>/
 DART_CRTFC_KEY=...   # 40자리
 ```
 
-범위는 `tenants/demo/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
+범위는 `tenants/dart/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
 `corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.
 
 ```bash
@@ -68,7 +68,7 @@ curl -sS -G "https://opendart.fss.or.kr/api/exctvSttus.json" \
 Hydra Stage1은 `fetch-source`가 먼저 `sources.yaml`을 읽어 `ingest.jsonl`을 만든다. 로컬:
 
 ```bash
-.venv/bin/python -m pipeline.fetch_source --tenant-id demo --out-dir data/opendart
+.venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 ```
 
 클러스터에서는 같은 모듈이 PVC `/work`에 쓰고, 키는 Secret `loom-opendart`의 `crtfc_key`다.

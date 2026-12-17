@@ -11,7 +11,9 @@ import yaml
 from pipeline.ingest import ingest_documents
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCES = ROOT / "tenants" / "demo" / "sources.yaml"
+DART_CATALOG = ROOT / "tenants" / "dart" / "catalog.yaml"
+SOURCES = ROOT / "tenants" / "dart" / "sources.yaml"
+DEMO_CATALOG = ROOT / "tenants" / "demo" / "catalog.yaml"
 FIXTURE_DIR = ROOT / "pipeline" / "tests" / "fixtures" / "opendart"
 INGEST = FIXTURE_DIR / "ingest.jsonl"
 COMPANY = FIXTURE_DIR / "company.json"
@@ -19,7 +21,18 @@ EXCTV = FIXTURE_DIR / "exctv_sttus.json"
 DATA_README = ROOT / "data" / "README.md"
 
 
-def test_demo_sources_plan_has_opendart_sample_without_secret_value() -> None:
+def test_dart_tenant_is_hydra_pilot_and_demo_pin_remains() -> None:
+    dart = yaml.safe_load(DART_CATALOG.read_text(encoding="utf-8"))
+    assert dart["tenant_id"] == "dart"
+    assert dart["backend"] == "hydra"
+    assert dart["ontology_version"] == "0.1.0"
+    demo = yaml.safe_load(DEMO_CATALOG.read_text(encoding="utf-8"))
+    assert demo["tenant_id"] == "demo"
+    assert demo["backend"] == "hydra"
+    assert not (ROOT / "tenants" / "demo" / "sources.yaml").exists()
+
+
+def test_dart_sources_plan_has_opendart_sample_without_secret_value() -> None:
     raw = SOURCES.read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
     assert isinstance(data, dict)

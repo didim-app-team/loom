@@ -274,7 +274,7 @@ def run_fetch_source(
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Fetch tenant sources into ingest.jsonl")
-    parser.add_argument("--tenant-id", default="demo")
+    parser.add_argument("--tenant-id", default="dart")
     parser.add_argument("--sources", default="")
     parser.add_argument("--out-dir", default="/work")
     parser.add_argument("--run-id", default="")

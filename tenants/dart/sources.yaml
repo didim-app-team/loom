@@ -1,4 +1,4 @@
-# demo 테넌트 Hydra ingest 원천 계획. compiler는 catalog.yaml만 읽는다.
+# dart 테넌트 Hydra ingest 원천 계획. compiler는 catalog.yaml만 읽는다.
 # 계획·설계: PLAN.md · DESIGN.md. fetch 절차: data/README.md.
 
 sources:

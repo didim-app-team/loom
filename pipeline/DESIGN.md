@@ -278,7 +278,7 @@ CREATE TABLE loom.er_pending (
 - Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 fetch-source 없음.
 - `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
-- 기본 `tenant_id=demo` (`tenants/demo/catalog.yaml` · 파일럿 hydra 핀).
+- Hydra 기본 `tenant_id=dart` (`tenants/dart/catalog.yaml`). Puppy 기본은 `demo`. M4 파일럿 배치는 `tenants/demo/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
 - Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
@@ -320,5 +320,5 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 # Open DART 키 (클러스터; 값은 저장소에 두지 않음)
 # kubectl -n loom create secret generic loom-opendart --from-literal=crtfc_key="$DART_CRTFC_KEY"
 # 로컬 fetch
-.venv/bin/python -m pipeline.fetch_source --tenant-id demo --out-dir data/opendart
+.venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 ```
