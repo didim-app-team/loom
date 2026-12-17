@@ -10,6 +10,7 @@ Pipeline: [pipeline/DESIGN.md](../../pipeline/DESIGN.md). 계약: [ARCHITECTURE.
 | `catalog.yaml` | `tenant_id: dart-puppy`, `backend: puppy`, schema `dart` mappings |
 | `sources.yaml` | Open DART 정형 수집 범위. compiler는 읽지 않음 |
 | `PLAN.md` | 범위·순서·검증 |
+| `docs/` | 세부 계획. 목록은 [docs/README.md](docs/README.md) |
 
 ## 데이터 흐름
 
@@ -29,11 +30,14 @@ Hydra `dart` fetch-source는 `ingest.jsonl`을 만든다. 이 테넌트 산출�
 
 | 테이블 | 대응 | 키 |
 |--------|------|-----|
+| `dart.corp_master` | 기업마스터 (그래프 타입 아님) | `corp_code` (text, 8자리) |
 | `dart.organizations` | `Organization` | `ext_id` = `corp_code` (text) |
 | `dart.persons` | `Person` | `ext_id` = `{corp_code}:{nm}:{birth_ym}` (text) |
 | `dart.works_at` | `WORKS_AT` | `person_ext_id`, `org_ext_id` |
 
-원문 ZIP/XML은 이 schema에 넣지 않는다.
+`corp_master` 컬럼: `corp_code`, `corp_name`, `corp_eng_name`, `stock_code`, `modify_date`.  
+원천은 `corpCode.xml` ZIP/`CORPCODE.xml`. 계획 상세: [docs/corp-master.md](docs/corp-master.md).  
+공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. `CORPCODE.xml`만 마스터 테이블로 정규화한다.
 
 ## catalog
 

@@ -2,7 +2,7 @@
 
 Puppy 테넌트 `dart-puppy`에서 Open DART 정형을 `puppy-postgres` schema `dart`로 보고 조회하는 계획.  
 설계: [DESIGN.md](DESIGN.md). Hydra DART: [../dart/PLAN.md](../dart/PLAN.md).  
-루트 계약·일정 문서에는 이 작업을 펼치지 않는다.
+세부 계획: [docs/](docs/README.md). 루트 계약·일정 문서에는 이 작업을 펼치지 않는다.
 
 ## 결정
 
@@ -21,6 +21,7 @@ Puppy 테넌트 `dart-puppy`에서 Open DART 정형을 `puppy-postgres` schema `
 
 - schema `dart` DDL (`organizations` · `persons` · `works_at`)
 - 정형 `company` · `exctvSttus` 적재 (`corp_code` 문자열)
+- 기업마스터 `corpCode.xml` → `dart.corp_master` ([docs/corp-master.md](docs/corp-master.md))
 - `catalog.yaml` JDBC `secret_ref` · mappings
 - Puppy schema 배포 후 exact/그래프 조회
 
@@ -34,9 +35,10 @@ Puppy 테넌트 `dart-puppy`에서 Open DART 정형을 `puppy-postgres` schema `
 ## 순서
 
 1. `puppy-postgres`에 schema `dart` 생성
-2. fetch → 테이블 upsert
-3. compiler → Puppy schema 배포
-4. Puppy에서 Organization·Person·WORKS_AT 조회
+2. `corpCode` → `dart.corp_master` upsert
+3. 샘플 정형 fetch → `organizations` · `persons` · `works_at` upsert
+4. compiler → Puppy schema 배포
+5. Puppy에서 Organization·Person·WORKS_AT 조회
 
 ## 검증
 

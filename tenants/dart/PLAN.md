@@ -51,4 +51,4 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 
 ## 이후
 
-Puppy 정형 조회는 [dart-puppy](../dart-puppy/PLAN.md).
+Puppy 정형 조회는 [dart-puppy](../dart-puppy/PLAN.md). 기업마스터는 [dart-puppy/docs/corp-master.md](../dart-puppy/docs/corp-master.md).

@@ -30,6 +30,7 @@ DART_CRTFC_KEY=...   # 40자리
 ```
 
 범위는 `tenants/dart/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
+기업마스터(`corpCode.xml` → `dart.corp_master`) 계획: `tenants/dart-puppy/docs/corp-master.md`.  
 `corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.
 
 ```bash
