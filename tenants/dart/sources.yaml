@@ -10,3 +10,4 @@ sources:
       bsns_year: "2025"
       reprt_code: "11011"        # 사업보고서
       apis: [company, exctvSttus]
+      # 당일 list · document.xml 은 today-filings 계획. 아직 fetch-source 미연결

@@ -1,8 +1,11 @@
 # dart-puppy docs
 
-`dart-puppy` 계획 문서. 테넌트 범위·순서는 [../PLAN.md](../PLAN.md), 테이블·catalog는 [../DESIGN.md](../DESIGN.md).  
-구현 전에 여기 계획을 먼저 쌓는다. 루트 `AGENTS.md` / `ARCHITECTURE.md` / `ROADMAP.md`에는 펼치지 않는다.
+DART 세부 계획 문서. Puppy 테넌트 범위는 [../PLAN.md](../PLAN.md), 테이블·catalog는 [../DESIGN.md](../DESIGN.md).  
+Hydra 원문 수집은 테넌트 `dart`가 실행한다. 구현 전에 여기 계획을 먼저 쌓는다.  
+루트 `AGENTS.md` / `ARCHITECTURE.md` / `ROADMAP.md`에는 펼치지 않는다.
 
 | 문서 | 내용 | 상태 |
 |------|------|------|
 | [corp-master.md](corp-master.md) | `corpCode.xml` → `dart.corp_master` 기업마스터 | 계획 |
+| [today-filings.md](today-filings.md) | 오늘 `list.json` → `document.xml` → Hydra Pipeline | 계획 |
+| [fnltt-bulk.md](fnltt-bulk.md) | 재무정보 일괄다운로드 → `dart.fs_bs` · `fs_is` · `fs_cf` · `fs_sce` | 계획 |

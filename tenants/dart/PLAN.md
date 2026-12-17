@@ -30,13 +30,13 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 - PuppyGraph / `puppy-postgres` 적재 (`dart-puppy` 일)
 - Hydra `loom` 인덱스를 Puppy 원천으로 쓰기
 - Canonical 확장(재무·Document·날짜 타입) — 필요해지면 ontology부터
-- 전 상장사 대량 수집
+- 과거 전 기간 대량 수집. 당일 공시 목록·원문은 [today-filings](../dart-puppy/docs/today-filings.md)
 - `demo` 카탈로그를 DART 테넌트로 바꾸는 일
 
 ## 순서
 
 1. 정형 샘플 유지 — `company` · `exctvSttus` → `Person`/`Organization`/`WORKS_AT` (`fields`)
-2. 비정형 추가 — `list`로 `rcept_no`를 고르고 `document.xml` 원문을 `text`에 넣기
+2. 비정형 추가 — 오늘 `list.json`으로 `rcept_no`를 고르고 `document.xml` 원문을 `text`에 넣기. 상세: [../dart-puppy/docs/today-filings.md](../dart-puppy/docs/today-filings.md)
 3. 추출 경로 C 확인 — 규칙은 `fields` 우선, 원문만 LLM, 실패는 `:PendingReview`
 4. Argo Hydra DAG로 fetch → pre-er 연결 확인 (`/work/ingest.jsonl`)
 5. 동일 핀 MCP 조회 (`search_entities` · `run_cypher`)
@@ -48,7 +48,11 @@ Hydra 테넌트 `dart`에서 Open DART 샘플을 검증하는 계획.
 - 키는 `env:DART_CRTFC_KEY` / Secret `loom-opendart`만. 산출물·로그에 키 금지
 - Open DART `status`: `000` 사용, `013` 빈 결과, `020` 실패
 - 성공: 샘플 1사에서 Organization·Person·WORKS_AT 후보가 나오고, 원문 `text`가 비어 있지 않은 ingest 행이 생긴다
+- 당일 원문 성공 기준: [today-filings.md](../dart-puppy/docs/today-filings.md) «검증»
 
 ## 이후
 
-Puppy 정형 조회는 [dart-puppy](../dart-puppy/PLAN.md). 기업마스터는 [dart-puppy/docs/corp-master.md](../dart-puppy/docs/corp-master.md).
+Puppy 정형 조회는 [dart-puppy](../dart-puppy/PLAN.md).  
+기업마스터는 [dart-puppy/docs/corp-master.md](../dart-puppy/docs/corp-master.md).  
+당일 목록·원문은 [dart-puppy/docs/today-filings.md](../dart-puppy/docs/today-filings.md).  
+재무제표 일괄 테이블은 [dart-puppy/docs/fnltt-bulk.md](../dart-puppy/docs/fnltt-bulk.md).

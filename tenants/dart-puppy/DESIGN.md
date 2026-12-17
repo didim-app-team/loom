@@ -24,20 +24,25 @@ Open DART 정형 API
   → exact / run_cypher
 ```
 
-Hydra `dart` fetch-source는 `ingest.jsonl`을 만든다. 이 테넌트 산출은 ingest가 아니라 SQL 테이블이다.
+재무제표 일괄 ZIP/TXT도 같은 schema `dart` 테이블로 넣는다. Hydra `dart` fetch-source는 `ingest.jsonl`을 만든다. 이 테넌트 산출은 ingest가 아니라 SQL 테이블이다.
 
 ## 테이블
 
 | 테이블 | 대응 | 키 |
 |--------|------|-----|
 | `dart.corp_master` | 기업마스터 (그래프 타입 아님) | `corp_code` (text, 8자리) |
+| `dart.fs_bs` | 재무상태표 (그래프 타입 아님) | 연도·보고서·연결/별도·종목·항목·결산기준일 |
+| `dart.fs_is` | 손익·포괄손익계산서 (그래프 타입 아님) | 위와 같음 |
+| `dart.fs_cf` | 현금흐름표 (그래프 타입 아님) | 위와 같음 |
+| `dart.fs_sce` | 자본변동표 (그래프 타입 아님) | 위 + 구성요소 |
 | `dart.organizations` | `Organization` | `ext_id` = `corp_code` (text) |
 | `dart.persons` | `Person` | `ext_id` = `{corp_code}:{nm}:{birth_ym}` (text) |
 | `dart.works_at` | `WORKS_AT` | `person_ext_id`, `org_ext_id` |
 
 `corp_master` 컬럼: `corp_code`, `corp_name`, `corp_eng_name`, `stock_code`, `modify_date`.  
 원천은 `corpCode.xml` ZIP/`CORPCODE.xml`. 계획 상세: [docs/corp-master.md](docs/corp-master.md).  
-공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. `CORPCODE.xml`만 마스터 테이블로 정규화한다.
+재무제표 4테이블 원천은 [재무정보 일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do) ZIP/TXT. 계획 상세: [docs/fnltt-bulk.md](docs/fnltt-bulk.md). catalog mappings에는 아직 넣지 않는다.  
+공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. 원문은 Hydra `dart` ingest — [docs/today-filings.md](docs/today-filings.md). `CORPCODE.xml`만 마스터 테이블로 정규화한다.
 
 ## catalog
 

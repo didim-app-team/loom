@@ -19,9 +19,10 @@ Puppy 테넌트 `dart-puppy`에서 Open DART 정형을 `puppy-postgres` schema `
 
 포함:
 
-- schema `dart` DDL (`organizations` · `persons` · `works_at`)
+- schema `dart` DDL (`organizations` · `persons` · `works_at` · `corp_master` · `fs_*`)
 - 정형 `company` · `exctvSttus` 적재 (`corp_code` 문자열)
 - 기업마스터 `corpCode.xml` → `dart.corp_master` ([docs/corp-master.md](docs/corp-master.md))
+- 재무정보 일괄다운로드 → `dart.fs_bs` · `fs_is` · `fs_cf` · `fs_sce` ([docs/fnltt-bulk.md](docs/fnltt-bulk.md))
 - `catalog.yaml` JDBC `secret_ref` · mappings
 - Puppy schema 배포 후 exact/그래프 조회
 
@@ -37,8 +38,9 @@ Puppy 테넌트 `dart-puppy`에서 Open DART 정형을 `puppy-postgres` schema `
 1. `puppy-postgres`에 schema `dart` 생성
 2. `corpCode` → `dart.corp_master` upsert
 3. 샘플 정형 fetch → `organizations` · `persons` · `works_at` upsert
-4. compiler → Puppy schema 배포
-5. Puppy에서 Organization·Person·WORKS_AT 조회
+4. 재무정보 일괄다운로드 → `fs_bs` · `fs_is` · `fs_cf` · `fs_sce` (분기마다 생성일자 갱신분)
+5. compiler → Puppy schema 배포
+6. Puppy에서 Organization·Person·WORKS_AT 조회
 
 ## 검증
 

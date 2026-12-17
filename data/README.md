@@ -3,7 +3,8 @@
 원천에서 받은 샘플·캐시. git에는 이 README만 두고, 실제 dump는 로컬에 둔다.  
 테넌트 원천 계획은 `tenants/<id>/sources.yaml`, 테스트용 최소 fixture는 `pipeline/tests/fixtures/<source>/`.  
 dart Hydra 계획·설계: `tenants/dart/PLAN.md` · `tenants/dart/DESIGN.md`.  
-dart-puppy 정형 PG 계획·설계: `tenants/dart-puppy/PLAN.md` · `tenants/dart-puppy/DESIGN.md`.
+dart-puppy 정형 PG 계획·설계: `tenants/dart-puppy/PLAN.md` · `tenants/dart-puppy/DESIGN.md`.  
+세부 계획: `tenants/dart-puppy/docs/`.
 
 ## 레이아웃
 
@@ -31,6 +32,7 @@ DART_CRTFC_KEY=...   # 40자리
 
 범위는 `tenants/dart/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
 기업마스터(`corpCode.xml` → `dart.corp_master`) 계획: `tenants/dart-puppy/docs/corp-master.md`.  
+재무제표 일괄(`fnltt` ZIP/TXT → `dart.fs_*`) 계획: `tenants/dart-puppy/docs/fnltt-bulk.md`.  
 `corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.
 
 ```bash
@@ -64,6 +66,72 @@ curl -sS -G "https://opendart.fss.or.kr/api/exctvSttus.json" \
 
 테스트 fixture는 실제 공시 덤프가 아니라 합성 값(`00100000` / 예시전자 / 홍길동)이다.  
 공식 가이드: [기업개황](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019002), [임원 현황](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS002&apiId=2019010).
+
+## 오늘 공시 목록·원문
+
+계획 정본: `tenants/dart-puppy/docs/today-filings.md`. 아직 `fetch-source`에 연결되어 있지 않다.  
+`list.json`으로 당일 `rcept_no`를 모으고, `document.xml` ZIP을 받아 Hydra ingest `text`로 넣는다.
+
+```
+data/opendart/raw/list/YYYYMMDD.json
+data/opendart/raw/document/<rcept_no>/
+```
+
+```bash
+set -a && source .env && set +a
+TODAY=$(TZ=Asia/Seoul date +%Y%m%d)
+mkdir -p data/opendart/raw/list data/opendart/raw/document
+
+# 공시검색 (당일, 1페이지. 이후 page_no를 total_page까지)
+curl -sS -G "https://opendart.fss.or.kr/api/list.json" \
+  --data-urlencode "crtfc_key=${DART_CRTFC_KEY}" \
+  --data-urlencode "bgn_de=${TODAY}" \
+  --data-urlencode "end_de=${TODAY}" \
+  --data-urlencode "last_reprt_at=N" \
+  --data-urlencode "page_no=1" \
+  --data-urlencode "page_count=100" \
+  -o "data/opendart/raw/list/${TODAY}.json"
+
+# 공시서류원본 — 목록의 rcept_no로 반복. 응답은 ZIP
+# curl -sS -G "https://opendart.fss.or.kr/api/document.xml" \
+#   --data-urlencode "crtfc_key=${DART_CRTFC_KEY}" \
+#   --data-urlencode "rcept_no=<rcept_no>" \
+#   -o "data/opendart/raw/document/<rcept_no>.zip"
+```
+
+원문 ingest 한 줄 형태 (계획):
+
+```json
+{"source_id": "opendart:document:<rcept_no>", "text": "…", "fields": {"corp_code": "00126380", "rcept_no": "<rcept_no>", "report_nm": "…"}}
+```
+
+가이드: [공시검색](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001), [공시서류원본파일](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003).
+
+## 재무정보 일괄다운로드
+
+계획 정본: `tenants/dart-puppy/docs/fnltt-bulk.md`. 아직 적재기에 연결되어 있지 않다.  
+[일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do) 목록에서 ZIP 파일명을 읽고, 재무상태표·손익계산서·현금흐름표·자본변동표를 받아 schema `dart` 테이블에 넣는다. Open API 키가 필요 없다. dump는 gitignore.
+
+```
+data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/
+```
+
+```bash
+mkdir -p data/opendart/raw/fnltt
+# 목록 HTML (ZIP 파일명·생성일자)
+curl -sS -c /tmp/dart.cj -b /tmp/dart.cj -L \
+  "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do" -o /dev/null
+curl -sS -c /tmp/dart.cj -b /tmp/dart.cj -L \
+  "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/list.do" \
+  -o data/opendart/raw/fnltt/list.html
+
+# ZIP — list.do onclick 의 fl_nm. 응답이 ZIP(PK)인지 확인. HTML이면 실패
+# curl -sS -c /tmp/dart.cj -b /tmp/dart.cj -L \
+#   -o "data/opendart/raw/fnltt/2026/FQ/BS/2026_1Q_BS_<ts>.zip" \
+#   "https://opendart.fss.or.kr/cmm/downloadFnlttZip.do?fl_nm=2026_1Q_BS_<ts>.zip"
+```
+
+TXT는 `cp949` 탭 구분. `종목코드`는 `[060310]` 형태이고, 비상장은 `[null]`이다.
 
 ## Pipeline / Argo
 

@@ -10,3 +10,4 @@ sources:
       bsns_year: "2025"
       reprt_code: "11011"
       apis: [company, exctvSttus]
+      # 재무제표 일괄 TXT 는 fnltt-bulk 계획. 샘플 corp_codes 로 자르지 않음

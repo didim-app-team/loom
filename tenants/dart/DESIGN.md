@@ -26,7 +26,15 @@ Open DART (`sources.yaml` `type: opendart`, `secret_ref: env:DART_CRTFC_KEY`).
 | 목록 | `list.json` | 원문 대상 `rcept_no` 선정. 그 자체는 엔티티가 아님 |
 | 비정형 | `document.xml` (ZIP) | 본문을 `text`에 넣고 `fields`는 회사 키 등 최소만 |
 
-현재 구현된 수집은 `company` · `exctvSttus`다. `list` · `document.xml`은 PLAN 2단계.
+원문 ingest 한 줄 (계획):
+
+- `source_id`: `opendart:document:{rcept_no}`
+- `text`: ZIP에서 꺼낸 본문
+- `fields`: `corp_code`, `rcept_no`, `report_nm`. Document 타입이 생기기 전에는 `fields.type`을 넣지 않음
+
+현재 구현된 수집은 `company` · `exctvSttus`다. `list` · `document.xml`은 PLAN 2단계.  
+당일 목록·원문: [../dart-puppy/docs/today-filings.md](../dart-puppy/docs/today-filings.md).  
+수집 사용법(계획): [data/README.md](../../data/README.md) «오늘 공시 목록·원문».
 
 샘플 기본값: `corp_codes: ["00126380"]`, `bsns_year: "2025"`, `reprt_code: "11011"`.
 
