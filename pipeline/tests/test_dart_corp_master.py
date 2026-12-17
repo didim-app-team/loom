@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.dart_pg import (
+from pipeline.opendart.pg import (
     DartPgError,
     corp_master_sql,
     dart_schema_sql,

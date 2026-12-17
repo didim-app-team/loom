@@ -22,11 +22,13 @@ from typing import Any, Mapping, Sequence
 
 from pipeline.fetch_source import (
     HttpJsonGetter,
-    OPENDART_BASE,
-    UrllibJsonGetter,
     load_sources_plan,
     resolve_secret_ref,
-    _opendart_source,
+)
+from pipeline.opendart.fetch import (
+    OPENDART_BASE,
+    UrllibJsonGetter,
+    opendart_source,
 )
 
 SCHEMA_NAME = "dart"
@@ -258,7 +260,7 @@ def corp_rows_from_sources(
         body = Path(zip_path).read_bytes()
     else:
         plan = load_sources_plan(sources_path)
-        dart = _opendart_source(plan)
+        dart = opendart_source(plan)
         if dart is None:
             raise DartPgError("sources.yaml has no opendart source")
         secret = resolve_secret_ref(str(dart.get("secret_ref") or ""))
@@ -351,7 +353,7 @@ def tables_from_fixture_dir(path: Path | str) -> DartTables:
 
 def tables_from_sources(sources_path: Path | str) -> DartTables:
     plan = load_sources_plan(sources_path)
-    dart = _opendart_source(plan)
+    dart = opendart_source(plan)
     if dart is None:
         raise DartPgError("sources.yaml has no opendart source")
     secret = resolve_secret_ref(str(dart.get("secret_ref") or ""))
@@ -539,7 +541,7 @@ def query_sql_kubectl(sql: str) -> list[str]:
 
 def _profile_secret(sources_path: Path | str) -> str:
     plan = load_sources_plan(sources_path)
-    dart = _opendart_source(plan)
+    dart = opendart_source(plan)
     if dart is None:
         raise DartPgError("sources.yaml has no opendart source")
     return resolve_secret_ref(str(dart.get("secret_ref") or ""))

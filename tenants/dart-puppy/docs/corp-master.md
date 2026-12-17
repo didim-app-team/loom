@@ -2,7 +2,7 @@
 
 Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 테이블에 넣는 계획.  
 테넌트 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
-적재 CLI는 `pipeline.dart_pg --corp-master`. 스케줄(Cron)은 아직 없다.
+적재 CLI는 `pipeline.opendart.pg --corp-master`. 스케줄(Cron)은 아직 없다.
 
 ## 출처
 
@@ -40,7 +40,7 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 - 전체 목록을 그대로 둔다. 비상장(`stock_code` 공백)을 오류로 보지 않는다.
 - `organizations`는 파일럿 샘플(`sources.yaml` `corp_codes`)만 유지한다. 마스터 전체를 Puppy `Organization`으로 올리지 않는다.
 - 이후 `company` · `exctvSttus` · `list` 호출의 `corp_code`는 마스터에서 고른다.
-- 전 회사 `company.json`은 `dart.corp_profile` 적재가 호출한다. `fetch_source` · 샘플 `dart_pg`는 샘플 `corp_codes`만 본다.
+- 전 회사 `company.json`은 `dart.corp_profile` 적재가 호출한다. `fetch_source` · 샘플 `opendart.pg`는 샘플 `corp_codes`만 본다.
 - 전 회사 개황은 `dart.corp_profile`에 둔다. 개인 키 하루 한도(`020`) 때문에 여러 날 받는다. [corp-profile.md](corp-profile.md).
 - ZIP·XML dump는 `data/opendart/raw/corp_code/` (gitignore). git fixture는 합성 소수 행만.
 - 실패도 HTTP 200일 수 있다. ZIP이 아니면 본문 `status`를 본다. `000`만 적재, `013` 빈 결과, `020` 실패.
@@ -66,7 +66,7 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-master --apply-kubectl
 ```
 
 ZIP·XML은 `data/opendart/raw/corp_code/`에 둔다. `--from-corp-zip`이면 네트워크 없이 다시 적재한다.  

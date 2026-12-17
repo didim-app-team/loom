@@ -1,0 +1,1 @@
+"""Open DART source adapter."""

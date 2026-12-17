@@ -3,7 +3,7 @@
 Open DART 기업개황을 schema `dart`의 개황 테이블에 넣는 계획.  
 테넌트 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
 기업 키는 [corp-master.md](corp-master.md)의 `dart.corp_master`를 먼저 둔다.  
-적재 CLI는 `pipeline.dart_pg --corp-profile`. 스케줄(Cron)은 아직 없다.
+적재 CLI는 `pipeline.opendart.pg --corp-profile`. 스케줄(Cron)은 아직 없다.
 
 ## 출처
 
@@ -73,7 +73,7 @@ Open DART 기업개황을 schema `dart`의 개황 테이블에 넣는 계획.
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-profile --apply-kubectl
 ```
 
 남은 행이 있으면 다음 날 같은 명령을 다시 실행한다. `--daily-limit`으로 그날 상한을 바꿀 수 있다.  

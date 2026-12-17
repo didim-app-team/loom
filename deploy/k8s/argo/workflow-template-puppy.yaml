@@ -71,7 +71,7 @@ spec:
       command:
       - python
       - -m
-      - pipeline.dart_pg
+      - pipeline.opendart.pg
       args:
       - --run-id
       - '{{inputs.parameters.run_id}}'

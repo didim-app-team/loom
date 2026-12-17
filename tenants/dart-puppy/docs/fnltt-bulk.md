@@ -141,4 +141,4 @@ dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/` (gitign
 
 - `[null]` 종목의 `corp_code`를 이름+시장으로 붙일지. 1차는 비워 둔다.
 - 금액 숫자 타입을 `numeric`으로 둘지, 원문 문자열만 둘지. 1차는 raw + 파싱 가능하면 numeric.
-- Puppy Argo Cron을 분기 스케줄로 나눌지, 수동/`dart_pg` 플래그로 둘지. 구현 전에 정한다.
+- Puppy Argo Cron을 분기 스케줄로 나눌지, 수동/`opendart.pg` 플래그로 둘지. 구현 전에 정한다.

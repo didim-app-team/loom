@@ -55,13 +55,13 @@ JDBC 값은 배포 시 주입. `mappings` schema는 `dart`.
 
 ```bash
 # DDL + 정형 적재 (클러스터 puppy-postgres)
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
 
 # 고유번호 ZIP → dart.corp_master (스케줄 없음)
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-master --apply-kubectl
 
 # 기업개황 → dart.corp_profile (하루 상한, 여러 날)
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-profile --apply-kubectl
 
 # Puppy schema 배포
 .venv/bin/python -m pipeline.puppy_path --tenant-id dart-puppy

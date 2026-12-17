@@ -252,7 +252,7 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
             },
             _python_step(
                 name=LOAD_SOURCE_STEP,
-                module_hint="pipeline.dart_pg",
+                module_hint="pipeline.opendart.pg",
                 extra_args=["--apply"],
                 env=[
                     {

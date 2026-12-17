@@ -10,10 +10,10 @@ import pytest
 
 from pipeline.fetch_source import (
     FetchSourceError,
-    documents_from_opendart,
     resolve_secret_ref,
     run_fetch_source,
 )
+from pipeline.opendart.fetch import documents_from_opendart
 from pipeline.hydra_path import main as hydra_path_main
 from pipeline.ingest import ingest_documents
 

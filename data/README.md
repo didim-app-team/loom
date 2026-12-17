@@ -76,7 +76,7 @@ curl -sS -G "https://opendart.fss.or.kr/api/exctvSttus.json" \
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-master --apply-kubectl
 ```
 
 ```
@@ -102,7 +102,7 @@ curl -sS -G "https://opendart.fss.or.kr/api/corpCode.xml" \
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.dart_pg --tenant-id dart-puppy --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-profile --apply-kubectl
 ```
 
 남은 행이 있으면 다음 날 같은 명령을 다시 실행한다.

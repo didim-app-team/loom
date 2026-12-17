@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from pipeline.dart_pg import (
+from pipeline.opendart.pg import (
     dart_schema_sql,
     load_sql,
     tables_from_opendart,
