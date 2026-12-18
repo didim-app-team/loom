@@ -21,7 +21,11 @@ from compiler.id_keys import (
     relationship_merge_template,
 )
 from compiler.load import TenantInputs, load_catalog, load_ontology, load_tenant
-from compiler.validate import validate_ontology
+from compiler.validate import (
+    validate_hosts_coverage,
+    validate_ontology,
+    validate_store_hosts,
+)
 
 __version__ = "0.0.0"
 
@@ -46,5 +50,7 @@ __all__ = [
     "pending_review_policy",
     "puppy_schema",
     "relationship_merge_template",
+    "validate_hosts_coverage",
     "validate_ontology",
+    "validate_store_hosts",
 ]

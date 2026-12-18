@@ -52,9 +52,10 @@ def test_compile_tenant_dart_mcp_entities_cover_full_ontology() -> None:
 def test_puppy_single_store_still_emits_full_ontology_entity_detail() -> None:
     """allowed_* may be mapping-scoped; entities/relationships stay ontology SSOT."""
     catalog = load_catalog(DART / "stores" / "puppy" / "catalog.yaml")
-    # drop Person mapping → allowed entities shrink
+    # Narrow hosts + mappings to Organization only (hosts ⊆ mappings for puppy).
     catalog = {
         **catalog,
+        "hosts": {"entities": ["Organization"], "relationships": []},
         "mappings": {
             "entities": {
                 "Organization": catalog["mappings"]["entities"]["Organization"],
