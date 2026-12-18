@@ -101,7 +101,6 @@ def test_pilot_pin_constants_match_demo_catalog() -> None:
     assert PILOT_MCP_PIN == McpPin(
         tenant_id="demo",
         ontology_version="0.1.0",
-        backend="hydra",
     )
 
 

@@ -113,12 +113,16 @@ def run_cypher(
     _assert_allowlist(instance, stripped)
 
     rewritten = _cap_variable_depth(stripped)
-    if instance.pin.backend == "hydra":
+    # As-Is single-store Hydra path (legacy); multi-store uses engine + store_id.
+    as_is_hydra = (
+        len(instance.stores) == 1 and instance.stores[0].backend == "hydra"
+    )
+    if as_is_hydra:
         rewritten = _inject_tenant_id(rewritten)
     rewritten = _enforce_limit(rewritten, arg_cap=arg_cap)
 
     out_params: dict[str, Any] = dict(params) if params else {}
-    if instance.pin.backend == "hydra":
+    if as_is_hydra:
         out_params["tenant_id"] = instance.pin.tenant_id
 
     records = graph_client.run(query=rewritten, params=out_params)

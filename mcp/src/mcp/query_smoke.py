@@ -1,7 +1,7 @@
 """M4: pilot-tenant MCP query smoke on the same pin as Pipeline batch.
 
 Loads ``tenants/demo/ontology.yaml`` + ``tenants/<id>/stores/<store_id>/catalog.yaml`` via compiler,
-pins ``McpInstance`` to demo/0.1.0/hydra, then exercises list surface,
+pins ``McpInstance`` to demo/0.1.0 (Hydra store catalog), then exercises list surface,
 ``search_entities`` (query + filters), and guarded ``run_cypher``.
 Live Hydra/PG clients stay injectable ports — library-first like ``pipeline.batch``.
 """
@@ -19,10 +19,10 @@ from mcp.instance import McpInstance, McpPin
 from mcp.search import GraphExactClient, LoomIndexClient, search_entities
 
 PILOT_ONTOLOGY_VERSION = "0.1.0"
+PILOT_BACKEND = "hydra"
 PILOT_MCP_PIN = McpPin(
     tenant_id="demo",
     ontology_version=PILOT_ONTOLOGY_VERSION,
-    backend="hydra",
 )
 
 _DEFAULT_QUERY = "Ada"
@@ -91,9 +91,9 @@ def run_pilot_mcp_query_smoke(
         ontology_path=ontology_path,
         catalog_path=catalog_path,
     )
-    if cat.get("backend") != expected_pin.backend:
+    if cat.get("backend") != PILOT_BACKEND:
         raise QuerySmokeError(
-            f"pilot MCP smoke requires backend={expected_pin.backend!r}, "
+            f"pilot MCP smoke requires backend={PILOT_BACKEND!r}, "
             f"got {cat.get('backend')!r}"
         )
     ontology_version = str(cat.get("ontology_version") or "")
@@ -118,6 +118,7 @@ def run_pilot_mcp_query_smoke(
     instance = McpInstance.from_descriptors(
         descriptors,
         expected_pin=expected_pin,
+        store_catalogs=[cat],
     )
 
     filter_payload = dict(filters) if filters is not None else dict(_DEFAULT_FILTERS)

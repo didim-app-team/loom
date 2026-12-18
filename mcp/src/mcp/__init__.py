@@ -14,6 +14,7 @@ from mcp.instance import (
     McpInstanceError,
     McpPin,
     OntologyVersionMismatch,
+    StoreBinding,
 )
 from mcp.query_smoke import (
     PILOT_MCP_PIN,
@@ -46,6 +47,7 @@ __all__ = [
     "McpInstanceError",
     "McpPin",
     "OntologyVersionMismatch",
+    "StoreBinding",
     "PILOT_MCP_PIN",
     "PILOT_ONTOLOGY_VERSION",
     "QuerySmokeError",
