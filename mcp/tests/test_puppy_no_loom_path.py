@@ -23,6 +23,18 @@ def _descriptors(*, backend: str) -> dict:
         "backend": backend,
         "allowed_entity_types": ["Person", "Organization"],
         "allowed_relationship_types": ["WORKS_AT"],
+        "entities": {
+            "Person": {
+                "id_keys": ["ext_id"],
+                "properties": ["ext_id", "name"],
+                "filterable": ["name"],
+            },
+            "Organization": {
+                "id_keys": ["ext_id"],
+                "properties": ["ext_id", "name"],
+                "filterable": ["name"],
+            },
+        },
         "filter_operators": ["eq"],
         "tools": [
             "list_entity_types",

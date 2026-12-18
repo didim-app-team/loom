@@ -456,7 +456,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 | `unsupported_cypher` | Core IR 밖 구문·파스 실패 (명시적 reject) |
 | `unsupported_filter_operator` | `search_entities` filters에 `eq` 외 연산자 |
 | `reserved_param` | 사용자 params에 `store_id`/`bindings`/`tenant_id` |
-| `ontology_guard_rejected` | 허용 밖 타입 |
+| `ontology_guard_rejected` | 허용 밖 타입 · 필터 속성 ∉ `id_keys`∪`filterable` |
 | `unguarded_raw_rejected` | 무타입 패턴 |
 | `write_or_procedure_rejected` | 쓰기/프로시저 |
 | `loom_unavailable` | query-only인데 Hydra loom 없음 |
@@ -492,6 +492,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] OPTIONAL 빈 키/미매칭 회귀 보강 (`test_engine_optional_left_bind.py`; continuation OPTIONAL이 seed를 오염시키지 않음 · batch-scoped left join)
 - [x] Hydra 조각 `store_id` 주입 (`Fragment.to_cypher`; As-Is `cypher.py` `tenant_id` 경로 잔존 → 도구 위임 시 제거)
 - [x] `tools.py`: `run_cypher`/`search_entities`/`list_*` → `engine.execute_cypher_query` / `execute_search`만; UNION 절 reject · 교차는 bind join(조각 Cypher에 UNION 없음)
+- [x] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected` (`test_search_entities_filter_guard.py`)
 - [ ] Puppy loom 경로 거부 유지
 - [ ] 가드/reject 회귀 + dart 2-store fixture
 - [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
