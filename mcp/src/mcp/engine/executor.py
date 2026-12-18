@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mcp.cypher_ir.ast import Query
 from mcp.engine.clients import StoreClient
-from mcp.engine.join import chunked, extract_bindings, hash_join, project_rows
+from mcp.engine.join import (
+    chunked,
+    dedupe_by_keys,
+    dedupe_by_keys_and_props,
+    extract_bindings,
+    hash_join,
+    project_rows,
+)
 from mcp.engine.planner import plan_cypher
 from mcp.engine.types import (
     BindingRow,
@@ -55,6 +62,18 @@ def execute_cypher(
     return {"records": records}
 
 
+def _stages(plan: Plan) -> list[list[Fragment]]:
+    """Group fragments by ``stage`` (parallel duplicate-hosts fan-out)."""
+    by_stage: dict[int, list[Fragment]] = {}
+    order: list[int] = []
+    for frag in plan.fragments:
+        if frag.stage not in by_stage:
+            order.append(frag.stage)
+            by_stage[frag.stage] = []
+        by_stage[frag.stage].append(frag)
+    return [by_stage[s] for s in order]
+
+
 def _run_plan(
     plan: Plan,
     *,
@@ -63,53 +82,116 @@ def _run_plan(
     limits: ExecLimits,
 ) -> list[BindingRow]:
     rows: list[BindingRow] = []
-    for i, frag in enumerate(plan.fragments):
-        client = store_clients.get(frag.store.store_id)
-        if client is None:
-            raise EngineError(
-                f"no StoreClient for store_id={frag.store.store_id!r}",
-                error="invalid_instance_pin",
-            )
-        if i == 0:
-            raw = _exec_fragment(client, frag, params=params, bindings=None)
-            rows = _rows_from_raw(raw, frag)
-            _check_intermediate(len(rows), limits)
+    stages = _stages(plan)
+    for stage_i, frags in enumerate(stages):
+        if stage_i == 0:
+            rows = _exec_seed_stage(frags, store_clients=store_clients, params=params, limits=limits)
             continue
+        rows = _exec_bind_stage(
+            frags,
+            left_rows=rows,
+            store_clients=store_clients,
+            params=params,
+            limits=limits,
+        )
+    return rows
 
-        if not frag.consumes:
+
+def _exec_seed_stage(
+    frags: Sequence[Fragment],
+    *,
+    store_clients: Mapping[str, StoreClient],
+    params: dict[str, Any],
+    limits: ExecLimits,
+) -> list[BindingRow]:
+    merged: list[BindingRow] = []
+    for frag in frags:
+        client = _client(store_clients, frag)
+        raw = _exec_fragment(client, frag, params=params, bindings=None)
+        part = _rows_from_raw(raw, frag)
+        merged.extend(part)
+        _check_intermediate(len(merged), limits)
+    rows = dedupe_by_keys(merged) if len(frags) > 1 else merged
+    _check_intermediate(len(rows), limits)
+    return rows
+
+
+def _exec_bind_stage(
+    frags: Sequence[Fragment],
+    *,
+    left_rows: list[BindingRow],
+    store_clients: Mapping[str, StoreClient],
+    params: dict[str, Any],
+    limits: ExecLimits,
+) -> list[BindingRow]:
+    if not frags:
+        return left_rows
+    # All parallel frags at a bind stage share the same consumes slot.
+    slot = frags[0].consumes[0] if frags[0].consumes else None
+    if slot is None:
+        raise EngineError(
+            "non-first fragment missing consumes", error="invalid_plan"
+        )
+    for frag in frags[1:]:
+        if not frag.consumes or frag.consumes[0].id_keys != slot.id_keys:
             raise EngineError(
-                "non-first fragment missing consumes", error="invalid_plan"
+                "parallel bind fragments must share consumes id_keys",
+                error="invalid_plan",
             )
-        slot = frag.consumes[0]
-        keys = extract_bindings(rows, slot.id_keys)
-        if not keys:
-            if frag.is_optional:
-                continue
-            return []
 
-        batches = chunked(keys, limits.bind_batch_size)
-        next_rows: list[BindingRow] = []
-        for batch in batches:
-            if len(next_rows) + len(batch) > limits.max_intermediate_rows:
-                raise EngineError(
-                    "intermediate row limit exceeded",
-                    error="intermediate_limit_exceeded",
-                )
+    keys = extract_bindings(left_rows, slot.id_keys)
+    if not keys:
+        if any(f.is_optional for f in frags):
+            return left_rows
+        return []
+
+    batches = chunked(keys, limits.bind_batch_size)
+    optional = any(f.is_optional for f in frags)
+    next_rows: list[BindingRow] = []
+    for batch in batches:
+        if len(next_rows) + len(batch) > limits.max_intermediate_rows:
+            raise EngineError(
+                "intermediate row limit exceeded",
+                error="intermediate_limit_exceeded",
+            )
+        all_bound: list[BindingRow] = []
+        for frag in frags:
+            client = _client(store_clients, frag)
             bound_raw = _exec_fragment(
                 client, frag, params=params, bindings=list(batch)
             )
             bound_rows = _rows_from_raw(bound_raw, frag, consume_slot=slot)
-            joined = hash_join(
-                rows, bound_rows, optional=frag.is_optional
-            )
-            next_rows.extend(joined)
-            if len(next_rows) > limits.max_intermediate_rows:
+            all_bound.extend(bound_rows)
+            if len(next_rows) + len(all_bound) > limits.max_intermediate_rows:
                 raise EngineError(
                     "intermediate row limit exceeded",
                     error="intermediate_limit_exceeded",
                 )
-        rows = next_rows
-    return rows
+        if len(frags) > 1:
+            all_bound = dedupe_by_keys_and_props(all_bound)
+        joined = hash_join(left_rows, all_bound, optional=optional)
+        next_rows.extend(joined)
+        if len(next_rows) > limits.max_intermediate_rows:
+            raise EngineError(
+                "intermediate row limit exceeded",
+                error="intermediate_limit_exceeded",
+            )
+    if len(frags) > 1:
+        next_rows = dedupe_by_keys_and_props(next_rows)
+        _check_intermediate(len(next_rows), limits)
+    return next_rows
+
+
+def _client(
+    store_clients: Mapping[str, StoreClient], frag: Fragment
+) -> StoreClient:
+    client = store_clients.get(frag.store.store_id)
+    if client is None:
+        raise EngineError(
+            f"no StoreClient for store_id={frag.store.store_id!r}",
+            error="invalid_instance_pin",
+        )
+    return client
 
 
 def _exec_fragment(
