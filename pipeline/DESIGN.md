@@ -7,7 +7,7 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 | 시점 | 내용 |
 |------|------|
 | **M5** | 계약·경로 문서만. 런타임은 구 `tenant_id`·`tenants/<id>/catalog.yaml` As-Is |
-| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). Argo 파라미터·경로 잔여 |
+| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). dart 교차 스토어 `ext_id` 규칙 테스트 (`opendart.keys`, fetch↔pg) (완료). Argo 파라미터·경로 잔여 |
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
 
@@ -30,7 +30,7 @@ MCP 엔진([mcp/DESIGN.md](../mcp/DESIGN.md) §6·§8·§9.2)이 bind join·투�
 3. **`loom.nodes.id_keys`.** 인덱스 행은 `id_keys` 맵(jsonb)을 함께 둔다. `HydraLoomClient`는 이 컬럼으로 `search_entities` 응답 `keys`를 채운다(`id` 파싱 없음).
 4. **검색 표면 = Active만.** `loom_search` 조회 조건 = `(store_id, status='Active', label?)`. ER Pending·Rejected·`:PendingReview`는 MCP에 노출되지 않는다.
 5. **교차 스토어 키 네임스페이스** (규칙 정본: [tenants/DESIGN.md](../tenants/DESIGN.md) 「교차 조인」). Stage1은 원천별 추출·적재에서 이 규칙을 지킨다.  
-   dart: `Organization.ext_id` = DART `corp_code` (8자리 문자열, 앞 0 유지); `Person.ext_id` = `{corp_code}:{nm}:{birth}`. Hydra(`opendart.fetch`)와 Puppy(`opendart.pg`)가 같은 규칙을 쓴다.
+   dart: `Organization.ext_id` = DART `corp_code` (8자리 문자열, 앞 0 유지); `Person.ext_id` = `{corp_code}:{nm}:{birth}`. Hydra(`opendart.fetch`)와 Puppy(`opendart.pg`)가 같은 규칙을 쓴다 — 구현 SSOT `pipeline.opendart.keys` · 테스트 `test_dart_cross_store_ext_id`.
 
 ## 패키지
 

@@ -30,6 +30,7 @@ from pipeline.opendart.fetch import (
     UrllibJsonGetter,
     opendart_source,
 )
+from pipeline.opendart.keys import organization_ext_id, person_ext_id
 
 SCHEMA_NAME = "dart"
 DEFAULT_PROFILE_DAILY_LIMIT = 19000
@@ -285,7 +286,9 @@ def tables_from_opendart(
         org_name = str(company.get("corp_name") or "")
         if not corp_code:
             raise DartPgError("company.corp_code must be a non-empty string")
-        organizations.append({"ext_id": corp_code, "name": org_name})
+        organizations.append(
+            {"ext_id": organization_ext_id(corp_code), "name": org_name}
+        )
     rows: Sequence[Any] = ()
     if executives:
         raw_list = executives.get("list") or []
@@ -297,7 +300,12 @@ def tables_from_opendart(
                 corp_code = str(first.get("corp_code") or "")
                 org_name = org_name or str(first.get("corp_name") or "")
                 if corp_code and not organizations:
-                    organizations.append({"ext_id": corp_code, "name": org_name})
+                    organizations.append(
+                        {
+                            "ext_id": organization_ext_id(corp_code),
+                            "name": org_name,
+                        }
+                    )
     if corp_code and not isinstance(corp_code, str):
         raise DartPgError("corp_code must be a string")
     for row in rows:
@@ -307,9 +315,14 @@ def tables_from_opendart(
         birth = str(row.get("birth_ym") or "").strip()
         if not nm or not corp_code:
             continue
-        ext_id = f"{corp_code}:{nm}:{birth}"
+        ext_id = person_ext_id(corp_code, nm, birth)
         persons.append({"ext_id": ext_id, "name": nm})
-        works_at.append({"person_ext_id": ext_id, "org_ext_id": corp_code})
+        works_at.append(
+            {
+                "person_ext_id": ext_id,
+                "org_ext_id": organization_ext_id(corp_code),
+            }
+        )
     return DartTables(organizations=organizations, persons=persons, works_at=works_at)
 
 
