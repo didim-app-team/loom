@@ -144,7 +144,8 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## M6 — compiler 멀티 스토어
 
-- [ ] 입력: `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml`
+- [x] 입력: `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` — `compiler.load.load_tenant` / `TenantInputs` (2026-12-18)
+
 - [ ] 스토어 `ontology_version` ≠ SSOT → compile 실패
 - [ ] 스토어별 산출물(`store_id`·`backend`) + 테넌트 단위 `mcp_tool_descriptors`(스토어 목록·`hosts`)
 - [ ] descriptors에 `entities{type: {id_keys, properties, filterable}}` · `relationships{type: {from, to, properties, default_direction}}` (MCP가 온톨로지 YAML을 직접 읽지 않도록)
