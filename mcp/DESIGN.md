@@ -78,9 +78,9 @@ As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
 
 1. `parse(src) → CoreIR | reject` — 부분 성공으로 미지원을 삼키지 않음.
 2. `guard(ir, ontology) → ok | reject` — 라벨·관계·속성·쓰기 차단·LIMIT/depth.
-3. `plan(ir, hosts) → Fragment[]` — 동일 스토어 연속 홉 묶음; 경계에서만 분할; `produces`/`consumes` = `id_keys`.
-4. `fragment.to_cypher()` + bind `UNWIND $bindings` — 스토어 실행 입력.
-5. `merge(rows, id_keys)` — 중복 hosts·교차 조인 결과.
+3. `plan(ir, hosts) → Fragment[]` + `output_slots` — 동일 스토어 연속 홉 묶음; 경계에서만 분할; `produces`/`consumes` = `id_keys`.
+4. `fragment.to_cypher()` + bind `UNWIND $bindings` — 예약 params 거부(`reserved_param`); 스토어 실행 입력.
+5. `merge` / `project(output_slots)` — 중복 hosts·교차 조인; `props` 유지 후 RETURN 별칭 투영; 중간행 상한 초과는 실패.
 
 임계(미지원 % · p95 ms)는 쿼리셋 확보 후 ROADMAP 결정 로그로 옮긴다.
 
@@ -180,7 +180,7 @@ flowchart TD
 2. 쓰기/DDL/프로시저 노드 (`CREATE`/`MERGE`/`DELETE`/`SET`/`CALL`/…) → `write_or_procedure_rejected`
 3. 무타입 관계·라벨 없는 노드(가드 정책상 금지) → `unguarded_raw_rejected`
 4. 등장 라벨·관계·(정책상) 속성 ⊈ 온톨로지/`allowed_*` → `ontology_guard_rejected` (+ 허용 목록 힌트)
-5. Hydra 조각 emit 시: 라벨 노드에 `store_id: $store_id` 주입. params의 `store_id` 고정
+5. Hydra 조각 emit 시: 라벨 노드에 `store_id: $store_id` 주입 (§8.2 파라미터 규칙)
 6. 가변 길이 `*` → depth 상한 `MAX_DEPTH`(기본 3); `LIMIT` 없으면 `DEFAULT_LIMIT`(50), 있으면 `MAX_LIMIT`(100) 캡
 
 As-Is `cypher.py`는 단계 5가 `tenant_id` 문자열 주입이다 → M8에서 폐기.
@@ -205,27 +205,39 @@ As-Is `cypher.py`는 단계 5가 `tenant_id` 문자열 주입이다 → M8에서
 ```text
 StoreRef       = { store_id, backend ∈ {hydra, puppy} }
 BindingTuple   = ordered values of entity.id_keys   # 온톨로지 속성명 기준
-BindingRow     = { type, keys: BindingTuple, props?, score?, store_id? }
+BindingRow     = {
+  type, keys: BindingTuple,
+  props: map,              # 조각 RETURN/매핑에서 가져온 속성·별칭 값 (조인 후에도 유지)
+  score?, store_id?        # store_id는 내부 추적용; 응답 기본 비노출
+}
 
 FragmentKind   = graph_cypher | loom_search | graph_exact
 Fragment       = {
   store: StoreRef,
   kind: FragmentKind,
-  # graph_cypher: cypher_text + param_names (바인딩 슬롯)
+  ir?: CoreIR,             # graph_cypher: 소유 부분트리 → to_cypher()
   # loom_search / graph_exact: type?/types[] · query?/filters · limit
-  consumes: BindingSlot[]   # 이전 조각에서 받을 id_keys
-  produces: BindingSlot[]   # 다음 조각에 넘길 id_keys
+  consumes: BindingSlot[]  # 이전 조각에서 받을 id_keys
+  produces: BindingSlot[]  # 다음 조각에 넘길 id_keys
 }
 
-Plan           = { fragments: Fragment[], join_keys_between: ... }
+# 최종 투영: 원본 RETURN 별칭 → 어느 행 필드에서 채울지
+OutputSlot     = { alias: str, source: BindingRow.props key | keys field }
+Plan           = {
+  fragments: Fragment[],
+  join_keys_between: ...,
+  output_slots: OutputSlot[]   # project()가 records[{alias: value}] 로 직렬화
+}
 ExecLimits     = {
   default_limit: 50,
   max_limit: 100,
   max_depth: 3,
-  bind_batch_size: 100,      # UNWIND/IN 배치 (M8 구현 시 테스트로 고정)
+  bind_batch_size: 100,
   max_intermediate_rows: 5000
 }
 ```
+
+**투영 계약:** bind join 후에도 각 `BindingRow.props`에 해당 조각이 산출한 별칭·속성을 남긴다. 최종 `records`는 `Plan.output_slots`만 본다 — Frag0이 `id_keys`만 넘겨도, 후속 조각·조인 행의 `props`에서 `person`/`org` 등을 채운다. 슬롯에 값이 없으면 해당 키는 `null`.
 
 ---
 
@@ -261,12 +273,11 @@ relationship_type → set[store_id]
 
 | 입력 신호 | 계획 |
 |-----------|------|
-| `filters`에 exact(`eq`) (query 병행 포함) | `graph_exact` Fragment(들): `hosts`에 해당 `type`인 스토어. 중복 hosts면 평행 후 `id_keys` dedupe |
-| `query`만 | Hydra 스토어의 `loom_search`만. 테넌트에 Hydra 스토어가 없으면 `loom_unavailable` |
-| `type`/`types[]` | 허용 목록 ∩ 요청; 교집합 공집합이면 가드 거부 |
+| `filters`만 (또는 filters+query) | 아래 exact 규칙. **`query`가 같이 오면 무시(드롭)** 하고 exact/`graph`만 실행 — loom 재순위 Defer. 드롭은 에러가 아님 |
+| `filters` exact | 연산자는 **`eq`만**. `eq` 외(`gt`/`contains`/…) → `unsupported_filter_operator` |
+| `query`만 (filters 없음/빈) | Hydra `loom_search`. Hydra 스토어 없으면 `loom_unavailable` |
+| `type`/`types[]` | 허용 목록 ∩ 요청; 공집합 → `ontology_guard_rejected` |
 | `limit` | `ExecLimits`로 캡 |
-
-둘 다 있으면 **고정:** exact/`graph`만 (loom 재순위 Defer).
 
 ---
 
@@ -278,23 +289,36 @@ FedX/Comunica 스타일 **bound join**: 드라이버(왼쪽) 결과를 바인딩
 
 ```text
 rows = empty
+params = sanitize_user_params(user_params)   # §8.2
 for i, frag in enumerate(plan.fragments):
   if i == 0:
-    rows = execute(frag, params=user_params, limit=limits)
+    rows = execute(frag, params=params, limit=limits)
   else:
     keys = extract_id_keys(rows, frag.consumes)
-    if keys empty: return empty
+    if keys empty:
+      # OPTIONAL 경계: 왼쪽 행 유지·오른쪽 null (§8.2.1)
+      # 필수 MATCH 경계: empty records
+      rows = apply_optional_or_empty(rows, frag)
+      continue
     batches = chunk(keys, bind_batch_size)
     next_rows = []
     for batch in batches:
-      if len(next_rows) >= max_intermediate_rows: break
-      bound = execute(frag, params={**user_params, bindings: batch}, limit=…)
-      next_rows.extend(hash_join(rows, bound, on=frag.consumes))
+      if len(next_rows) + estimated_batch > max_intermediate_rows:
+        raise intermediate_limit_exceeded   # 부분 결과 없음
+      bound = execute(frag, params=with_bindings(params, batch), limit=…)
+      next_rows.extend(hash_join(rows, bound, on=frag.consumes, optional=frag.is_optional))
+      if len(next_rows) > max_intermediate_rows:
+        raise intermediate_limit_exceeded
     rows = next_rows
-return project(rows, limit=response_limit)
+return project(rows, plan.output_slots, limit=response_limit)
 ```
 
-### 8.2 스토어별 바인딩 주입
+`break`로 조기 종료·부분 성공하지 않는다. 상한 초과 = **즉시 `intermediate_limit_exceeded`**.
+
+### 8.2 스토어별 바인딩 주입 · 파라미터
+
+**예약 키 (사용자 `params`에 오면 거부 → `reserved_param`):** `store_id`, `bindings`, `tenant_id`(레거시).  
+엔진이 Hydra 조각에 `$store_id`를 **항상 주입**하고, bind 단계에 `$bindings`를 **항상 주입**한다. 사용자 값으로 덮어쓰지 않는다.
 
 **Hydra / Puppy Cypher 조각** (개념):
 
@@ -306,15 +330,24 @@ RETURN …
 ```
 
 복합 `id_keys: [a, b]` → `b.a`, `b.b` 맵 필드.  
-Puppy는 `store_id` 속성 주입 없음(가상 그래프); 논리 키만 mappings 정규화명으로 매칭.
+Puppy는 `store_id` 속성 주입 없음; 논리 키만 mappings 정규화명으로 매칭.
 
-**loom_search:** `store_id` + types + query; 바인딩 후속이면 exact/그래프 조각으로만 이어감(의미 검색을 바인딩 루프에 넣지 않음 — M8 단순화).
+**loom_search:** `store_id` + types + query; 바인딩 후속이면 exact/그래프만 (의미 검색을 bind 루프에 넣지 않음 — M8 단순화).
 
-### 8.3 해시 조인·중복 제거
+#### 8.2.1 OPTIONAL MATCH · 빈 배치
+
+- Fragment가 `OPTIONAL MATCH`에서 비롯되면 `frag.is_optional = true`.
+- **빈 `keys` / 빈 batch:** 필수 MATCH → 결과 공집합. OPTIONAL → 왼쪽 `BindingRow`를 유지하고 optional 쪽 `props`/키는 `null`(드롭하지 않음).
+- **batch 실행 후 미매칭:** 필수 → 해당 왼쪽 키는 조인에서 탈락. OPTIONAL → 왼쪽 행 유지 + 오른쪽 null.
+- `UNWIND $bindings`에 빈 리스트를 보내지 않는다(빈 keys는 위 분기로 처리).
+
+### 8.3 해시 조인·중복 제거 · 투영
 
 - 조인 키 = `id_keys` 순서 튜플 (온톨로지 속성명).
-- 동일 키 다중 스토어 → **한 행으로 dedupe** (props 충돌 시 첫 비어 있지 않은 값 유지; 충돌 정책 고도화 Defer).
-- `max_intermediate_rows` 초과 → `intermediate_limit_exceeded` (부분 결과 반환하지 않음 — 실패 명확화).
+- 조인 성공 행: 왼쪽·오른쪽 `props`를 **병합** (같은 별칭 충돌 시 오른쪽 우선; 고도화 Defer).
+- 동일 키 다중 스토어(중복 hosts) → **한 행으로 dedupe** (`props`는 첫 비어 있지 않은 값 유지).
+- `max_intermediate_rows` 초과 → `intermediate_limit_exceeded` (**부분 결과 없음**).
+- `project`: `Plan.output_slots`만으로 `{ alias: value }` records 구성 (§6 투영 계약).
 
 ### 8.4 UNION과의 차이
 
@@ -343,18 +376,19 @@ descriptors `allowed_*` + `ontology_version` (+ To-Be: store 개수 메타 가�
 
 - `id` = 가능하면 `id_keys`를 안정 직렬화한 논리 id (스토어 element id 노출 최소화).
 - 경로·`store_id`·backend 키 **기본 비노출**.
+- `filters`+`query` 동시: §7.3 — **query 드롭**, exact만; `eq` 외 연산자 → `unsupported_filter_operator`.
 
 ### 9.3 `run_cypher`
 
-**요청:** `query`, `params?`  
+**요청:** `query`, `params?` (예약 키 `store_id`/`bindings`/`tenant_id` 금지 — `reserved_param`)  
 **응답:**
 
 ```json
 { "records": [ { "person": "Ada", "org": "Acme" } ] }
 ```
 
-에이전트 패턴: **`search_entities` → 시드 id_keys → `run_cypher`**.  
-엔진이 시드 params를 첫 Fragment에 넣을 수 있게 `params`에 논리 키를 받는 것을 허용한다(기존 As-Is와 호환).
+- `records` 키 = 원본 RETURN 별칭 = `Plan.output_slots` (§6).
+- 에이전트 패턴: **`search_entities` → 시드 id_keys → `run_cypher`**. 시드용 논리 키는 예약 이름이 아닌 params로 첫 Fragment에 전달 가능.
 
 ---
 
@@ -395,12 +429,14 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 | `ontology_version_mismatch` | 기동·핀 불일치 |
 | `invalid_instance_pin` | 빈 스토어·잘못된 backend |
 | `unsupported_cypher` | Core IR 밖 구문·파스 실패 (명시적 reject) |
+| `unsupported_filter_operator` | `search_entities` filters에 `eq` 외 연산자 |
+| `reserved_param` | 사용자 params에 `store_id`/`bindings`/`tenant_id` |
 | `ontology_guard_rejected` | 허용 밖 타입 |
 | `unguarded_raw_rejected` | 무타입 패턴 |
 | `write_or_procedure_rejected` | 쓰기/프로시저 |
 | `loom_unavailable` | query-only인데 Hydra loom 없음 |
 | `coverage_miss` | hosts에 타입 없음 |
-| `intermediate_limit_exceeded` | 중간 행 상한 |
+| `intermediate_limit_exceeded` | 중간 행 상한 (부분 결과 없음) |
 
 ---
 
@@ -424,13 +460,29 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [ ] `cypher_ir`: Core IR + `to_cypher` + 좁은 파서 + `unsupported_cypher` reject
 - [ ] IR visitor 가드 (온톨로지·쓰기 차단·LIMIT/depth); As-Is `cypher.py` 경로 제거/위임
 - [ ] `engine` 골격 + `StoreClient` fake
-- [ ] planner: IR → Fragment; 단일 스토어 = 1조각; 경계에서만 분할
-- [ ] executor: `to_cypher` · bind batch · hash join · `id_keys` dedupe
-- [ ] 중복 hosts 평행 조회 + 병합
+- [ ] planner: IR → Fragment + `output_slots`; 단일 스토어 = 1조각; 경계에서만 분할
+- [ ] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)`
+- [ ] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음)
+- [ ] `reserved_param` · OPTIONAL 빈 키/미매칭 · 중복 hosts 병합
 - [ ] Hydra `store_id` 주입 (As-Is `tenant_id` 제거)
 - [ ] Puppy loom 경로 거부 유지
 - [ ] 가드/reject 회귀 + dart 2-store fixture
 - [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
+
+### 14.1 `cypher_ir/parse.py` 첫 픽스처 (5–10개, §2.1 계약 잠금)
+
+구현 직전/착수 시 아래를 최소로 둔다.
+
+| # | 케이스 | 기대 |
+|---|--------|------|
+| 1 | 단일 `MATCH…RETURN` | parse→IR→`to_cypher` round-trip |
+| 2 | `OPTIONAL MATCH` | IR 보존 · optional fragment 플래그 |
+| 3 | 복합 `id_keys` 패턴/필터 | BindingTuple 순서 유지 |
+| 4 | `LIMIT` 미지정 | 가드 후 `DEFAULT_LIMIT` 주입 |
+| 5 | `LIMIT` > `MAX_LIMIT` | 캡 또는 reject (구현 시 하나로 고정) |
+| 6 | params에 `store_id`/`bindings` | `reserved_param` |
+| 7 | 쓰기/`CALL` | `write_or_procedure_rejected` / `unsupported_cypher` |
+| 8 | Core 밖 구문 | `unsupported_cypher` (부분 통과 없음) |
 
 ---
 
