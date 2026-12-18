@@ -259,7 +259,7 @@ CREATE TABLE loom.er_pending (
 | `fetch_source` | `sources.yaml` 원천 수집 → `ingest.jsonl` (`source_id`·`text`·`fields`). `type: opendart`는 `pipeline.opendart.fetch`. 당일 `list`·`document.xml`은 계획만 — [today-filings.md](../tenants/dart/stores/puppy/docs/today-filings.md). 키는 `secret_ref` env만 |
 | `opendart.fetch` | Open DART `company`·`exctvSttus` → ingest 문서 |
 | `opendart.pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart/stores/puppy/docs/corp-master.md)). `--corp-profile`은 `company.json` → `dart.corp_profile`, 하루 상한·이어받기 ([corp-profile.md](../tenants/dart/stores/puppy/docs/corp-profile.md)) |
-| `opendart.fnltt` | 재무정보 일괄다운로드 ZIP/TXT → `dart.fs_bs`·`fs_is`·`fs_cf`·`fs_sce`. 슬라이스 교체 `COPY`, 생성일자 같으면 건너뜀. 1차 `--apply-kubectl`만 ([fnltt-bulk.md](../tenants/dart/stores/puppy/docs/fnltt-bulk.md)) |
+| `opendart.fnltt` | 재무정보 일괄다운로드 ZIP/TXT → `dart.fs_bs`·`fs_is`·`fs_cf`·`fs_sce`. 슬라이스 교체 `COPY`, 생성일자 같으면 건너뜀. 끝에 비상장 `corp_code`를 확장 계정 접두어 `entity{corp_code}_`로 채움. 1차 `--apply-kubectl`만 ([fnltt-bulk.md](../tenants/dart/stores/puppy/docs/fnltt-bulk.md)) |
 | `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
 | `extract` | 규칙(`extract_hints` 별칭·fields) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
 | `normalize` | `unknown_type` / `unknown_relationship` / `validation_failure` → pending |

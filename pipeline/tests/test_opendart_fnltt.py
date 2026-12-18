@@ -11,6 +11,7 @@ from pipeline.opendart.fnltt import (
     FnlttError,
     FnlttLink,
     amount_column,
+    corp_code_fill_sql,
     fnltt_schema_sql,
     parse_list_html,
     rows_from_txt,
@@ -219,6 +220,18 @@ def test_schema_sql_creates_four_tables_with_numeric_amounts() -> None:
     assert "amt_thstrm_3m numeric" in sql
     assert "component_id text" in sql
     assert "settle_dt date" in sql
+
+
+def test_corp_code_fill_sql_uses_entity_prefix_for_unlisted_rows() -> None:
+    sql = corp_code_fill_sql()
+    assert "'^entity([0-9]{8})_'" in sql
+    for table in ("fs_bs", "fs_is", "fs_cf", "fs_sce"):
+        assert f"FROM dart.{table}" in sql
+        assert f"UPDATE dart.{table} f SET corp_code" in sql
+    assert "component_id" in sql
+    assert "JOIN dart.corp_master" in sql
+    assert "HAVING count(DISTINCT corp_code) = 1" in sql
+    assert sql.count("f.stock_code = '' AND f.corp_code = ''") == 8
 
 
 def test_slice_script_replaces_slice_with_copy() -> None:

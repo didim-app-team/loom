@@ -298,6 +298,39 @@ def slice_script(link: FnlttLink, rows: Sequence[Mapping[str, str]]) -> str:
     )
 
 
+def corp_code_fill_sql() -> str:
+    """Fill unlisted rows' corp_code from company extension element ids `entity{corp_code}_…`."""
+    prefix = "'^entity([0-9]{8})_'"
+    sources = [(t, "account_id") for t in AMOUNT_COLUMNS] + [("fs_sce", "component_id")]
+    union = "\n  UNION ALL\n".join(
+        f"  SELECT bsns_year, reprt_code, corp_name, substring({col} from {prefix}) AS corp_code "
+        f"FROM dart.{table} WHERE stock_code = '' AND {col} ~ {prefix}"
+        for table, col in sources
+    )
+    parts = [
+        "BEGIN;",
+        "CREATE TEMP TABLE fs_entity ON COMMIT DROP AS\n"
+        "SELECT s.bsns_year, s.reprt_code, s.corp_name, min(s.corp_code) AS corp_code FROM (\n"
+        f"{union}\n) s JOIN dart.corp_master m ON m.corp_code = s.corp_code\n"
+        "GROUP BY s.bsns_year, s.reprt_code, s.corp_name HAVING count(DISTINCT s.corp_code) = 1;",
+        "CREATE TEMP TABLE fs_entity_name ON COMMIT DROP AS\n"
+        "SELECT corp_name, min(corp_code) AS corp_code FROM fs_entity GROUP BY corp_name "
+        "HAVING count(DISTINCT corp_code) = 1;",
+    ]
+    for table in AMOUNT_COLUMNS:
+        parts.append(
+            f"UPDATE dart.{table} f SET corp_code = e.corp_code FROM fs_entity e "
+            "WHERE f.stock_code = '' AND f.corp_code = '' AND f.bsns_year = e.bsns_year "
+            "AND f.reprt_code = e.reprt_code AND f.corp_name = e.corp_name;"
+        )
+        parts.append(
+            f"UPDATE dart.{table} f SET corp_code = e.corp_code FROM fs_entity_name e "
+            "WHERE f.stock_code = '' AND f.corp_code = '' AND f.corp_name = e.corp_name;"
+        )
+    parts.append("COMMIT;")
+    return "\n".join(parts) + "\n"
+
+
 class FnlttSession:
     def __init__(self, timeout: float = 300.0) -> None:
         self._timeout = timeout
@@ -391,6 +424,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.apply_kubectl:
             apply_sql_kubectl(slice_script(link, rows))
         print(f"{link.fl_nm} dart.{link.table} rows={len(rows)}", flush=True)
+    if args.apply_kubectl:
+        apply_sql_kubectl(corp_code_fill_sql())
+        print("corp_code filled from entity prefixes", flush=True)
     return 0
 
 

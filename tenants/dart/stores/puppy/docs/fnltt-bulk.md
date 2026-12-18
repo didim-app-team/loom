@@ -112,6 +112,14 @@ TXT 규칙:
 
 `corp_code`는 `stock_code`가 있을 때 `dart.corp_master.stock_code`로 붙인다(적재 시작 시 한 번 읽음). `[null]` 행은 `corp_name`만으로 마스터와 억지 매칭하지 않는다.
 
+비상장(`stock_code` 빈 값)은 회사 확장 계정 접두어로 붙인다. `account_id`·`component_id`의 `entity{8자리}_…`에서 8자리가 `corp_code`다(2026-12-18 상장사 3,670쌍 전부 일치). 적재 후 SQL로 채운다:
+
+1. 4테이블에서 `(bsns_year, reprt_code, corp_name)`별 접두어를 모은다. 한 키에 접두어가 둘 이상이거나 `corp_master`에 없으면 버린다.
+2. 같은 슬라이스의 그 회사 모든 행에 `corp_code`를 채운다.
+3. 접두어가 없는 슬라이스는, fnltt 전체에서 같은 `corp_name`이 단 하나의 `corp_code`로만 확인된 경우에 한해 채운다.
+
+`stock_code`가 있으면 종목코드 기준, 비어 있는데 `corp_code`가 있으면 접두어 기준이다(별도 출처 열 없음). 나머지는 빈 값 — `list.json` 정기보고서 제출사 이름 매칭은 후속.
+
 같은 `(bsns_year, reprt_code, 제표)` 재적재는 한 트랜잭션에서 해당 슬라이스를 지우고 `COPY`로 다시 넣는다. 생성일자가 바뀐 정정을 반영하기 위함이다. 테이블에 같은 `(bsns_year, reprt_code, generated_on)`이 이미 있으면 그 ZIP은 건너뛴다(중단 후 이어받기).
 
 ## 분기 주기
@@ -164,6 +172,6 @@ dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/{fl_nm}` 
 
 ## 열어 둔 점
 
-- `[null]` 종목의 `corp_code`를 이름+시장으로 붙일지. 1차는 비워 둔다.
+- 확장 계정 접두어가 없는 비상장사: `list.json`(`corp_cls=E`, `A001`–`A003`) 제출사 이름 + `corp_profile` 결산월·업종으로 붙일지.
 - Puppy Argo에 분기 Cron으로 붙일지(`--dsn` COPY 경로 필요). 1차는 로컬 수동 실행.
 - puppy-postgres 데이터 볼륨이 `emptyDir`라 Pod 재생성 시 적재분이 사라진다. dump로 재적재 가능.
