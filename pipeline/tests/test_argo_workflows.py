@@ -22,6 +22,8 @@ from pipeline.argo import (
     build_workflow_template,
     load_deploy_argo_dir,
 )
+from pipeline.paths import tenant_store_path
+
 
 
 DEPLOY_ARGO = (
@@ -43,6 +45,18 @@ def test_controller_assert_rejects_enabled_server() -> None:
         assert_controller_server_disabled({"server": {"enabled": True}})
 
 
+def test_tenant_store_path_layout() -> None:
+    assert tenant_store_path("dart", "hydra") == "tenants/dart/stores/hydra"
+    assert (
+        tenant_store_path("dart", "puppy", "sources.yaml")
+        == "tenants/dart/stores/puppy/sources.yaml"
+    )
+    assert (
+        tenant_store_path("demo", "hydra", "catalog.yaml")
+        == "tenants/demo/stores/hydra/catalog.yaml"
+    )
+
+
 def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     wt = build_workflow_template(backend="hydra")
     assert_workflow_template_contract(wt, backend="hydra")
@@ -55,6 +69,8 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     assert "run_id" in params
     assert "tenant_id" in params
     assert params["tenant_id"]["value"] == "dart"
+    assert "store_id" in params
+    assert params["store_id"]["value"] == "hydra"
     assert wt["spec"].get("serviceAccountName") == "loom-pipeline"
     assert "ontology_version" in params
     assert "source_version" in params
@@ -69,6 +85,9 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     assert "dependencies" not in dag_tasks["fetch-source"]
     fetch = templates["fetch-source"]
     assert fetch["container"]["command"][-1] == "pipeline.fetch_source"
+    fetch_args = fetch["container"]["args"]
+    assert "--store-id" in fetch_args
+    assert "{{inputs.parameters.store_id}}" in fetch_args
     env_names = {e["name"] for e in fetch["container"].get("env") or []}
     assert "DART_CRTFC_KEY" in env_names
     secret_env = next(e for e in fetch["container"]["env"] if e["name"] == "DART_CRTFC_KEY")
@@ -80,12 +99,17 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
     pre_er_args = dag_tasks["pre-er"]["arguments"]["parameters"]
     source_param = next(p for p in pre_er_args if p["name"] == "source_version")
     assert source_param["value"] == "{{tasks.fetch-source.outputs.parameters.source_version}}"
+    assert any(p["name"] == "store_id" for p in pre_er_args)
     for step_name in ("fetch-source", "pre-er", "embed-index", "er-classify"):
         retry = templates[step_name]["retryStrategy"]
         assert retry["limit"] >= 1
         assert "python" in " ".join(templates[step_name]["container"]["command"]).lower() or \
             "python" in " ".join(templates[step_name]["container"].get("args", [])).lower() or \
             PIPELINE_IMAGE in templates[step_name]["container"]["image"]
+        step_inputs = {
+            p["name"] for p in templates[step_name]["inputs"]["parameters"]
+        }
+        assert "store_id" in step_inputs
 
 
 def test_puppy_workflow_template_schema_deploy_only() -> None:
@@ -96,6 +120,7 @@ def test_puppy_workflow_template_schema_deploy_only() -> None:
         for p in wt["spec"]["arguments"]["parameters"]
     }
     assert params["tenant_id"]["value"] == "dart"
+    assert params["store_id"]["value"] == "puppy"
     templates = {t["name"]: t for t in wt["spec"]["templates"]}
     assert "load-source" in templates
     assert "deploy-schema" in templates
@@ -104,6 +129,9 @@ def test_puppy_workflow_template_schema_deploy_only() -> None:
     assert "fetch-source" not in templates
     assert "pre-er" not in templates
     assert "er-classify" not in templates
+    load_args = templates["load-source"]["container"]["args"]
+    assert "--store-id" in load_args
+    assert "{{inputs.parameters.store_id}}" in load_args
 
 
 def test_workflow_template_rejects_unknown_backend() -> None:
@@ -126,6 +154,7 @@ def test_cron_workflow_refs_template_and_schedule() -> None:
     }
     assert "{{workflow.name}}" in str(cron_params.get("run_id", ""))
     assert cron_params.get("tenant_id") == "dart"
+    assert cron_params.get("store_id") == "hydra"
 
 
 def test_bundle_includes_controller_templates_and_crons() -> None:
@@ -165,6 +194,7 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
         for p in hydra["spec"]["arguments"]["parameters"]
     }
     assert hydra_params["tenant_id"] == "dart"
+    assert hydra_params["store_id"] == "hydra"
     puppy = next(
         d
         for d in loaded.manifests
@@ -179,6 +209,7 @@ def test_deploy_argo_yaml_matches_bundle_contract() -> None:
         for p in puppy["spec"]["arguments"]["parameters"]
     }
     assert puppy_params["tenant_id"] == "dart"
+    assert puppy_params["store_id"] == "puppy"
     for doc in loaded.manifests:
         kind = doc["kind"]
         if kind in {"ServiceAccount", "PersistentVolumeClaim"}:

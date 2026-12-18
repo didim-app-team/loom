@@ -25,6 +25,7 @@ from pipeline.fetch_source import (
     load_sources_plan,
     resolve_secret_ref,
 )
+from pipeline.paths import tenant_store_path
 from pipeline.opendart.fetch import (
     OPENDART_BASE,
     UrllibJsonGetter,
@@ -667,6 +668,7 @@ def _dsn_from_env() -> str:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Load Open DART structured rows into schema dart")
     parser.add_argument("--tenant-id", default="dart")
+    parser.add_argument("--store-id", default="")
     parser.add_argument("--sources", default="")
     parser.add_argument("--from-fixtures", default="")
     parser.add_argument("--corp-master", action="store_true")
@@ -689,12 +691,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     if args.backend != "puppy":
         raise DartPgError("dart_pg load is puppy-only")
+    store_id = args.store_id or "puppy"
+    default_sources = tenant_store_path(args.tenant_id, store_id, "sources.yaml")
     if args.corp_master and args.corp_profile:
         raise DartPgError("choose one of --corp-master or --corp-profile")
     if args.corp_profile:
         if not args.apply_kubectl:
             raise DartPgError("--corp-profile requires --apply-kubectl")
-        sources = args.sources or f"tenants/{args.tenant_id}/stores/puppy/sources.yaml"
+        sources = args.sources or default_sources
         dump_dir = args.dump_dir or "data/opendart/raw/company"
         added, remaining = load_corp_profile_kubectl(
             sources_path=sources,
@@ -704,7 +708,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"corp_profile_added={added} remaining={remaining}")
         return 0
     if args.corp_master:
-        sources = args.sources or f"tenants/{args.tenant_id}/stores/puppy/sources.yaml"
+        sources = args.sources or default_sources
         dump_dir = args.dump_dir or "data/opendart/raw/corp_code"
         rows = corp_rows_from_sources(
             sources,
@@ -717,7 +721,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.from_fixtures:
             tables = tables_from_fixture_dir(args.from_fixtures)
         else:
-            sources = args.sources or f"tenants/{args.tenant_id}/stores/puppy/sources.yaml"
+            sources = args.sources or default_sources
             tables = tables_from_sources(sources)
         sql = load_sql(tables)
         summary = f"organizations={len(tables.organizations)} persons={len(tables.persons)}"

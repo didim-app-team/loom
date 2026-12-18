@@ -19,6 +19,7 @@ from pipeline.er_pending import ErPendingRecord, make_er_pending
 from pipeline.extract import extract_from_document
 from pipeline.ingest import IngestDocument, ingest_documents
 from pipeline.normalize import normalize_extract
+from pipeline.paths import tenant_store_path
 from pipeline.types import BatchMeta, LlmExtractor, PendingReviewRecord
 
 
@@ -113,6 +114,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out-dir", default="/work")
     parser.add_argument("--run-id", default="")
     parser.add_argument("--tenant-id", default="dart")
+    parser.add_argument("--store-id", default="")
     parser.add_argument("--ontology-version", default="0.1.0")
     parser.add_argument("--source-version", default="")
     parser.add_argument("--backend", default="hydra")
@@ -123,14 +125,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
-    catalog_path = args.catalog or f"tenants/{args.tenant_id}/stores/{args.backend}/catalog.yaml"
+    store_id_arg = args.store_id or args.backend
+    catalog_path = args.catalog or tenant_store_path(
+        args.tenant_id, store_id_arg, "catalog.yaml"
+    )
     ontology = load_ontology(args.ontology)
     catalog = load_catalog(catalog_path)
     artifacts = compile_artifacts(ontology, catalog)
     schema = artifacts["extract_schema"]
     templates = artifacts.get("hydra_load_templates") or {}
     docs = load_ingest_jsonl(args.ingest)
-    store_id = str(catalog.get("store_id") or args.backend)
+    store_id = str(catalog.get("store_id") or store_id_arg)
     meta = BatchMeta(
         run_id=args.run_id,
         store_id=store_id,

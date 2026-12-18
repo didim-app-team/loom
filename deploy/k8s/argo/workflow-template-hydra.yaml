@@ -9,16 +9,14 @@ metadata:
 spec:
   entrypoint: stage1
   serviceAccountName: loom-pipeline
-  volumes:
-  - name: work
-    persistentVolumeClaim:
-      claimName: loom-stage1-work
   arguments:
     parameters:
     - name: run_id
       value: ''
     - name: tenant_id
       value: dart
+    - name: store_id
+      value: hydra
     - name: ontology_version
       value: 0.1.0
     - name: source_version
@@ -37,6 +35,8 @@ spec:
             value: '{{workflow.parameters.run_id}}'
           - name: tenant_id
             value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
           - name: ontology_version
             value: '{{workflow.parameters.ontology_version}}'
           - name: source_version
@@ -51,6 +51,8 @@ spec:
             value: '{{workflow.parameters.run_id}}'
           - name: tenant_id
             value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
           - name: ontology_version
             value: '{{workflow.parameters.ontology_version}}'
           - name: source_version
@@ -67,6 +69,8 @@ spec:
             value: '{{workflow.parameters.run_id}}'
           - name: tenant_id
             value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
           - name: ontology_version
             value: '{{workflow.parameters.ontology_version}}'
           - name: source_version
@@ -83,6 +87,8 @@ spec:
             value: '{{workflow.parameters.run_id}}'
           - name: tenant_id
             value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
           - name: ontology_version
             value: '{{workflow.parameters.ontology_version}}'
           - name: source_version
@@ -99,6 +105,7 @@ spec:
       parameters:
       - name: run_id
       - name: tenant_id
+      - name: store_id
       - name: ontology_version
       - name: source_version
       - name: backend
@@ -113,6 +120,8 @@ spec:
       - '{{inputs.parameters.run_id}}'
       - --tenant-id
       - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
       - --ontology-version
       - '{{inputs.parameters.ontology_version}}'
       - --source-version
@@ -121,15 +130,15 @@ spec:
       - '{{inputs.parameters.backend}}'
       - --out-dir
       - /work
+      volumeMounts:
+      - name: work
+        mountPath: /work
       env:
       - name: DART_CRTFC_KEY
         valueFrom:
           secretKeyRef:
             name: loom-opendart
             key: crtfc_key
-      volumeMounts:
-      - name: work
-        mountPath: /work
     outputs:
       parameters:
       - name: source_version
@@ -143,6 +152,7 @@ spec:
       parameters:
       - name: run_id
       - name: tenant_id
+      - name: store_id
       - name: ontology_version
       - name: source_version
       - name: backend
@@ -157,6 +167,8 @@ spec:
       - '{{inputs.parameters.run_id}}'
       - --tenant-id
       - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
       - --ontology-version
       - '{{inputs.parameters.ontology_version}}'
       - --source-version
@@ -176,6 +188,7 @@ spec:
       parameters:
       - name: run_id
       - name: tenant_id
+      - name: store_id
       - name: ontology_version
       - name: source_version
       - name: backend
@@ -190,6 +203,8 @@ spec:
       - '{{inputs.parameters.run_id}}'
       - --tenant-id
       - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
       - --ontology-version
       - '{{inputs.parameters.ontology_version}}'
       - --source-version
@@ -207,6 +222,7 @@ spec:
       parameters:
       - name: run_id
       - name: tenant_id
+      - name: store_id
       - name: ontology_version
       - name: source_version
       - name: backend
@@ -221,6 +237,8 @@ spec:
       - '{{inputs.parameters.run_id}}'
       - --tenant-id
       - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
       - --ontology-version
       - '{{inputs.parameters.ontology_version}}'
       - --source-version
@@ -230,3 +248,7 @@ spec:
       volumeMounts:
       - name: work
         mountPath: /work
+  volumes:
+  - name: work
+    persistentVolumeClaim:
+      claimName: loom-stage1-work

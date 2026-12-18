@@ -21,6 +21,8 @@ spec:
         value: '{{workflow.name}}'
       - name: tenant_id
         value: dart
+      - name: store_id
+        value: hydra
       - name: ontology_version
         value: 0.1.0
       - name: source_version
