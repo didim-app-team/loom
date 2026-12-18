@@ -494,8 +494,8 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] `tools.py`: `run_cypher`/`search_entities`/`list_*` → `engine.execute_cypher_query` / `execute_search`만; UNION 절 reject · 교차는 bind join(조각 Cypher에 UNION 없음)
 - [x] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected` (`test_search_entities_filter_guard.py`)
 - [x] MCP 핀 = tenant + ontology_version; `stores[]`/`store_catalogs` 핀 불일치 → `ontology_version_mismatch` 기동 거부 (`test_instance_pin.py`)
-- [ ] Puppy loom 경로 거부 유지
-- [ ] 가드/reject 회귀 + dart 2-store fixture
+- [x] Puppy loom 경로 거부 유지 (`test_puppy_no_loom_path.py` · 계약 `test_puppy_loom_path_rejected_via_tools`)
+- [x] 가드/reject 회귀 + dart 2-store fixture (`test_m8_contract_round_trip_bind_reject_dart.py`)
 - [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
 
 ### 14.1 `cypher_ir/parse.py` 첫 픽스처 (5–10개, §2.1 계약 잠금)
