@@ -7,7 +7,7 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 | 시점 | 내용 |
 |------|------|
 | **M5** | 계약·경로 문서만. 런타임은 구 `tenant_id`·`tenants/<id>/catalog.yaml` As-Is |
-| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). dart 교차 스토어 `ext_id` 규칙 테스트 (`opendart.keys`, fetch↔pg) (완료). Argo `store_id` 파라미터·`tenants/<id>/stores/<store_id>/` 경로 (완료) |
+| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). dart 교차 스토어 `ext_id` 규칙 테스트 (`opendart.keys`, fetch↔pg) (완료). Argo `store_id` 파라미터·`tenants/<id>/stores/<store_id>/` 경로 (완료). fetch/opendart 등 CLI·예시 기본 경로 = 새 레이아웃 (완료) |
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
 
@@ -364,14 +364,14 @@ bash deploy/k8s/argo/install-controller.sh
 kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-work PVC
 # Open DART 키 (클러스터; 값은 저장소에 두지 않음)
 # kubectl -n loom create secret generic loom-opendart --from-literal=crtfc_key="$DART_CRTFC_KEY"
-# 로컬 fetch
+# 로컬 fetch (sources 기본 = tenants/dart/stores/hydra/sources.yaml)
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 # Puppy DART 정형 적재 (fixture)
 .venv/bin/python -m pipeline.opendart.pg --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
-# Puppy DART 기업마스터 (corpCode ZIP, 스케줄 없음)
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-master --apply-kubectl
+# Puppy DART 기업마스터 (corpCode ZIP, 스케줄 없음; sources 기본 = stores/puppy)
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --corp-master --apply-kubectl
 # Puppy DART 기업개황 (company.json, 하루 상한·여러 날)
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --corp-profile --apply-kubectl
 # Puppy DART 재무제표 일괄 (fnltt ZIP, 스케줄 없음, 키 불필요)
 .venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
 # Puppy DART 지분공시 (majorstock·elestock, 하루 상한·여러 날)

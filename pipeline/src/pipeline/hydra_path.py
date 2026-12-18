@@ -19,7 +19,7 @@ from pipeline.er_pending import ErPendingRecord, make_er_pending
 from pipeline.extract import extract_from_document
 from pipeline.ingest import IngestDocument, ingest_documents
 from pipeline.normalize import normalize_extract
-from pipeline.paths import tenant_store_path
+from pipeline.paths import tenant_ontology_path, tenant_store_path
 from pipeline.types import BatchMeta, LlmExtractor, PendingReviewRecord
 
 
@@ -118,7 +118,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ontology-version", default="0.1.0")
     parser.add_argument("--source-version", default="")
     parser.add_argument("--backend", default="hydra")
-    parser.add_argument("--ontology", default="tenants/demo/ontology.yaml")
+    parser.add_argument("--ontology", default="")
     parser.add_argument("--catalog", default="")
     return parser
 
@@ -129,7 +129,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     catalog_path = args.catalog or tenant_store_path(
         args.tenant_id, store_id_arg, "catalog.yaml"
     )
-    ontology = load_ontology(args.ontology)
+    ontology_path = args.ontology or tenant_ontology_path(args.tenant_id)
+    ontology = load_ontology(ontology_path)
     catalog = load_catalog(catalog_path)
     artifacts = compile_artifacts(ontology, catalog)
     schema = artifacts["extract_schema"]
