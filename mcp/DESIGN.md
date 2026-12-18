@@ -46,6 +46,7 @@ mcp/src/mcp/
     coverage.py        # hosts → 타입별 스토어 집합
     planner.py         # Core IR → Fragment[] · 경계 분할
     executor.py        # 푸시다운 · bind join · 해시 조인 · limit
+    query.py           # 문자열 → parse/guard → execute_cypher · execute_search
     join.py            # id_keys 튜플 키 · merge/dedupe
     clients.py         # StoreClient · HydraGraph · HydraLoom · PuppyGraph
 ```
@@ -58,7 +59,7 @@ mcp/src/mcp/
 | **engine.executor** | 조각 `to_cypher` 실행·바인딩·조인·상한 | 온톨로지 편집 |
 | **clients** | 스토어별 드라이버 | 페더레이션 정책 |
 
-도구 ↔ 엔진 경계: `tools`는 `engine.execute_search(...)` / `engine.execute_cypher(...)`만 호출한다.  
+도구 ↔ 엔진 경계: `tools`는 `engine.execute_search(...)` / `engine.execute_cypher_query(...)`만 호출한다 (내부에서 parse·guard 후 `execute_cypher`).  
 As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
 
 ### 2.1 Cypher 파서·IR 전략 (확정)
