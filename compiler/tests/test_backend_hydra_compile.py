@@ -103,7 +103,7 @@ def test_required_properties_include_explicit_required_and_id_keys() -> None:
                 "name": "Thing",
                 "id_keys": ["code"],
                 "properties": [
-                    {"name": "code", "type": "string"},
+                    {"name": "code", "type": "string", "required": True},
                     {"name": "label", "type": "string", "required": True},
                     {"name": "note", "type": "string"},
                 ],
