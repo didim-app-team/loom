@@ -16,6 +16,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | Stage1 K8s = **Argo Workflows** (controller + CronWorkflow/WorkflowTemplate). **Argo Server/UI 없음** (`server.enabled=false`); `kubectl` / `argo` CLI. 내구성 = 스텝 재시도 + idempotent MERGE/`run_id` | ROADMAP 결정 |
 | 2026-12-14 | Hydra 보조 PG: **`aura` NS 우선** → 없으면 aura 동일 major/CNPG. 객체는 전부 **스키마 `loom`** | ARCHITECTURE §1.13 |
 | 2026-12-14 | 작성·배치는 **skill**: `skills/ontology-authoring` · `skills/tenant-provisioning`. 정본=`skills/`, `.cursor/skills`→심볼릭. **설계 미착수** | skills/README.md |
+| 2026-12-18 | skill 이름 변경: `tenant-provisioning` → **`store-catalog-authoring`** (범위=store `catalog.yaml` 작성·매핑·`hosts` 배치. 테넌트 생성·배포 아님). 분석 skill `source-db-analysis` · `source-document-analysis` 초안 추가 | skills/README.md |
 | 2026-12-14 | 런타임 코드 = **Python 모노레포** (`compiler/` · `pipeline/` · `mcp/`). 공유 `.venv` / 워크스페이스(패키징은 M1 착수 시). Argo 스텝도 Python 이미지 | ROADMAP 결정 |
 | 2026-12-14 | Stage2 MCP 최소 집합 = `list_*` + 통합 **`search_entities`** + **`run_cypher`**(가드·읽기). neighbors/traverse/subgraph **초기 제외**. 무가드 raw·Cypher 쓰기 없음 | ARCHITECTURE §1.6·§6 |
 | 2026-12-14 | ARCHITECTURE §1 계약 **합의**(사람 사인오프) | 착수 조건 |
@@ -187,7 +188,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 ## 이후 (Defer)
 
 - [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
-- [~] `skills/tenant-provisioning/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
+- [~] `skills/store-catalog-authoring/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
 - [~] `hosts.priority` / 스토어 우선순위 강제 (기본은 중복 hosts 병합)
 - [~] 적응형 bind join 배치 크기 (FedX식; M8은 `bind_batch_size` 고정 100)
 - [-] 구 모델 `backend: both` / 테넌트당 단일 백엔드·교차 다홉 초기 제외 — won't-do (M5–M8로 대체)
@@ -214,7 +215,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - ~~임베딩 모델·차원~~ → 결정 로그 (`embeddinggemma-2:270m-mxfp8-text` / 768)
 - ~~멀티 스토어·`store_id`·ontology SSOT·교차 조인~~ → 결정 로그 (2026-12-18)
 - ~~MCP Cypher 파서 전략 (Core IR ① → Rust/PyO3 ② → 전체 Rust ③)~~ → 결정 로그 (2026-12-18)
-- `skills/ontology-authoring` · `tenant-provisioning` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
+- `skills/ontology-authoring` · `store-catalog-authoring` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 - Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
 - ② 전환의 수치 임계(미지원 % · p95 파서 ms) — 쿼리셋 확보 후 결정 로그로 옮김
 

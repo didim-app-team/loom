@@ -1,0 +1,72 @@
+---
+name: source-db-analysis
+description: >-
+  Profiles a relational source (PostgreSQL etc.) read-only — inventory, column
+  profiles, keys, inferred joins, table roles — and writes ontology candidates
+  with evidence. Domain-agnostic. Use before ontology authoring when a tenant's
+  source is a database or loaded tables, or when the user asks to analyze DB
+  data, schemas, or tables for entities and relationships.
+disable-model-invocation: true
+---
+
+# Source DB analysis
+
+관계형 원천을 **읽기 전용**으로 분석해 온톨로지 후보를 만든다. `ontology.yaml`·catalog는 쓰지 않는다(그건 `ontology-authoring` · `store-catalog-authoring`).
+
+## 원칙
+
+- **현재 온톨로지에 맞춰 보지 않는다.** 데이터에 있는 것을 먼저 전부 목록화하고, 기존 온톨로지와의 비교(gap)는 마지막 단계에서만 한다.
+- 쓰기·DDL 금지. 큰 테이블은 `TABLESAMPLE`/`LIMIT`로 프로파일하고 그 사실을 기록한다.
+- 모든 결론에 증거(쿼리·수치)를 남긴다. 추정은 추정이라고 표시한다.
+
+## 절차
+
+```
+- [ ] 1. 범위: 접속(읽기 계정)·schema 목록·제외 대상
+- [ ] 2. 인벤토리: 테이블·행 수·크기·코멘트
+- [ ] 3. 컬럼 프로파일: 타입·null률·distinct·샘플·패턴
+- [ ] 4. 키: 선언 PK/UK/FK + 추정 키·조인
+- [ ] 5. 테이블 역할 분류
+- [ ] 6. 후보 도출 (엔티티·관계·속성·표로 남길 것)
+- [ ] 7. 식별 연결: 교차 키 커버리지
+- [ ] 8. 기존 온톨로지와 gap → 보고서
+```
+
+**2. 인벤토리 (PostgreSQL)**
+
+```sql
+SELECT n.nspname, c.relname, c.reltuples::bigint AS est_rows,
+       pg_size_pretty(pg_total_relation_size(c.oid)) AS size,
+       obj_description(c.oid) AS comment
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r','p','v','m') AND n.nspname = :schema
+ORDER BY pg_total_relation_size(c.oid) DESC;
+```
+
+**3. 컬럼 프로파일** — `pg_stats`(`null_frac`, `n_distinct`, `most_common_vals`)를 먼저 보고, 부족하면 표본 쿼리. 패턴 표시: 코드형(고정 길이·선행 0), 식별자형, 날짜/기간, 금액/비율, 자유 텍스트, enum.
+
+**4. 키**
+- 선언: `information_schema.table_constraints` / `key_column_usage`.
+- 추정 유일키: `count(*) = count(DISTINCT cols)` (표본이 아니라 전체로 확정).
+- 추정 조인: 이름·타입이 같은 컬럼 쌍 → 포함률 `|A ∩ B| / |A|` 측정. 95% 미만은 원인(누락·이력·형식 차이)을 적는다.
+
+**5. 테이블 역할**
+
+| 역할 | 신호 | 후보 |
+|------|------|------|
+| 마스터 | 안정 키 1개, 속성 위주, 행 수 ≈ 개체 수 | 엔티티 |
+| 브리지 | 외래 키 2개 이상 + 소수 속성 | 관계 |
+| 사건/거래 | 시각 + 참여 키 + 값 | 관계(속성 포함) 또는 이벤트 엔티티 |
+| 팩트/측정 | 기간 × 항목 × 수치, 행 수 매우 큼 | **그래프에 올리지 않고 표로 유지**(SQL 조회) |
+| 코드/룩업 | 작은 code→name | 속성 값 도메인 |
+| 적재 상태·로그 | fetch 상태, 배치 이력 | 제외 |
+
+**7. 식별 연결** — 엔티티 후보마다 "다른 테이블·원천에서 이 키로 찾을 수 있는 비율"을 잰다. 이름만으로 연결되는 경우는 별도 표시(ER 대상).
+
+## 보고서
+
+공통 후보 형식은 [../README.md](../README.md#분석-산출물-공통-형식). 추가로 DB 전용 섹션:
+
+- 인벤토리 표 (table · 행 수 · 역할 · 비고)
+- 키·조인 표 (from.col → to.col · 포함률 · 선언/추정)
+- 표로 유지할 팩트 목록과 그 이유
