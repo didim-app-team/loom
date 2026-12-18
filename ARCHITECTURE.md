@@ -160,6 +160,8 @@ compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스
 
 **As-Is (M5):** 레이아웃·계약만. 런타임 compiler가 새 입력을 읽는 것은 **M6**.
 
+**열린 질문:** 문서 원천의 결정적 매핑(서식·의미 코드 → 속성)은 아직 어느 산출물에도 없다(catalog `mappings`는 Puppy용). 위치는 [ROADMAP.md](ROADMAP.md) 미결정.
+
 ## 5. Stage1 Pipeline 인터페이스
 
 ### 5.1 배치 메타
@@ -206,6 +208,8 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
   ]
 }
 ```
+
+**열린 질문:** 인용 근거(`evidence_quote`·`chunk_id`) 필드 추가 여부 — [ROADMAP.md](ROADMAP.md) 미결정.
 
 정규화 통과분에는 `store_id`·`source_id`가 붙고, 실패분은 §5.4 `reason`으로 `:PendingReview` write-intent가 된다. 상세: [pipeline/DESIGN.md](pipeline/DESIGN.md).
 

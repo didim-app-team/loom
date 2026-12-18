@@ -218,6 +218,8 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - `skills/ontology-authoring` · `store-catalog-authoring` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 - Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
 - ② 전환의 수치 임계(미지원 % · p95 파서 ms) — 쿼리셋 확보 후 결정 로그로 옮김
+- **문서 소스 매핑**(서식·의미 코드·표 열 → 온톨로지 속성)의 위치 — hydra 스토어 catalog에 두고 compiler가 hydra 산출물에 실을지. `skills/unstructured-ontology-extraction` 3단계를 DART에 돌려 매핑 모양을 본 뒤 결정 ([ARCHITECTURE.md](ARCHITECTURE.md) §4)
+- **추출 근거 필드**(`evidence_quote`·`chunk_id`)를 추출 payload에 넣을지 — 인용 게이트의 전제 ([ARCHITECTURE.md](ARCHITECTURE.md) §5.3)
 
 ---
 
