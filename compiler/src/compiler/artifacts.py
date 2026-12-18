@@ -188,7 +188,7 @@ def hydra_load_templates(
     relationships: Mapping[str, Mapping[str, Any]],
     tenant_id: str | None = None,
 ) -> dict[str, Any]:
-    """Assemble ``hydra_load_templates`` (Cypher still binds ``$tenant_id`` until later M6)."""
+    """Assemble ``hydra_load_templates`` (Cypher binds ``$store_id``)."""
     root = artifact_root(
         ontology_version=ontology_version,
         store_id=store_id,

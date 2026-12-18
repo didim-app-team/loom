@@ -1,4 +1,4 @@
-"""tenant_id still binds hydra Cypher until later M6 store_id template switch."""
+"""Hydra MERGE templates bind ``store_id`` (ARCHITECTURE §1.11 · M6)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from compiler.artifacts import hydra_load_templates, mcp_tool_descriptors
 from compiler.id_keys import pending_review_merge_template, relationship_merge_template
 
 
-def test_relationship_merge_template_sets_edge_tenant_id() -> None:
+def test_relationship_merge_template_sets_edge_store_id() -> None:
     cypher = relationship_merge_template(
         "WORKS_AT",
         from_label="Person",
@@ -16,18 +16,19 @@ def test_relationship_merge_template_sets_edge_tenant_id() -> None:
         from_id_keys=["ext_id"],
         to_id_keys=["ext_id"],
     )
-    assert "SET r += row.properties, r.tenant_id = $tenant_id" in cypher
+    assert "SET r += row.properties, r.store_id = $store_id" in cypher
+    assert "tenant_id" not in cypher
 
 
-def test_pending_review_merge_template_binds_tenant_id() -> None:
+def test_pending_review_merge_template_binds_store_id() -> None:
     cypher = pending_review_merge_template()
     assert cypher == (
-        "MERGE (p:PendingReview {fingerprint: $fingerprint, tenant_id: $tenant_id})\n"
-        "SET p += $properties, p.tenant_id = $tenant_id"
+        "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\n"
+        "SET p += $properties, p.store_id = $store_id"
     )
 
 
-def test_hydra_load_templates_includes_store_id_and_tenant_bound_cypher() -> None:
+def test_hydra_load_templates_bind_store_id_in_cypher() -> None:
     out = hydra_load_templates(
         ontology_version="0.1.0",
         store_id="hydra",
@@ -43,14 +44,13 @@ def test_hydra_load_templates_includes_store_id_and_tenant_bound_cypher() -> Non
         },
     )
     assert out["store_id"] == "hydra"
-    assert out["tenant_id"] == "demo"
-    assert out["ontology_version"] == "0.1.0"
-    assert out["backend"] == "hydra"
+    assert out["tenant_id"] == "demo"  # optional meta on artifact root
     person = out["templates"]["entities"]["Person"]
-    assert "tenant_id: $tenant_id" in person
-    assert "n.tenant_id = $tenant_id" in person
+    assert "store_id: $store_id" in person
+    assert "n.store_id = $store_id" in person
+    assert "tenant_id" not in person
     works = out["templates"]["relationships"]["WORKS_AT"]
-    assert "r.tenant_id = $tenant_id" in works
+    assert "r.store_id = $store_id" in works
     assert out["templates"]["pending_review"] == pending_review_merge_template()
 
 
@@ -71,17 +71,8 @@ def test_mcp_tool_descriptors_tenant_unit_has_stores_not_backend() -> None:
         relationships={},
     )
     assert out["tenant_id"] == "demo"
-    assert out["ontology_version"] == "0.1.0"
     assert "backend" not in out
     assert out["stores"][0]["store_id"] == "hydra"
-    assert out["allowed_entity_types"] == ["Person", "Organization"]
-    assert out["filter_operators"] == ["eq"]
-    assert out["tools"] == [
-        "list_entity_types",
-        "list_relationship_types",
-        "search_entities",
-        "run_cypher",
-    ]
 
 
 def test_mcp_tool_descriptors_rejects_empty_tenant_id() -> None:

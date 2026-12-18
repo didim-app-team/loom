@@ -69,7 +69,8 @@ def test_hydra_templates_and_mcp_from_pilot() -> None:
     assert "Organization" in templates["entities"]
     assert "WORKS_AT" in templates["relationships"]
     assert "PendingReview" in templates["pending_review"]
-    assert "$tenant_id" in templates["entities"]["Person"]
+    assert "$store_id" in templates["entities"]["Person"]
+    assert "$tenant_id" not in templates["entities"]["Person"]
 
     mcp = out["mcp_tool_descriptors"]
     assert mcp["allowed_entity_types"] == ["Organization", "Person"]

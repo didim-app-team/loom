@@ -13,19 +13,19 @@ from compiler.id_keys import (
 
 def test_merge_map_props_single_key() -> None:
     assert merge_map_props(["ext_id"]) == (
-        "tenant_id: $tenant_id, ext_id: row.keys.ext_id"
+        "store_id: $store_id, ext_id: row.keys.ext_id"
     )
 
 
 def test_merge_map_props_composite_keys_preserve_order() -> None:
     assert merge_map_props(["org_code", "code"]) == (
-        "tenant_id: $tenant_id, org_code: row.keys.org_code, code: row.keys.code"
+        "store_id: $store_id, org_code: row.keys.org_code, code: row.keys.code"
     )
 
 
 def test_merge_map_props_custom_keys_path() -> None:
     assert merge_map_props(["ext_id"], keys_path="row.from_keys") == (
-        "tenant_id: $tenant_id, ext_id: row.from_keys.ext_id"
+        "store_id: $store_id, ext_id: row.from_keys.ext_id"
     )
 
 
@@ -38,8 +38,8 @@ def test_node_merge_template_single_key() -> None:
     cypher = node_merge_template("Person", ["ext_id"])
     assert cypher == (
         "UNWIND $rows AS row\n"
-        "MERGE (n:Person {tenant_id: $tenant_id, ext_id: row.keys.ext_id})\n"
-        "SET n += row.properties, n.tenant_id = $tenant_id"
+        "MERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\n"
+        "SET n += row.properties, n.store_id = $store_id"
     )
 
 
@@ -58,9 +58,9 @@ def test_relationship_merge_template_binds_from_and_to_keys() -> None:
         from_id_keys=["ext_id"],
         to_id_keys=["ext_id"],
     )
-    assert "MATCH (a:Person {tenant_id: $tenant_id, ext_id: row.from_keys.ext_id})" in cypher
+    assert "MATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})" in cypher
     assert (
-        "MATCH (b:Organization {tenant_id: $tenant_id, ext_id: row.to_keys.ext_id})"
+        "MATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})"
         in cypher
     )
     assert "MERGE (a)-[r:WORKS_AT]->(b)" in cypher
