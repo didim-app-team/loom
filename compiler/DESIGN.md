@@ -10,6 +10,7 @@
 | **M5** | 입력·산출물 **계약만** 이 문서에 고정. 런타임 일부는 아직 단일 catalog 경로 As-Is일 수 있음 |
 | **M6** | 새 레이아웃 로드·`store_id`·버전 핀 검증·테넌트 MCP descriptors 구현 |
 | **M6 (입력)** | `compiler.load.load_tenant` — `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` 일괄 로드 (`TenantInputs`) |
+| **M6 (버전 핀)** | `load_tenant`: store `ontology_version` ≠ ontology SSOT → `ValueError` (부분 로드 없음) |
 
 ## 역할
 
@@ -101,7 +102,7 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 | `load_catalog(path)` | 단일 store `catalog.yaml` |
 | `load_tenant(tenant_dir)` | `ontology.yaml` + `stores/*/catalog.yaml` → `TenantInputs` |
 
-`load_tenant` 구조 검증: `ontology.yaml`·`stores/<store_id>/catalog.yaml` 존재, catalog `store_id` == 디렉터리명, 선택 `tenant_id` 메타 == `tenants/<id>`. 버전 핀·`hosts`·산출물 발행은 후속 M6 체크리스트.
+`load_tenant` 검증: `ontology.yaml`·`stores/<store_id>/catalog.yaml` 존재, catalog `store_id` == 디렉터리명, 선택 `tenant_id` 메타 == `tenants/<id>`, **store `ontology_version` == ontology SSOT**(문자열 완전 일치). `hosts`·산출물 발행은 후속 M6 체크리스트.
 
 ## As-Is API (compile; M6 후속 교체)
 

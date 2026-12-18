@@ -38,11 +38,19 @@ class TenantInputs:
     store_paths: dict[str, Path]
 
 
+def _require_ontology_version(mapping: dict[str, Any], *, kind: str) -> str:
+    value = mapping.get("ontology_version")
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{kind} ontology_version must be a non-empty string")
+    return value
+
+
 def load_tenant(tenant_dir: Path | str) -> TenantInputs:
     """Load ``tenants/<id>/ontology.yaml`` + every ``stores/*/catalog.yaml``.
 
-    Structural checks only (paths, ``store_id`` dirname match, optional
-    ``tenant_id`` meta). Ontology/version/hosts validation is later M6 work.
+    Structural checks (paths, ``store_id`` dirname match, optional
+    ``tenant_id`` meta) plus store ``ontology_version`` pin == ontology SSOT.
+    ``hosts`` / artifact emit remain later M6 work.
     """
     root = Path(tenant_dir)
     if not root.is_dir():
@@ -62,6 +70,7 @@ def load_tenant(tenant_dir: Path | str) -> TenantInputs:
         raise ValueError(f"stores/ has no store directories: {stores_root}")
 
     ontology = load_ontology(ontology_path)
+    ssot_version = _require_ontology_version(ontology, kind="ontology")
     stores: dict[str, dict[str, Any]] = {}
     store_paths: dict[str, Path] = {}
 
@@ -84,6 +93,13 @@ def load_tenant(tenant_dir: Path | str) -> TenantInputs:
             raise ValueError(
                 f"tenant_id meta mismatch: catalog={meta_tenant!r} "
                 f"directory={tenant_id!r} ({catalog_path})"
+            )
+
+        catalog_version = _require_ontology_version(catalog, kind="catalog")
+        if catalog_version != ssot_version:
+            raise ValueError(
+                f"ontology_version mismatch: ontology={ssot_version!r} "
+                f"catalog={catalog_version!r} ({catalog_path})"
             )
 
         stores[expected_store_id] = catalog
