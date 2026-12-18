@@ -97,7 +97,8 @@ relationships:
 - `entities[].name` / `relationships[].name`는 테넌트 온톨로지 내 유일.
 - `relationships[].from` / `to`는 선언된 entity name여야 한다.
 - `backend`, `source_mapping`, `hosts` 필드를 Canonical에 두지 않는다.
-- `id_keys`는 단일·복합 모두 허용. 교차 스토어 조인 키로 쓰인다(§1.14).
+- `id_keys`는 단일·복합 모두 허용. 교차 스토어 조인 키로 쓰인다(§1.14). 멤버는 `required: true`; 값은 스토어 간 같은 원천 식별자.
+- 이름은 정규식 규칙을 따르고, 예약 속성 `store_id`·`tenant_id`·`bindings` 및 entity `PendingReview`는 금지.
 - 필드 표·작성 규칙 상세: [tenants/DESIGN.md](tenants/DESIGN.md).
 
 ### 스토어 catalog (`tenants/<tenant_id>/stores/<store_id>/catalog.yaml`)
@@ -152,8 +153,9 @@ mappings:
 | `extract_schema` | 스토어 `backend: hydra` | Pipeline 추출·분류 |
 | `hydra_load_templates` | 스토어 `backend: hydra` | Pipeline MERGE (`store_id`·임의 `id_keys` 바인딩) |
 | `puppy_schema.json` | 스토어 `backend: puppy` | Pipeline 배포 / PuppyGraph |
-| `mcp_tool_descriptors` | 테넌트 단위(항상) | MCP (허용 타입·도구·스토어 목록/`hosts`) |
+| `mcp_tool_descriptors` | 테넌트 단위(항상) | MCP (허용 타입·도구·스토어 목록/`hosts`·타입별 `id_keys`/properties·관계 endpoint) |
 
+compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스팅, 전 타입 최소 1 스토어)를 검증하고 위반 시 실패한다. Puppy schema의 라벨·속성명은 온톨로지 이름 그대로다.  
 스토어별 산출물에는 `ontology_version`, `store_id`, `backend`(및 선택 메타 `tenant_id`)를 포함한다. 테넌트 MCP descriptors에는 스토어 목록과 커버리지가 들어간다. 상세: [compiler/DESIGN.md](compiler/DESIGN.md).
 
 **As-Is (M5):** 레이아웃·계약만. 런타임 compiler가 새 입력을 읽는 것은 **M6**.

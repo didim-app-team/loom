@@ -34,6 +34,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-18 | `ontology_version` SSOT=`tenants/<id>/ontology.yaml`; store catalog·MCP/Pipeline 핀은 완전 일치, 불일치=compile/기동 거부 | ARCHITECTURE §1.10·§7 |
 | 2026-12-18 | 교차 조인=`id_keys`(복합 허용); 중복 `hosts`=양쪽 조회 후 `id_keys` 병합; `hosts.priority` Defer | ARCHITECTURE §1.14 |
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
+| 2026-12-18 | MCP 페더레이션 세부: 조인·시드 = `id_keys` 속성 맵(`search_entities.keys`; `id` 문자열 파싱 조인 금지) · 중간행 상한 초과 = `intermediate_limit_exceeded`(부분 결과 없음) · 예약 params(`store_id`/`bindings`/`tenant_id`) = `reserved_param` · filters+query → query 드롭, `eq` 외 = `unsupported_filter_operator` · OPTIONAL = left bind join · descriptors에 `id_keys`/properties/관계 endpoint 포함 | mcp/DESIGN §6–§9 · pipeline/DESIGN MCP 소비 계약 |
 | 2026-12-18 | MCP Cypher: **① loom Core IR** (MATCH/WHERE/WITH/RETURN 중심 + 명시적 reject)로 분할·병합·unparse 계약 먼저; ANTLR/Scala front-end 비기본. **②** DART·테넌트 쿼리셋에서 미지원 비율↑ 또는 파서 지연 병목 시 Rust 파서+PyO3. **③** MCP 전체 Rust는 M8 이후 안정화 단계에서만 검토 | mcp/DESIGN §2.1 · M8 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4 → M5 → M6 → M7 → M8**.
@@ -144,13 +145,21 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [ ] 입력: `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml`
 - [ ] 스토어 `ontology_version` ≠ SSOT → compile 실패
 - [ ] 스토어별 산출물(`store_id`·`backend`) + 테넌트 단위 `mcp_tool_descriptors`(스토어 목록·`hosts`)
+- [ ] descriptors에 `entities{type: {id_keys, properties, filterable}}` · `relationships{type: {from, to, properties, default_direction}}` (MCP가 온톨로지 YAML을 직접 읽지 않도록)
+- [ ] 온톨로지 검증: 이름 정규식 · 예약어(`store_id`/`tenant_id`/`bindings`, `PendingReview`) · `id_keys` required · `filterable` ⊆ properties
+- [ ] `hosts` 검증: ⊆ 온톨로지 · 관계 호스팅 ⇒ 양 끝 entity 호스팅 · 전 타입 최소 1 스토어 · Puppy 호스팅 타입마다 mappings
+- [ ] hydra `extract_schema` 범위 = 스토어 `hosts`; `artifact_root`에 `store_id` 필수; 출력 정렬(결정적)
 - [ ] hydra 템플릿 스코프 키 = `store_id` (구 `tenant_id` 속성 바인딩 제거)
 - [ ] golden / pytest 갱신
 
 ## M7 — pipeline · Argo · `loom` → `store_id`
 
 - [ ] 배치 메타·MERGE·`:PendingReview`·`loom` PK/스코프 = `store_id`
-- [ ] Argo WorkflowTemplate/Cron 파라미터·문서 경로 `tenants/<id>/stores/<store_id>/`
+- [ ] `IndexSyncCursor` 스코프 = `store_id`
+- [ ] `loom.nodes.id_keys` (jsonb) — MCP `search_entities.keys` 원천
+- [ ] Active 노드에 `id_keys`·적재 props를 그래프 속성으로 기록 (MCP exact/bind 전제)
+- [ ] dart 교차 스토어 키 정합: Hydra `opendart.fetch` ↔ Puppy `opendart.pg` 동일 `ext_id` 규칙 테스트
+- [ ] Argo WorkflowTemplate/Cron 파라미터(`store_id` 추가)·문서 경로 `tenants/<id>/stores/<store_id>/`
 - [ ] fetch/opendart 등 예시 경로·CLI를 새 레이아웃에 맞춤
 - [ ] 관련 테스트 갱신 (실 데이터 재적재는 별도 운영)
 
@@ -164,6 +173,11 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [ ] `mcp/engine`: Core IR 위 동일 스토어 푸시다운 · 경계 bind join · `id_keys` 해시 조인·다홉; 조각별 `to_cypher()` 후 스토어 실행
 - [ ] UNION-only 교차 결과 금지; 도구 진입점은 엔진만 호출
 - [ ] 중복 `hosts` → 양쪽 조회 후 `id_keys` 병합·중복 제거; 중간 결과 limit/배치
+- [ ] 투영: `BindingRow.props` 유지 + `Plan.output_slots` → RETURN 별칭 records
+- [ ] `max_intermediate_rows` 초과 → `intermediate_limit_exceeded` (부분 결과 없음)
+- [ ] 예약 params `store_id`/`bindings`/`tenant_id` → `reserved_param`; OPTIONAL = left bind join(빈 키·미매칭 시 왼쪽 유지)
+- [ ] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected`
+- [ ] `cypher_ir/parse.py` 첫 픽스처 8종 ([mcp/DESIGN.md](mcp/DESIGN.md) §14.1)
 - [ ] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
 - [ ] 계약 테스트: 단일 스토어 round-trip · 2-store bind join · reject 목록 · dart fixture
 - [ ] (관측) DART/테넌트 쿼리셋 **미지원 비율·파서 지연** 기록 — ② 전환 트리거 입력
@@ -175,6 +189,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
 - [~] `skills/tenant-provisioning/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
 - [~] `hosts.priority` / 스토어 우선순위 강제 (기본은 중복 hosts 병합)
+- [~] 적응형 bind join 배치 크기 (FedX식; M8은 `bind_batch_size` 고정 100)
 - [-] 구 모델 `backend: both` / 테넌트당 단일 백엔드·교차 다홉 초기 제외 — won't-do (M5–M8로 대체)
 - [~] `search_entities` exact filters의 부분 일치·범위 (`query`/`loom` 경로와 별개)
 - [~] `get_neighbors` / `traverse` / `get_subgraph` 단축 도구 (필요 시)

@@ -11,9 +11,26 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
 
+M7 계약 잠금 (코드 이전 전 확정):
+
+- [x] 조인·바인딩 SSOT = `id_keys` 속성 맵 (아래 「MCP 소비 계약」)
+- [x] `BatchMeta.store_id` 필수 · 커서/관측/Argo 스코프 = `store_id`
+- [x] 교차 스토어 `id_keys` 값 네임스페이스 동일 (dart = Open DART 식별자)
+
 ## 역할
 
 **스토어** `backend`에 따라 Hydra 적재(ER·임베딩 동기화 포함) 또는 Puppy schema 배포를 수행한다. 에이전트 검색·교차 스토어 조인은 하지 않는다(그건 MCP M8).
+
+## MCP 소비 계약 (읽기 측 가정)
+
+MCP 엔진([mcp/DESIGN.md](../mcp/DESIGN.md) §6·§8·§9.2)이 bind join·투영을 할 수 있도록 Stage1이 보장하는 것.
+
+1. **조인 키 = `id_keys` 속성 맵.** `{ext_id: "…"}`처럼 온톨로지 속성명 → 값. 순서 튜플(`BindingTuple`)은 entity `id_keys` 순서로 만든다. `entity_stable_id`(`Label:v1:v2…`)는 `loom.nodes` PK·로그용이며 **파싱해 조인하지 않는다** — 값에 `:`가 들어갈 수 있다(dart Person `ext_id = corp_code:이름:생년`).
+2. **Active 그래프 속성.** Hydra Active 노드에는 `store_id`·온톨로지 `id_keys`·적재 props를 **그래프 속성으로** 기록한다. 키가 `loom.nodes`에만 있고 그래프에 없으면 MCP exact/bind가 불가하다.
+3. **`loom.nodes.id_keys`.** 인덱스 행은 `id_keys` 맵(jsonb)을 함께 둔다. `HydraLoomClient`는 이 컬럼으로 `search_entities` 응답 `keys`를 채운다(`id` 파싱 없음).
+4. **검색 표면 = Active만.** `loom_search` 조회 조건 = `(store_id, status='Active', label?)`. ER Pending·Rejected·`:PendingReview`는 MCP에 노출되지 않는다.
+5. **교차 스토어 키 네임스페이스** (규칙 정본: [tenants/DESIGN.md](../tenants/DESIGN.md) 「교차 조인」). Stage1은 원천별 추출·적재에서 이 규칙을 지킨다.  
+   dart: `Organization.ext_id` = DART `corp_code` (8자리 문자열, 앞 0 유지); `Person.ext_id` = `{corp_code}:{nm}:{birth}`. Hydra(`opendart.fetch`)와 Puppy(`opendart.pg`)가 같은 규칙을 쓴다.
 
 ## 패키지
 
@@ -129,7 +146,7 @@ flowchart TD
 
 ### 인덱스 동기화 메타 · replay (`pipeline.index_sync`)
 
-`loom.nodes` 행의 `source_version` / `updated_at`(ARCHITECTURE §5.5)로 테넌트 watermark(`IndexSyncCursor`)를 둔다.
+`loom.nodes` 행의 `source_version` / `updated_at`(ARCHITECTURE §5.5)로 **스토어**(`store_id`) watermark(`IndexSyncCursor`)를 둔다. As-Is 코드는 M7까지 `tenant_id` 필드명.
 
 - `plan_index_sync` — cursor·기존 행 메타보다 뒤처진 upsert는 skip; 메타 누락은 `IndexSyncError`
 - `apply_index_sync` — writer 성공분만 cursor 전진; 부분 실패 시 `failed_at_id` + 성공 watermark 유지
@@ -149,6 +166,7 @@ CREATE TABLE loom.nodes (
   store_id         text        NOT NULL,
   id               text        NOT NULL,
   label            text        NOT NULL,
+  id_keys          jsonb       NOT NULL,   -- {속성명: 값}; MCP keys/BindingTuple 원천
   name             text,
   status           text        NOT NULL
                    CHECK (status IN ('Active', 'Pending')),
@@ -229,7 +247,7 @@ CREATE TABLE loom.er_pending (
 
 ## 관측
 
-`run_id`, `tenant_id`, `ontology_version`, `backend`, Active/ER-Pending/Rejected/스키마-pending(reason별)/실패 카운트, 임베딩 재계산 건수.  
+`run_id`, `store_id`(스코프), `tenant_id`(소속 메타), `ontology_version`, `backend`, Active/ER-Pending/Rejected/스키마-pending(reason별)/실패 카운트, 임베딩 재계산 건수.  
 검증: `pipeline.batch.summarize_batch_observation` + `verify_observation_run_ids` — run_id stamp · reason별 schema-pending · Active/ER/Rejected 카운트.
 
 ## Hydra pre-ER (M2 첫 체크)
@@ -252,7 +270,7 @@ CREATE TABLE loom.er_pending (
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
 | `puppy_path` | Puppy Stage1: `assert_puppy_no_er_vector` + `inject_catalog_jdbc` / `deploy_puppy_schema` (schema/catalog; ER/임베딩 없음). CLI: `python -m pipeline.puppy_path` |
-| `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · tenant cursor watermark `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
+| `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · store cursor watermark (As-Is `tenant_id`) `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
@@ -279,7 +297,7 @@ CREATE TABLE loom.er_pending (
 ### 인덱스 동기화 · replay
 
 - 모든 `loom.nodes` upsert row는 **`source_version` + `updated_at`** 를 갖는다 (`loom_index`).
-- `IndexSyncCursor(tenant_id, source_version, updated_at)` 는 테넌트별 **마지막 성공 적용** watermark.
+- `IndexSyncCursor(store_id, source_version, updated_at)` 는 스토어별 **마지막 성공 적용** watermark (As-Is 필드명 `tenant_id` → M7에서 `store_id`).
 - 비교 키: `(updated_at, source_version)` 사전식(ISO-8601 `updated_at` 우선).
 - `plan_index_sync` / `apply_index_sync`: cursor 이하·또는 existing row meta가 incoming을 덮으면 skip.
 - writer 중 실패 → 성공분까지만 cursor 전진; `replay_index_sync`가 잔여만 재적용 (ARCHITECTURE §5.5).
@@ -301,6 +319,7 @@ CREATE TABLE loom.er_pending (
 - Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 Hydra fetch-source 없음. Puppy `load-source`는 `python -m pipeline.opendart.pg --apply`.
 - `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
+- 파라미터 (To-Be M7): `run_id`·`tenant_id`·**`store_id`**·`ontology_version`·`source_version`·`backend`. catalog/sources 경로 = `tenants/<tenant_id>/stores/<store_id>/`. As-Is `_PARAM_NAMES`에는 `store_id` 없음.
 - Hydra 기본 store `hydra` (테넌트 `dart`) (`tenants/dart/stores/hydra/catalog.yaml`). Puppy 기본 store `puppy` (테넌트 `dart`). M4 파일럿 배치는 `tenants/demo/stores/hydra/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.

@@ -55,8 +55,9 @@ dart 스토어: [dart/stores/hydra/](dart/stores/hydra/) · [dart/stores/puppy/]
 | `id_keys` | string[] | yes | 정규화·MERGE·**교차 스토어 조인** 키 (단일·복합) |
 | `properties` | list | yes | |
 | `properties[].type` | `string` \| `int` \| `float` \| `bool` | yes | `date`/`datetime`/`string[]` Defer |
-| `properties[].required` | bool | no | `id_keys` 멤버는 사실상 required |
-| `extract_hints` / `search_hints` | object | no | |
+| `properties[].required` | bool | no | `id_keys` 멤버는 **`required: true` 필수** |
+| `extract_hints` | object | no | 추출 별칭 등 (Pipeline) |
+| `search_hints.filterable` | string[] | no | MCP `search_entities` filters 허용 속성 (`id_keys`는 항상 허용) |
 
 **넣지 않음:** `backend`, `source_mapping`, `hosts` — store `catalog.yaml`.
 
@@ -67,19 +68,36 @@ dart 스토어: [dart/stores/hydra/](dart/stores/hydra/) · [dart/stores/puppy/]
 | `name` | string | yes | 테넌트 내 유일 |
 | `from` / `to` | string | yes | 선언된 entity `name` |
 | `properties` | list | no | |
-| `extract_hints` / `search_hints` | object | no | |
+| `extract_hints` | object | no | |
+| `search_hints.default_direction` | `out` \| `in` | no | 에이전트용 힌트만 (descriptors 노출). 가드·실행에 영향 없음 |
+
+관계 식별: 관계에는 키가 없다. 한 스토어 안에서 **`(type, from id_keys, to id_keys)`당 엣지 1개** (MERGE 단위).
 
 ### 불변 규칙
 
-- `id_keys` ⊆ `properties[].name`.
+- `id_keys` ⊆ `properties[].name`, 멤버는 `required: true`, 값은 비어 있지 않은 스칼라.
 - `relationships[].from` / `to` ∈ `entities[].name`.
+- `search_hints.filterable` ⊆ `properties[].name`.
 - Canonical에 스토어·DB 특화 필드 금지.
+
+### 이름 규칙 · 예약어
+
+M8 Core IR 파서는 백틱 식별자를 지원하지 않는다.
+
+| 대상 | 정규식 |
+|------|--------|
+| entity `name` | `^[A-Z][A-Za-z0-9_]*$` |
+| relationship `name` | `^[A-Z][A-Z0-9_]*$` |
+| property `name` | `^[a-z][a-z0-9_]*$` |
+
+**예약 (금지):** property `store_id` · `tenant_id` · `bindings` (Hydra 격리 속성·MCP 예약 params와 충돌), entity `PendingReview`. 위반 시 compile 실패.
 
 ### 교차 조인 · `id_keys`
 
 1. 매칭은 온톨로지 속성명 기준 `id_keys` 튜플 동등. 내부 element id로 조인하지 않는다.
 2. 물리 컬럼명이 다르면 store `mappings`가 온톨로지 속성명으로 정규화한다.
 3. 복합 키는 순서 포함 튜플 비교.
+4. **키 네임스페이스:** 같은 테넌트·같은 entity type의 `id_keys` 값은 스토어가 달라도 같은 원천 식별자다. 스토어 간 ER는 없으며, 불일치는 MCP 조인 빈 매칭으로만 드러난다 (Stage1 보장: [pipeline/DESIGN.md](../pipeline/DESIGN.md) 「MCP 소비 계약」).
 
 ### 중복 `hosts`
 

@@ -133,12 +133,20 @@ McpPin(tenant_id, ontology_version)
   ],
   "allowed_entity_types": ["Person", "Organization"],
   "allowed_relationship_types": ["WORKS_AT"],
+  "entities": {
+    "Person": { "id_keys": ["ext_id"], "properties": ["ext_id", "name"], "filterable": ["name"] },
+    "Organization": { "id_keys": ["ext_id"], "properties": ["ext_id", "name"], "filterable": ["name"] }
+  },
+  "relationships": {
+    "WORKS_AT": { "from": "Person", "to": "Organization", "properties": [], "default_direction": "out" }
+  },
   "filter_operators": ["eq"],
   "tools": ["list_entity_types", "list_relationship_types", "search_entities", "run_cypher"]
 }
 ```
 
-`allowed_*` = 테넌트 온톨로지. 푸시다운 대상은 **`stores[].hosts`** 로 좁힌다.
+`allowed_*` = 테넌트 온톨로지. 푸시다운 대상은 **`stores[].hosts`** 로 좁힌다.  
+`entities[].id_keys` → `BindingTuple`·`produces`/`consumes`; `properties` → IR 가드; `filterable` → search filters 가드; `relationships[].from/to` → 경로 분할; `default_direction`은 힌트만. 엔진은 온톨로지 YAML을 직접 읽지 않는다 (ARCHITECTURE §1.10).
 
 ---
 
@@ -274,7 +282,7 @@ relationship_type → set[store_id]
 | 입력 신호 | 계획 |
 |-----------|------|
 | `filters`만 (또는 filters+query) | 아래 exact 규칙. **`query`가 같이 오면 무시(드롭)** 하고 exact/`graph`만 실행 — loom 재순위 Defer. 드롭은 에러가 아님 |
-| `filters` exact | 연산자는 **`eq`만**. `eq` 외(`gt`/`contains`/…) → `unsupported_filter_operator` |
+| `filters` exact | 연산자는 **`eq`만**. `eq` 외(`gt`/`contains`/…) → `unsupported_filter_operator`. 필터 속성 ∉ `id_keys` ∪ `filterable` → `ontology_guard_rejected` |
 | `query`만 (filters 없음/빈) | Hydra `loom_search`. Hydra 스토어 없으면 `loom_unavailable` |
 | `type`/`types[]` | 허용 목록 ∩ 요청; 공집합 → `ontology_guard_rejected` |
 | `limit` | `ExecLimits`로 캡 |
@@ -330,7 +338,7 @@ RETURN …
 ```
 
 복합 `id_keys: [a, b]` → `b.a`, `b.b` 맵 필드.  
-Puppy는 `store_id` 속성 주입 없음; 논리 키만 mappings 정규화명으로 매칭.
+Puppy는 `store_id` 속성 주입 없음. 라벨·속성명은 Hydra와 동일한 온톨로지 이름 (compiler `puppy_schema` 이름 정규화 계약).
 
 **loom_search:** `store_id` + types + query; 바인딩 후속이면 exact/그래프만 (의미 검색을 bind 루프에 넣지 않음 — M8 단순화).
 
@@ -371,10 +379,11 @@ descriptors `allowed_*` + `ontology_version` (+ To-Be: store 개수 메타 가�
 **응답:**
 
 ```json
-{ "entities": [ { "id": "…", "type": "Organization", "name": "…", "score": 0.9 } ] }
+{ "entities": [ { "id": "…", "type": "Organization", "keys": { "ext_id": "00126380" }, "name": "…", "score": 0.9 } ] }
 ```
 
-- `id` = 가능하면 `id_keys`를 안정 직렬화한 논리 id (스토어 element id 노출 최소화).
+- `keys` (필수) = entity `id_keys` 속성 맵. bind join 시드·`run_cypher` params의 원천. Hydra loom 경로는 `loom.nodes.id_keys`에서 채운다 — [pipeline/DESIGN.md](../pipeline/DESIGN.md) 「MCP 소비 계약」.
+- `id` = 표시·디듀프용 보조 문자열. **파싱해 조인하지 않는다** (키 값에 `:` 가능). 스토어 element id 노출 최소화.
 - 경로·`store_id`·backend 키 **기본 비노출**.
 - `filters`+`query` 동시: §7.3 — **query 드롭**, exact만; `eq` 외 연산자 → `unsupported_filter_operator`.
 
@@ -388,7 +397,7 @@ descriptors `allowed_*` + `ontology_version` (+ To-Be: store 개수 메타 가�
 ```
 
 - `records` 키 = 원본 RETURN 별칭 = `Plan.output_slots` (§6).
-- 에이전트 패턴: **`search_entities` → 시드 id_keys → `run_cypher`**. 시드용 논리 키는 예약 이름이 아닌 params로 첫 Fragment에 전달 가능.
+- 에이전트 패턴: **`search_entities` → `entities[].keys` → `run_cypher`**. 시드용 논리 키는 예약 이름이 아닌 params로 첫 Fragment에 전달 가능.
 
 ---
 
