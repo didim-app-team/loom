@@ -7,6 +7,8 @@ from typing import Any
 from compiler.artifacts import (
     extract_schema,
     hydra_load_templates,
+    mcp_entity_descriptors,
+    mcp_relationship_descriptors,
     mcp_tool_descriptors,
     normalize_hosts,
     puppy_schema,
@@ -115,6 +117,8 @@ def compile_artifacts(
         "backend": backend,
         "hosts": hosts,
     }
+    entity_detail = mcp_entity_descriptors(entity_index)
+    relationship_detail = mcp_relationship_descriptors(relationship_index)
 
     if backend == "puppy":
         sources = catalog.get("sources")
@@ -138,6 +142,8 @@ def compile_artifacts(
             stores=[store_entry],
             allowed_entity_types=sorted(entity_mappings),
             allowed_relationship_types=sorted(relationship_mappings),
+            entities=entity_detail,
+            relationships=relationship_detail,
         )
         return {
             "puppy_schema": schema,
@@ -178,6 +184,8 @@ def compile_artifacts(
         stores=[store_entry],
         allowed_entity_types=sorted(schema["entities"]),
         allowed_relationship_types=sorted(schema["relationships"]),
+        entities=entity_detail,
+        relationships=relationship_detail,
     )
 
     return {
@@ -195,6 +203,8 @@ def compile_tenant(inputs: TenantInputs) -> dict[str, Any]:
     if not isinstance(relationships_raw, list):
         raise ValueError("ontology.relationships must be a list")
     relationship_index = _relationship_index(relationships_raw, set(entity_index))
+    entity_detail = mcp_entity_descriptors(entity_index)
+    relationship_detail = mcp_relationship_descriptors(relationship_index)
 
     stores_out: dict[str, dict[str, dict[str, Any]]] = {}
     stores_meta: list[dict[str, Any]] = []
@@ -213,5 +223,7 @@ def compile_tenant(inputs: TenantInputs) -> dict[str, Any]:
         stores=stores_meta,
         allowed_entity_types=sorted(entity_index),
         allowed_relationship_types=sorted(relationship_index),
+        entities=entity_detail,
+        relationships=relationship_detail,
     )
     return {"stores": stores_out, "mcp_tool_descriptors": mcp}
