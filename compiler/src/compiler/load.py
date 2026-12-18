@@ -50,7 +50,7 @@ def load_tenant(tenant_dir: Path | str) -> TenantInputs:
 
     Structural checks (paths, ``store_id`` dirname match, optional
     ``tenant_id`` meta) plus store ``ontology_version`` pin == ontology SSOT.
-    ``hosts`` / artifact emit remain later M6 work.
+    Artifact emit / ``hosts`` coverage: ``compile_tenant``.
     """
     root = Path(tenant_dir)
     if not root.is_dir():
