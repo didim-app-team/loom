@@ -1,0 +1,137 @@
+{
+  "extract_schema": {
+    "backend": "hydra",
+    "entities": {
+      "OrgUnit": {
+        "extract_hints": {},
+        "id_keys": [
+          "org_code",
+          "code"
+        ],
+        "properties": {
+          "code": "string",
+          "label": "string",
+          "org_code": "string"
+        },
+        "required_properties": [
+          "org_code",
+          "code"
+        ]
+      },
+      "Person": {
+        "extract_hints": {},
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": {
+          "ext_id": "string",
+          "name": "string"
+        },
+        "required_properties": [
+          "ext_id"
+        ]
+      }
+    },
+    "ontology_version": "0.1.0",
+    "pending_review_policy": {
+      "discard": false,
+      "identity_ambiguous": "er_pending",
+      "unknown_relationship": "pending_review",
+      "unknown_type": "pending_review",
+      "validation_failure": "pending_review"
+    },
+    "relationships": {
+      "MEMBER_OF": {
+        "extract_hints": {},
+        "from": "Person",
+        "properties": {},
+        "to": "OrgUnit"
+      }
+    },
+    "store_id": "hydra",
+    "tenant_id": "fixture"
+  },
+  "hydra_load_templates": {
+    "backend": "hydra",
+    "ontology_version": "0.1.0",
+    "store_id": "hydra",
+    "templates": {
+      "entities": {
+        "OrgUnit": "UNWIND $rows AS row\nMERGE (n:OrgUnit {store_id: $store_id, org_code: row.keys.org_code, code: row.keys.code})\nSET n += row.properties, n.store_id = $store_id",
+        "Person": "UNWIND $rows AS row\nMERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.properties, n.store_id = $store_id"
+      },
+      "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
+      "relationships": {
+        "MEMBER_OF": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:OrgUnit {store_id: $store_id, org_code: row.to_keys.org_code, code: row.to_keys.code})\nMERGE (a)-[r:MEMBER_OF]->(b)\nSET r += row.properties, r.store_id = $store_id"
+      }
+    },
+    "tenant_id": "fixture"
+  },
+  "mcp_tool_descriptors": {
+    "allowed_entity_types": [
+      "OrgUnit",
+      "Person"
+    ],
+    "allowed_relationship_types": [
+      "MEMBER_OF"
+    ],
+    "entities": {
+      "OrgUnit": {
+        "filterable": [],
+        "id_keys": [
+          "org_code",
+          "code"
+        ],
+        "properties": [
+          "org_code",
+          "code",
+          "label"
+        ]
+      },
+      "Person": {
+        "filterable": [],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "name"
+        ]
+      }
+    },
+    "filter_operators": [
+      "eq"
+    ],
+    "ontology_version": "0.1.0",
+    "relationships": {
+      "MEMBER_OF": {
+        "default_direction": "out",
+        "from": "Person",
+        "properties": [],
+        "to": "OrgUnit"
+      }
+    },
+    "stores": [
+      {
+        "backend": "hydra",
+        "hosts": {
+          "entities": [
+            "OrgUnit",
+            "Person"
+          ],
+          "relationships": [
+            "MEMBER_OF"
+          ]
+        },
+        "store_id": "hydra"
+      }
+    ],
+    "tenant_id": "fixture",
+    "tools": [
+      "list_entity_types",
+      "list_relationship_types",
+      "search_entities",
+      "run_cypher"
+    ]
+  }
+}
