@@ -32,6 +32,14 @@ from mcp.cypher_ir.guard import (
     guard,
     reject_reserved_params,
 )
+from mcp.cypher_ir.observe import (
+    ParseSample,
+    QuerysetObservation,
+    dart_parser_queryset,
+    observe_parse,
+    observe_queryset,
+    summarize_parser_observation,
+)
 from mcp.cypher_ir.parse import UnsupportedCypher, parse
 
 __all__ = [
@@ -50,10 +58,12 @@ __all__ = [
     "OntologyView",
     "Or",
     "Param",
+    "ParseSample",
     "PathPattern",
     "Proj",
     "Prop",
     "Query",
+    "QuerysetObservation",
     "RelPattern",
     "Return",
     "StringLit",
@@ -62,7 +72,11 @@ __all__ = [
     "Var",
     "Where",
     "With",
+    "dart_parser_queryset",
     "guard",
+    "observe_parse",
+    "observe_queryset",
     "parse",
     "reject_reserved_params",
+    "summarize_parser_observation",
 ]

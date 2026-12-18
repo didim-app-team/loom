@@ -40,6 +40,7 @@ mcp/src/mcp/
     ast.py             # IR 노드 + to_cypher()
     parse.py           # 좁은 렉서+재귀하강 → IR; 미지원 → reject
     guard.py           # IR visitor: 온톨로지·읽기전용·LIMIT/depth
+    observe.py         # 쿼리셋 관측: unsupported_ratio · p95 parse_ms (② 트리거 입력)
   engine/
     __init__.py
     types.py           # Fragment, Plan, BindingRow, StoreRef, ExecLimits
@@ -83,7 +84,8 @@ As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
 4. `fragment.to_cypher()` + bind `UNWIND $bindings` — 예약 params 거부(`reserved_param`); 스토어 실행 입력.
 5. `merge` / `project(output_slots)` — 중복 hosts·교차 조인; `props` 유지 후 RETURN 별칭 투영; 중간행 상한 초과는 실패.
 
-임계(미지원 % · p95 ms)는 쿼리셋 확보 후 ROADMAP 결정 로그로 옮긴다.
+임계(미지원 % · p95 ms)는 쿼리셋 확보 후 ROADMAP 결정 로그로 옮긴다.  
+관측 API: `cypher_ir.observe` — `observe_queryset` / `summarize_parser_observation`이 `unsupported_ratio`·`p95_parse_ms`를 기록한다 (`dart_parser_queryset` 픽스처로 회귀; 실 로그 치환은 후속).
 
 ### 2.2 Core IR 스키마 (`cypher_ir/ast.py`)
 
@@ -496,7 +498,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] MCP 핀 = tenant + ontology_version; `stores[]`/`store_catalogs` 핀 불일치 → `ontology_version_mismatch` 기동 거부 (`test_instance_pin.py`)
 - [x] Puppy loom 경로 거부 유지 (`test_puppy_no_loom_path.py` · 계약 `test_puppy_loom_path_rejected_via_tools`)
 - [x] 가드/reject 회귀 + dart 2-store fixture (`test_m8_contract_round_trip_bind_reject_dart.py`)
-- [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
+- [x] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력 (`cypher_ir/observe.py` · `test_parser_queryset_observe.py`)
 
 ### 14.1 `cypher_ir/parse.py` 첫 픽스처 (5–10개, §2.1 계약 잠금)
 
