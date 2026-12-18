@@ -487,7 +487,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] `engine` 골격 + `StoreClient` protocol (테스트 Fake)
 - [x] planner: IR → Fragment + `output_slots`; 동일 스토어 푸시다운 1조각; 경계에서만 분할 (`produces`/`consumes`=`id_keys`)
 - [x] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)` (무별칭 RETURN 유일화 · Frag0 props 보존 회귀 `test_engine_projection.py`)
-- [x] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음)
+- [x] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음; 회귀 `test_engine_intermediate_limit.py`)
 - [x] `reserved_param`(executor 진입 거부 완료) · 중복 hosts 병합(`stage` 평행 Fragment · `dedupe_by_keys` / `dedupe_by_keys_and_props`) · bind batch/`max_intermediate_rows`
 - [ ] OPTIONAL 빈 키/미매칭 회귀 보강 (executor 기본 경로 있음)
 - [x] Hydra 조각 `store_id` 주입 (`Fragment.to_cypher`; As-Is `cypher.py` `tenant_id` 경로 잔존 → 도구 위임 시 제거)
