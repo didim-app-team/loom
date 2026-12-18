@@ -103,17 +103,24 @@ def plan_cypher(ir: Query, descriptors: Mapping[str, Any]) -> Plan:
 
 
 def _hops_from_matches(matches: list[Match], coverage) -> list[_Hop]:
+    """Flatten MATCH / OPTIONAL MATCH into hops.
+
+    Continuation clauses (2nd+) rebind an already-matched start variable —
+    do **not** emit that start as its own hop, or its ``optional`` flag would
+    pollute the prior same-store seed group (DESIGN §8.2.1).
+    """
     hops: list[_Hop] = []
-    for m in matches:
+    for mi, m in enumerate(matches):
         path = m.pattern
-        hops.append(
-            _Hop(
-                node=path.start,
-                rel=None,
-                candidates=_node_candidates(path.start, coverage),
-                optional=m.optional,
+        if mi == 0:
+            hops.append(
+                _Hop(
+                    node=path.start,
+                    rel=None,
+                    candidates=_node_candidates(path.start, coverage),
+                    optional=m.optional,
+                )
             )
-        )
         for rel, node in path.hops:
             cands = _rel_candidates(rel, coverage) & _node_candidates(node, coverage)
             hops.append(
