@@ -8,13 +8,16 @@ not LLM input). Sizes are characters of cleaned text; tables render as
 
     python chunk_plan.py DIR_OR_FILES... --group-re 'DOCUMENT-NAME ACODE="(\\d+)"'
         --section-re '<TITLE\\b[^>]*AASSOCNOTE="([^"]+)"[^>]*>([^<]*)'
-        [--max-chars 4000] [--exclude 'CORRECTION|CERT'] [--groups 11011] [--jsonl out.jsonl]
+        [--manifest m.tsv --id-col rcept_no --group-col detail_ty] [--max-chars 4000]
+        [--exclude 'CORRECTION|CERT'] [--groups 11011] [--sample 10 --seed 0] [--jsonl out.jsonl]
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import random
 import re
 import statistics
 import zipfile
@@ -25,6 +28,7 @@ from typing import Any, Iterable, Mapping
 from code_inventory import _ROW, _TEXT_EXT, _cell, _clean, _decode, _split
 
 _TABLE = re.compile(r"(<table\b.*?</table>)", re.S | re.I)
+_NOISE = re.compile(r"<(style|script)\b.*?</\1>", re.S | re.I)
 _LEAD_TITLE = re.compile(r"^\s*<TITLE\b.*?</TITLE>", re.S | re.I)
 _CELL_TAG = re.compile(r"<(t[dhue])\b[^>]*>(.*?)</\1>", re.S | re.I)
 
@@ -98,6 +102,7 @@ def _split_table(text: str, max_chars: int) -> list[str]:
 def chunk_doc(text: str, doc_id: str, group: Any, section_re: str | None = None, max_chars: int = 4000,
               exclude_re: str | None = None, code_attrs: Iterable[str] = ("ACODE", "AUNIT")) -> list[dict[str, Any]]:
     code_attrs = tuple(code_attrs)
+    text = _NOISE.sub("", text)  # CSS/JS inside the markup is not document text
     out: list[dict[str, Any]] = []
     for sid, chunk, name in _split(text, section_re):
         sid = sid or "(머리)"
@@ -157,6 +162,32 @@ def summarize(chunks: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
+def sample(chunks: Iterable[Mapping[str, Any]], per_group: int, seed: int = 0,
+           min_chars: int = 200) -> list[Mapping[str, Any]]:
+    """Step 5: up to per_group random LLM-path chunks per group, round-robin over documents.
+
+    Coded chunks (deterministic layer) and tiny stubs ('해당사항 없음') are not LLM input.
+    Round-robin keeps one large document from taking the whole group's quota.
+    """
+    rng = random.Random(seed)
+    groups: dict[str, dict[str, list[Mapping[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for c in chunks:
+        if not c["codes"] and c["chars"] >= min_chars:
+            groups[str(c["group"])][c["doc_id"]].append(c)
+    out: list[Mapping[str, Any]] = []
+    for g in sorted(groups):
+        docs = {d: rng.sample(cs, len(cs)) for d, cs in sorted(groups[g].items())}
+        order = sorted(docs)
+        rng.shuffle(order)
+        picked: list[Mapping[str, Any]] = []
+        while len(picked) < per_group and any(docs.values()):
+            for d in order:
+                if docs[d] and len(picked) < per_group:
+                    picked.append(docs[d].pop())
+        out += picked
+    return out
+
+
 def _docs(path: str) -> list[tuple[str, str]]:
     p = Path(path)
     if zipfile.is_zipfile(p):
@@ -169,12 +200,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--group-re", help="regex on document text; group 1 = form key")
+    ap.add_argument("--manifest", help="TSV doc id -> group, used when --group-re misses (e.g. HTML without form codes)")
+    ap.add_argument("--id-col", default="doc_id")
+    ap.add_argument("--group-col", default="group")
     ap.add_argument("--section-re", help="section start marker; group 1 = id, optional group 2 = name")
     ap.add_argument("--max-chars", type=int, default=4000)
     ap.add_argument("--exclude", help="regex on section id or name to drop (cover, certification, corrections)")
     ap.add_argument("--groups", help="comma list of form keys to keep")
     ap.add_argument("--code-attrs", default="ACODE,AUNIT")
-    ap.add_argument("--jsonl", help="write chunks (with text) for step 5 sampling")
+    ap.add_argument("--sample", type=int, help="step 5: per-group random LLM-path chunks; --jsonl gets only these")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--min-chars", type=int, default=200, help="--sample: skip chunks shorter than this")
+    ap.add_argument("--jsonl", help="write chunks (with text); with --sample only the sampled ones")
     a = ap.parse_args(argv)
 
     files: list[str] = []
@@ -182,19 +219,25 @@ def main(argv: list[str] | None = None) -> int:
         q = Path(p)
         files += sorted(str(f) for f in q.iterdir() if f.is_file()) if q.is_dir() else [p]
     want = set(a.groups.split(",")) if a.groups else None
+    manifest: dict[str, str] = {}
+    if a.manifest:
+        with open(a.manifest, encoding="utf-8") as fh:
+            for row in csv.DictReader(fh, delimiter="\t"):
+                manifest.setdefault(row[a.id_col], row[a.group_col])
     chunks = []
     for f in files:
         if Path(f).suffix.lower() not in _TEXT_EXT | {".zip"}:
             continue
         for doc_id, text in _docs(f):
             m = re.search(a.group_re, text) if a.group_re else None
-            group = m.group(1) if m else None
+            group = m.group(1) if m else manifest.get(doc_id)
             if want and str(group) not in want:
                 continue
             chunks += chunk_doc(text, doc_id, group, a.section_re, a.max_chars, a.exclude, a.code_attrs.split(","))
     if a.jsonl:
+        out = sample(chunks, a.sample, a.seed, a.min_chars) if a.sample else chunks
         with open(a.jsonl, "w", encoding="utf-8") as fh:
-            for c in chunks:
+            for c in out:
                 fh.write(json.dumps(c, ensure_ascii=False) + "\n")
     print("| group / section | name | docs | chunks | chars p50 | chars max | tables | split | coded |")
     print("|---|---|---:|---:|---:|---:|---:|---:|---:|")

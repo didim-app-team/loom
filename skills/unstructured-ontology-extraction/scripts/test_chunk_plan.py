@@ -85,3 +85,59 @@ def test_main_prints_table(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "| group / section | name | docs | chunks | chars p50 | chars max | tables | split | coded |" in out
     assert "| 11011 / S3 | 상세표 | 1 |" in out and "CORRECTION" not in out
+
+
+def _mk(group, i, chars=500, codes=0, doc="d"):
+    return {"doc_id": f"{doc}{i}", "group": group, "section": "S", "name": "", "chunk_id": f"{group}:{i}",
+            "kind": "text", "chars": chars, "tables": 0, "codes": codes, "split": False, "text": "x" * chars}
+
+
+def test_sample_is_per_group_seeded_and_skips_coded_and_tiny():
+    from chunk_plan import sample
+
+    chunks = [_mk("A", i) for i in range(30)] + [_mk("B", i) for i in range(3)]
+    chunks += [_mk("A", 100 + i, codes=2) for i in range(5)] + [_mk("A", 200, chars=50)]
+    got = sample(chunks, per_group=10, seed=7)
+    ids = [c["chunk_id"] for c in got]
+    assert sum(c["group"] == "A" for c in got) == 10 and sum(c["group"] == "B" for c in got) == 3
+    assert all(c["codes"] == 0 and c["chars"] >= 200 for c in got)
+    assert ids == [c["chunk_id"] for c in sample(chunks, per_group=10, seed=7)]  # 재현
+    assert ids != [c["chunk_id"] for c in sample(chunks, per_group=10, seed=8)]
+
+
+def test_sample_spreads_over_documents_before_repeating_one():
+    from chunk_plan import sample
+
+    big = [{**_mk("A", i), "doc_id": "big"} for i in range(50)]
+    small = [{**_mk("A", 100 + i), "doc_id": "small"} for i in range(3)]
+    got = sample(big + small, per_group=6, seed=1)
+    assert sum(c["doc_id"] == "small" for c in got) == 3 and sum(c["doc_id"] == "big" for c in got) == 3
+
+
+def test_main_sample_writes_only_sampled_chunks(tmp_path, capsys):
+    p = tmp_path / "D1.xml"
+    p.write_text(DOC, encoding="utf-8")
+    out = tmp_path / "s.jsonl"
+    assert main([str(p), "--group-re", r'DOCUMENT-NAME ACODE="(\d+)"', "--section-re", SR, "--max-chars", "1000",
+                 "--sample", "2", "--seed", "1", "--min-chars", "5", "--jsonl", str(out)]) == 0
+    import json
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert 0 < len(rows) <= 2 and all(r["codes"] == 0 for r in rows)
+
+
+def test_main_manifest_supplies_group_when_document_has_no_form_code(tmp_path, capsys):
+    p = tmp_path / "H1.html"
+    p.write_text("<html><body><p>" + "가나다라마바사 " * 60 + "</p></body></html>", encoding="utf-8")
+    m = tmp_path / "m.tsv"
+    m.write_text("rcept_no\tdetail_ty\nH1\tI001\n", encoding="utf-8")
+    assert main([str(p), "--group-re", r'DOCUMENT-NAME ACODE="(\d+)"', "--manifest", str(m), "--id-col", "rcept_no",
+                 "--group-col", "detail_ty"]) == 0
+    assert "| I001 / (머리) |" in capsys.readouterr().out
+
+
+def test_style_and_script_content_is_not_chunk_text():
+    html = ("<html><head><style>.xforms td { font-family: 돋움체; }</style>"
+            "<script>var a = 1;</script></head><body><p>실제 본문 문장입니다.</p></body></html>")
+    chunks = chunk_doc(html, "H", "G", max_chars=1000)
+    body = " ".join(c["text"] for c in chunks)
+    assert "실제 본문 문장입니다." in body and "font-family" not in body and "var a" not in body
