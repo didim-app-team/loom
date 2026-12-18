@@ -5,7 +5,7 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 ## 1. 계약사항
 
 1. **온톨로지가 중심이다.** 적재(Stage1)와 에이전트 사용(Stage2)은 동일 테넌트 Canonical Ontology에 정렬된다.
-2. **Canonical Ontology의 정본은 `tenants/<tenant_id>/ontology.yaml`이다 (SSOT).** 논리 모델만 담는다(`name`, `id_keys`, `properties`, `extract_hints`, `search_hints`). 루트 `ontology/*.yaml`은 정본이 아니다. HydraDB·PuppyGraph·DB·UI도 정본이 아니다. 관리 UI/API를 두더라도 export/sync 대상은 테넌트 YAML이어야 한다.
+2. **Canonical Ontology의 정본은 `tenants/<tenant_id>/ontology.yaml`이다 (SSOT).** 논리 모델만 담는다(`name`, `id_keys`, `properties`, `extract_hints`, `search_hints`). 루트에 별도 `ontology/` 패키지·전역 YAML 정본을 두지 않는다. HydraDB·PuppyGraph·DB·UI도 정본이 아니다. 관리 UI/API를 두더라도 export/sync 대상은 테넌트 YAML이어야 한다.
 3. **테넌트는 여러 스토어의 묶음이다.** 배치는 `tenants/<tenant_id>/`에 둔다: `ontology.yaml`(논리) + `stores/<store_id>/catalog.yaml`(백엔드·원천·mappings·`hosts`). Canonical YAML에 `source_mapping`·`backend`·`hosts`를 넣지 않는다.
 4. **스토어당 백엔드는 하나만 고른다 (`hydra` \| `puppy`).** 테넌트는 Hydra 스토어와 Puppy 스토어를 함께 둘 수 있다. 구 모델의 “테넌트당 백엔드 하나 / `backend: both`”는 폐기한다.
 5. **Stage1 적재 구현체는 Pipeline이다.** 스토어 `backend: hydra`면 온톨로지 정렬 추출·적재. `backend: puppy`면 추출 없이 `puppy_schema`/catalog 배포만. 배치는 **스토어 단위**로 돈다.
@@ -38,8 +38,7 @@ flowchart LR
 
 | 컴포넌트 | 책임 | 비책임 |
 |----------|------|--------|
-| `ontology/` | 온톨로지 YAML **스키마 규칙** (`DESIGN.md`). 테넌트별 YAML 정본은 여기 두지 않음 | 테넌트 온톨로지 파일·매핑·런타임 |
-| `tenants/<id>/` | `ontology.yaml`(SSOT) + `stores/<store_id>/` catalog·sources·매핑 | 결정적 compile·잡 실행 |
+| `tenants/<id>/` | `ontology.yaml`(SSOT) + `stores/<store_id>/` + [tenants/DESIGN.md](tenants/DESIGN.md)(스키마·배치 규칙) | 결정적 compile·잡 실행 |
 | `skills/` | 에이전트 skill (`ontology-authoring` · `tenant-provisioning`, 미설계). `.cursor/skills` → 여기 | 결정적 compile·잡 실행 |
 | `compiler/` | tenant ontology + store catalogs → 스토어별·테넌트 산출물 (Python) | 잡 실행·에이전트 I/O |
 | `pipeline/` | Stage1 (스토어 모드별; Hydra면 ER·임베딩 동기화) (Python) | 에이전트 검색·교차 스토어 조인 |
@@ -48,7 +47,7 @@ flowchart LR
 | PostgreSQL (Hydra 보조) | ER/검색·Rejected — aura NS PG 우선, 스키마 `loom`, 스코프 `store_id` | Active 그래프 정본·aura 앱 스키마 |
 | PuppyGraph | Puppy 스토어 정형 그래프 조회 | 지식 쓰기 저장소·네이티브 벡터 검색 |
 
-내부 설계: [ontology/DESIGN.md](ontology/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [pipeline/DESIGN.md](pipeline/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
+내부 설계: [tenants/DESIGN.md](tenants/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [pipeline/DESIGN.md](pipeline/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
 
 ## 3. Canonical Ontology 형태
 
@@ -99,6 +98,7 @@ relationships:
 - `relationships[].from` / `to`는 선언된 entity name여야 한다.
 - `backend`, `source_mapping`, `hosts` 필드를 Canonical에 두지 않는다.
 - `id_keys`는 단일·복합 모두 허용. 교차 스토어 조인 키로 쓰인다(§1.14).
+- 필드 표·작성 규칙 상세: [tenants/DESIGN.md](tenants/DESIGN.md).
 
 ### 스토어 catalog (`tenants/<tenant_id>/stores/<store_id>/catalog.yaml`)
 
@@ -280,7 +280,7 @@ M0~M4 및 M5 골격 범위 밖([ROADMAP.md](ROADMAP.md))이며, 도입 시 아�
 - **논리/물리 분리:** 테넌트 `ontology.yaml`은 `entity` 타입에 논리 액션(이름·입력 스키마)만 선언하고, store 또는 테넌트 바인딩 catalog가 엔드포인트·`secret_ref`를 둔다.
 - **컴파일/실행:** `compiler/`가 허용 `(entity_type, action)`만 `mcp_tool_descriptors`에 발행하고, `mcp/`는 읽기 전용 `run_cypher`와 분리된 가드 Action 도구로 실행한다.
 
-상세 스케치: [ontology/DESIGN.md](ontology/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
+상세 스케치: [tenants/DESIGN.md](tenants/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
 
 ## 9. 관련 문서
 

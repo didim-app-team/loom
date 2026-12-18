@@ -21,7 +21,7 @@
 | [ROADMAP.md](ROADMAP.md) | 마일스톤·착수 조건 |
 | [AGENTS.md](AGENTS.md) | 기여자·에이전트 워크플로 |
 | [deploy/SETUP.md](deploy/SETUP.md) | OrbStack 배포·스모크 런북 |
-| [ontology/DESIGN.md](ontology/DESIGN.md) | 온톨로지 YAML 스키마 규칙 |
+| [tenants/DESIGN.md](tenants/DESIGN.md) | 온톨로지 스키마·테넌트/스토어 배치 |
 | [compiler/DESIGN.md](compiler/DESIGN.md) | 컴파일러 |
 | [pipeline/DESIGN.md](pipeline/DESIGN.md) | Stage1 |
 | [mcp/DESIGN.md](mcp/DESIGN.md) | Stage2 |

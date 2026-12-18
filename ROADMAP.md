@@ -136,7 +136,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] ROADMAP 결정 로그 + M5–M8 체크리스트 (본 섹션)
 - [x] ontology/compiler/pipeline/mcp DESIGN + AGENTS 레이아웃·Status
 - [x] `tenants/dart/ontology.yaml` + `stores/hydra|puppy/` (dart-puppy 흡수); `tenants/demo` 단일 hydra store
-- [x] 루트 `ontology/*.yaml` 정본 역할 제거; 문서·예시 경로를 새 트리로 정렬
+- [x] 루트 `ontology/` 패키지 해체 — 스키마 규칙→`tenants/DESIGN.md`, 정합 스크립트→`tenants/check_ontology_alignment.py`
 
 ## M6 — compiler 멀티 스토어
 

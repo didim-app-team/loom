@@ -1,13 +1,13 @@
 # compiler — DESIGN
 
 테넌트 ontology YAML + store catalogs → 산출물. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §4.  
-논리 스키마: [ontology/DESIGN.md](../ontology/DESIGN.md).
+논리 스키마: [tenants/DESIGN.md](../tenants/DESIGN.md).
 
 ## 상태
 
 | 시점 | 내용 |
 |------|------|
-| **M5** | 입력·산출물 **계약만** 이 문서에 고정. 런타임은 구 `ontology/*.yaml` + `tenants/<id>/catalog.yaml` As-Is |
+| **M5** | 입력·산출물 **계약만** 이 문서에 고정. 런타임 일부는 아직 단일 catalog 경로 As-Is일 수 있음 |
 | **M6** | 새 레이아웃 로드·`store_id`·버전 핀 검증·테넌트 MCP descriptors 구현 |
 
 ## 역할
@@ -85,7 +85,7 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 | 영역 | As-Is | To-Be (M6) |
 |------|-------|------------|
 | 스코프 키 | `tenant_id` in MERGE | `store_id` |
-| 입력 | `ontology/*.yaml` + `tenants/<id>/catalog.yaml` | `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` |
+| 입력 | 단일 `tenants/<id>/catalog.yaml` (구) | `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` |
 | MCP descriptors | 단일 `backend` | `stores[]` + `hosts` |
 
 ## Commands

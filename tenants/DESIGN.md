@@ -1,0 +1,115 @@
+# tenants — DESIGN
+
+테넌트·스토어 배치 **내부** 설계. 컴포넌트 간 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §1·§3.
+
+## 역할
+
+- **`tenants/<tenant_id>/ontology.yaml`**: Canonical 논리 온톨로지 **SSOT** (`ontology_version` 정본).
+- **`tenants/<tenant_id>/stores/<store_id>/`**: 백엔드·`hosts`·원천·mappings (논리 타입 정의 금지).
+
+루트 `ontology/` 패키지는 **두지 않는다** (해체됨). 스키마 규칙은 이 문서 + ARCHITECTURE §3.
+
+## 디렉터리
+
+```
+tenants/<tenant_id>/
+  ontology.yaml
+  stores/<store_id>/
+    catalog.yaml
+    sources.yaml          # 선택
+    PLAN.md / DESIGN.md   # 선택 (도메인 계획)
+skills/
+  ontology-authoring/     # 예약 — 미설계
+  tenant-provisioning/    # 예약 — 미설계
+```
+
+파일럿: [dart/ontology.yaml](dart/ontology.yaml) · [demo/ontology.yaml](demo/ontology.yaml).  
+dart 스토어: [dart/stores/hydra/](dart/stores/hydra/) · [dart/stores/puppy/](dart/stores/puppy/).
+
+### 향후 skill — 미설계
+
+| Skill | 역할 |
+|-------|------|
+| `skills/ontology-authoring/` | 테넌트 `ontology.yaml` 작성·검증·제안 |
+| `skills/tenant-provisioning/` | store catalog·매핑·백엔드 배치 |
+
+- 온톨로지 skill: 정본은 `tenants/<id>/ontology.yaml`. `backend` / `source_mapping` / `hosts` 금지.
+- provisioning skill: 논리 타입 정의 금지.
+- 빈 SKILL stub 금지.
+
+## ontology.yaml 스키마 (논리만)
+
+### 루트
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `ontology_version` | string (semver) | yes | **SSOT.** store catalog·MCP/Pipeline 핀과 문자열 완전 일치 |
+| `entities` | list | yes | |
+| `relationships` | list | yes | |
+
+### entity
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `name` | string | yes | 테넌트 내 유일 (그래프 라벨) |
+| `id_keys` | string[] | yes | 정규화·MERGE·**교차 스토어 조인** 키 (단일·복합) |
+| `properties` | list | yes | |
+| `properties[].type` | `string` \| `int` \| `float` \| `bool` | yes | `date`/`datetime`/`string[]` Defer |
+| `properties[].required` | bool | no | `id_keys` 멤버는 사실상 required |
+| `extract_hints` / `search_hints` | object | no | |
+
+**넣지 않음:** `backend`, `source_mapping`, `hosts` — store `catalog.yaml`.
+
+### relationship
+
+| 필드 | 타입 | 필수 | 설명 |
+|------|------|------|------|
+| `name` | string | yes | 테넌트 내 유일 |
+| `from` / `to` | string | yes | 선언된 entity `name` |
+| `properties` | list | no | |
+| `extract_hints` / `search_hints` | object | no | |
+
+### 불변 규칙
+
+- `id_keys` ⊆ `properties[].name`.
+- `relationships[].from` / `to` ∈ `entities[].name`.
+- Canonical에 스토어·DB 특화 필드 금지.
+
+### 교차 조인 · `id_keys`
+
+1. 매칭은 온톨로지 속성명 기준 `id_keys` 튜플 동등. 내부 element id로 조인하지 않는다.
+2. 물리 컬럼명이 다르면 store `mappings`가 온톨로지 속성명으로 정규화한다.
+3. 복합 키는 순서 포함 튜플 비교.
+
+### 중복 `hosts`
+
+동일 타입이 여러 스토어에 있으면 **양쪽 조회 후 `id_keys` 병합·중복 제거**. `hosts.priority` Defer — [mcp/DESIGN.md](../mcp/DESIGN.md).
+
+## 버전
+
+- SSOT = `tenants/<id>/ontology.yaml`의 `ontology_version`.
+- store catalog 핀 ≠ SSOT → compiler 실패 · MCP 기동 거부 ([ARCHITECTURE.md](../ARCHITECTURE.md) §7).
+
+## `pending_review`
+
+`unknown_*` 승인 시에만 ontology YAML 확장·bump.  
+`validation_failure`는 추출/보정 경로 — [pipeline/DESIGN.md](../pipeline/DESIGN.md).
+
+## 향후 (Defer): `entity.actions`
+
+논리 액션만 ontology에 선언. URL·`secret_ref`는 store/테넌트 바인딩.
+
+## 파일럿 최소 세트
+
+| 종류 | name | 비고 |
+|------|------|------|
+| entity | `Person` | `id_keys=[ext_id]` |
+| entity | `Organization` | 동일 |
+| relationship | `WORKS_AT` | `Person`→`Organization` |
+
+## Commands
+
+```bash
+python3 tenants/check_ontology_alignment.py
+# ARCHITECTURE §3 예제 == tenants/dart/ontology.yaml == tenants/demo/ontology.yaml
+```
