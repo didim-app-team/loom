@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
-from mcp.instance import McpInstance
+from mcp.instance import McpInstance, as_is_store_id
 
 _DEFAULT_LIMIT = 20
 
@@ -59,7 +59,7 @@ class LoomIndexClient(Protocol):
     def search_by_query(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         query: str,
         types: tuple[str, ...] | None,
         limit: int,
@@ -71,7 +71,7 @@ class GraphExactClient(Protocol):
     def search_exact(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         filters: dict[str, Any],
         entity_type: str | None,
         limit: int,
@@ -124,7 +124,7 @@ def search_entities(
             )
         assert query is not None
         hits = loom_client.search_by_query(
-            tenant_id=instance.pin.tenant_id,
+            store_id=as_is_store_id(instance),
             query=query.strip(),
             types=type_filter,
             limit=limit,
@@ -136,7 +136,7 @@ def search_entities(
         if entity_type is None and type_filter is not None and len(type_filter) == 1:
             entity_type = type_filter[0]
         hits = graph_client.search_exact(
-            tenant_id=instance.pin.tenant_id,
+            store_id=as_is_store_id(instance),
             filters=dict(normalized_filters),
             entity_type=entity_type,
             limit=limit,

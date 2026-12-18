@@ -31,7 +31,7 @@ class _FakeLoom:
     def search_by_query(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         query: str,
         types: tuple[str, ...] | None,
         limit: int,
@@ -39,7 +39,7 @@ class _FakeLoom:
     ) -> list[SearchEntityHit]:
         self.calls.append(
             {
-                "tenant_id": tenant_id,
+                "store_id": store_id,
                 "query": query,
                 "types": types,
                 "limit": limit,
@@ -64,14 +64,14 @@ class _FakeGraphExact:
     def search_exact(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         filters: dict[str, Any],
         entity_type: str | None,
         limit: int,
     ) -> list[SearchEntityHit]:
         self.calls.append(
             {
-                "tenant_id": tenant_id,
+                "store_id": store_id,
                 "filters": filters,
                 "entity_type": entity_type,
                 "limit": limit,
@@ -126,10 +126,11 @@ def test_run_pilot_mcp_query_smoke_lists_searches_and_cypher() -> None:
     assert obs.filter_hit_count == 1
     assert obs.cypher_record_count == 1
 
-    assert loom.calls[0]["tenant_id"] == "demo"
+    assert loom.calls[0]["store_id"] == "hydra"
     assert loom.calls[0]["query"] == "Ada"
-    assert graph.calls[0]["tenant_id"] == "demo"
+    assert graph.calls[0]["store_id"] == "hydra"
     assert graph.calls[0]["filters"] == {"name": {"eq": "Acme"}}
+    # run_cypher As-Is still injects tenant_id until M8 store_id rewrite
     assert cypher.calls[0]["params"]["tenant_id"] == "demo"
     assert "Person" in cypher.calls[0]["query"]
     assert "WORKS_AT" in cypher.calls[0]["query"]

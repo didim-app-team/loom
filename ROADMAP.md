@@ -165,7 +165,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] dart 교차 스토어 키 정합: Hydra `opendart.fetch` ↔ Puppy `opendart.pg` 동일 `ext_id` 규칙 테스트 (2026-12-18)
 - [x] Argo WorkflowTemplate/Cron 파라미터(`store_id` 추가)·문서 경로 `tenants/<id>/stores/<store_id>/` (2026-12-18)
 - [x] fetch/opendart 등 예시 경로·CLI를 새 레이아웃에 맞춤 (2026-12-18)
-- [ ] 관련 테스트 갱신 (실 데이터 재적재는 별도 운영)
+- [x] 관련 테스트 갱신 (실 데이터 재적재는 별도 운영) (2026-12-18)
 
 ## M8 — MCP 페더레이션 엔진
 

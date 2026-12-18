@@ -6,8 +6,8 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 
 | 시점 | 내용 |
 |------|------|
-| **M5** | 계약·경로 문서만. 런타임은 구 `tenant_id`·`tenants/<id>/catalog.yaml` As-Is |
-| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). dart 교차 스토어 `ext_id` 규칙 테스트 (`opendart.keys`, fetch↔pg) (완료). Argo `store_id` 파라미터·`tenants/<id>/stores/<store_id>/` 경로 (완료). fetch/opendart 등 CLI·예시 기본 경로 = 새 레이아웃 (완료) |
+| **M5** | 계약·경로 문서만 (레이아웃 골격). |
+| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). dart 교차 스토어 `ext_id` 규칙 테스트 (`opendart.keys`, fetch↔pg) (완료). Argo `store_id` 파라미터·`tenants/<id>/stores/<store_id>/` 경로 (완료). fetch/opendart 등 CLI·예시 기본 경로 = 새 레이아웃 (완료). 관련 테스트 갱신·픽스처 오프라인 회귀 (완료; 실 데이터 재적재는 별도 운영) |
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
 

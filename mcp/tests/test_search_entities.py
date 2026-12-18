@@ -41,7 +41,7 @@ class FakeLoom(LoomIndexClient):
     def search_by_query(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         query: str,
         types: tuple[str, ...] | None,
         limit: int,
@@ -49,7 +49,7 @@ class FakeLoom(LoomIndexClient):
     ) -> list[SearchEntityHit]:
         self.calls.append(
             {
-                "tenant_id": tenant_id,
+                "store_id": store_id,
                 "query": query,
                 "types": types,
                 "limit": limit,
@@ -74,14 +74,14 @@ class FakeGraph(GraphExactClient):
     def search_exact(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         filters: dict[str, Any],
         entity_type: str | None,
         limit: int,
     ) -> list[SearchEntityHit]:
         self.calls.append(
             {
-                "tenant_id": tenant_id,
+                "store_id": store_id,
                 "filters": filters,
                 "entity_type": entity_type,
                 "limit": limit,
@@ -136,7 +136,7 @@ def test_query_routes_to_loom_unified_schema() -> None:
 
     assert graph.calls == []
     assert len(loom.calls) == 1
-    assert loom.calls[0]["tenant_id"] == "demo"
+    assert loom.calls[0]["store_id"] == "hydra"
     assert loom.calls[0]["query"] == "alice"
     assert loom.calls[0]["types"] == ("Person",)
     assert loom.calls[0]["status"] == "Active"
@@ -170,7 +170,7 @@ def test_filters_exact_routes_to_graph_unified_schema() -> None:
 
     assert loom.calls == []
     assert len(graph.calls) == 1
-    assert graph.calls[0]["tenant_id"] == "demo"
+    assert graph.calls[0]["store_id"] == "hydra"
     assert graph.calls[0]["filters"] == {"name": {"eq": "Acme"}}
     assert graph.calls[0]["entity_type"] == "Organization"
     assert result == {

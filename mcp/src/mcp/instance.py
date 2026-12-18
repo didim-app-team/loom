@@ -91,6 +91,27 @@ class McpInstance:
         )
 
 
+def as_is_store_id(instance: McpInstance) -> str:
+    """M7 Hydra/PG scope for As-Is single-store MCP (ARCHITECTURE §1.11 · §6.2).
+
+    Prefer ``stores[0].store_id`` when present; else ``pin.backend`` (demo/hydra
+    convention where store_id matches backend name). Multi-store → M8.
+    """
+    stores = instance.descriptors.get("stores")
+    if isinstance(stores, Sequence) and not isinstance(stores, (str, bytes, bytearray)):
+        if len(stores) == 1 and isinstance(stores[0], Mapping):
+            store_id = stores[0].get("store_id")
+            if isinstance(store_id, str) and store_id:
+                return store_id
+        if len(stores) > 1:
+            raise McpInstanceError(
+                "multi-store mcp_tool_descriptors need M8 store routing; "
+                "As-Is search requires a single store",
+                error="multi_instance_rejected",
+            )
+    return instance.pin.backend
+
+
 def _non_empty_str(raw: Mapping[str, Any], field: str) -> str:
     value = raw.get(field)
     if not isinstance(value, str) or not value:
