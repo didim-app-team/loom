@@ -171,7 +171,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 **전제 (①):** openCypher **Core IR** + 명시적 reject 가드로 **분할·병합·unparse 계약**을 먼저 고정한다. 정규식 가드/`cypher.py` As-Is는 Core IR로 교체. ANTLR·Scala front-end·전체 스펙 AST 직접 rewrite는 기본 경로 아님 — [mcp/DESIGN.md](mcp/DESIGN.md) §2.1.
 
-- [ ] Core IR 스키마: MATCH · OPTIONAL MATCH · WHERE · WITH · RETURN · UNWIND(최소) · 비교/논리식 · `$param`/리터럴; 노드마다 `to_cypher()`
+- [x] Core IR 스키마: MATCH · OPTIONAL MATCH · WHERE · WITH · RETURN · UNWIND(최소) · 비교/논리식 · `$param`/리터럴; 노드마다 `to_cypher()`
 - [ ] 파서: 좁은 렉서+재귀하강(또는 동등) → Core IR; 미지원 구문 → `unsupported_cypher` **명시적 reject** (부분 파싱으로 조용히 통과 금지)
 - [ ] 온톨로지 가드 = Core IR visitor (라벨·관계·속성 ⊆ 온톨로지; 쓰기/CALL 등 reject; LIMIT/depth 주입)
 - [ ] `mcp/engine`: Core IR 위 동일 스토어 푸시다운 · 경계 bind join · `id_keys` 해시 조인·다홉; 조각별 `to_cypher()` 후 스토어 실행
