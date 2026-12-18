@@ -192,6 +192,14 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 - [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
 - [~] `skills/store-catalog-authoring/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
+- [ ] **분석·추출 skill 규모 확장** (착수 조건: 유형당 표본 ~100건 수집 시. 근거: 102건 측정 — 도구 2~3초·~170MB, LLM 후보 청크 2,274개 → 4,600건이면 ~10만 청크·입력 1.25억~2.5억 토큰)
+  - [ ] 표본 **포화 기준**: 문서 추가 시 새 코드·라벨 수 곡선(`code_inventory`) — 0에 수렴하면 중단
+  - [ ] 필수/선택 키 기준(존재율 임계, 원본·정정 분리 집계)
+  - [ ] `--enums` 값 상한 초과 시 생략 건수 표시·상한 옵션화
+  - [ ] 매핑 → 실행 가능한 **교차검산 검증기**(전 문서 통과율·실패 목록) — 수작업 검산 대체
+  - [ ] `chunk_plan --sample N --seed`(5단계 유형당 청크 상한)
+  - [ ] 도구 JSONL 스트리밍 쓰기(메모리 상한)
+  - [ ] 7단계 전수 추출 전 5단계 표본으로 청크당 비용 측정
 - [~] `hosts.priority` / 스토어 우선순위 강제 (기본은 중복 hosts 병합)
 - [~] 적응형 bind join 배치 크기 (FedX식; M8은 `bind_batch_size` 고정 100)
 - [-] 구 모델 `backend: both` / 테넌트당 단일 백엔드·교차 다홉 초기 제외 — won't-do (M5–M8로 대체)
