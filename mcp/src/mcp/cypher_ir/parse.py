@@ -69,6 +69,7 @@ class _TokKind(Enum):
     LTE = auto()
     GTE = auto()
     MINUS = auto()
+    STAR = auto()  # *
     ARROW_R = auto()  # ->
     ARROW_L = auto()  # <-
     EOF = auto()
@@ -207,14 +208,17 @@ def _lex(src: str) -> list[_Token]:
             else:
                 raise UnsupportedCypher("unclosed string", error="unsupported_cypher")
             continue
-        if ch.isdigit() or (ch == "." and i + 1 < n and src[i + 1].isdigit()):
+        # Numbers start with a digit only (``0.5`` ok; bare ``.5`` not — keeps ``..`` ranges).
+        if ch.isdigit():
             i += 1
             while i < n and src[i].isdigit():
                 i += 1
-            if i < n and src[i] == ".":
+            if (
+                i + 1 < n
+                and src[i] == "."
+                and src[i + 1].isdigit()
+            ):
                 i += 1
-                if i >= n or not src[i].isdigit():
-                    raise UnsupportedCypher("invalid number", error="unsupported_cypher")
                 while i < n and src[i].isdigit():
                     i += 1
             tokens.append(_Token(_TokKind.NUMBER, src[start:i], start))
@@ -271,6 +275,7 @@ def _lex(src: str) -> list[_Token]:
             "<": _TokKind.LT,
             ">": _TokKind.GT,
             "-": _TokKind.MINUS,
+            "*": _TokKind.STAR,
         }
         if ch in single:
             tokens.append(_Token(single[ch], ch, start))
@@ -532,6 +537,7 @@ class _Parser:
                 types=body[1],
                 direction=direction,
                 properties=body[2],
+                var_length=body[3],
             )
         # out or both: start with -
         self._expect(_TokKind.MINUS)
@@ -554,11 +560,17 @@ class _Parser:
             types=body[1],
             direction=direction,
             properties=body[2],
+            var_length=body[3],
         )
 
     def _parse_rel_body(
         self,
-    ) -> tuple[str | None, tuple[str, ...], tuple[tuple[str, object], ...]]:
+    ) -> tuple[
+        str | None,
+        tuple[str, ...],
+        tuple[tuple[str, object], ...],
+        tuple[int | None, int | None] | None,
+    ]:
         variable: str | None = None
         if self._peek().kind == _TokKind.IDENT:
             variable = self._advance().value
@@ -569,18 +581,38 @@ class _Parser:
             while self._peek().kind == _TokKind.PIPE:
                 self._advance()
                 types.append(self._expect_label_or_type())
-        if self._peek().kind == _TokKind.MINUS or (
-            self._peek().kind == _TokKind.IDENT and self._peek().value == "*"
-        ):
-            # variable-length: [*] or *1..3 — not in Core IR schema yet
-            self._fail("variable-length relationships are not supported")
-        # also catch bare *
-        if self._peek().value == "*":
-            self._fail("variable-length relationships are not supported")
+        var_length = self._parse_var_length_opt()
+        if var_length is not None and not types:
+            self._fail("untyped variable-length relationships are not supported")
         properties: tuple[tuple[str, object], ...] = ()
         if self._peek().kind == _TokKind.LBRACE:
             properties = self._parse_props()
-        return variable, tuple(types), properties
+        return variable, tuple(types), properties, var_length
+
+    def _parse_var_length_opt(self) -> tuple[int | None, int | None] | None:
+        """Parse ``*`` / ``*N`` / ``*a..b`` (open sides allowed)."""
+        if self._peek().kind != _TokKind.STAR:
+            return None
+        self._advance()
+        # bare *
+        if self._peek().kind not in (_TokKind.NUMBER, _TokKind.DOT):
+            return (None, None)
+        lo: int | None = None
+        if self._peek().kind == _TokKind.NUMBER:
+            lo = int(self._advance().value)
+        if self._peek().kind == _TokKind.DOT:
+            self._advance()
+            if self._peek().kind != _TokKind.DOT:
+                self._fail("expected .. in variable-length range")
+            self._advance()
+            hi: int | None = None
+            if self._peek().kind == _TokKind.NUMBER:
+                hi = int(self._advance().value)
+            return (lo, hi)
+        # exact *N
+        if lo is None:
+            self._fail("invalid variable-length quantifier")
+        return (lo, lo)
 
     def _parse_props(self) -> tuple[tuple[str, object], ...]:
         self._expect(_TokKind.LBRACE)

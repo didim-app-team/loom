@@ -145,17 +145,34 @@ class NodePattern:
         return f"({var}{_labels(self.labels)}{_join_props(self.properties)})"
 
 
+def _var_length_suffix(var_length: tuple[int | None, int | None] | None) -> str:
+    """Encode Cypher ``*`` / ``*N`` / ``*a..b`` (``None`` sides = open)."""
+    if var_length is None:
+        return ""
+    lo, hi = var_length
+    if lo is None and hi is None:
+        return "*"
+    if lo is not None and lo == hi:
+        return f"*{lo}"
+    lo_s = "" if lo is None else str(lo)
+    hi_s = "" if hi is None else str(hi)
+    return f"*{lo_s}..{hi_s}"
+
+
 @dataclass(frozen=True)
 class RelPattern:
     variable: str | None = None
     types: tuple[str, ...] = ()
     direction: RelDir = "out"
     properties: tuple[tuple[str, CypherNode], ...] = ()
+    # None = no *; (None, None) = bare *; (n, n) = *n; (lo, hi) = *lo..hi
+    var_length: tuple[int | None, int | None] | None = None
 
     def to_cypher(self) -> str:
         var = self.variable or ""
         types = f":{'|'.join(self.types)}" if self.types else ""
-        body = f"[{var}{types}{_join_props(self.properties)}]"
+        star = _var_length_suffix(self.var_length)
+        body = f"[{var}{types}{star}{_join_props(self.properties)}]"
         if self.direction == "out":
             return f"-{body}->"
         if self.direction == "in":

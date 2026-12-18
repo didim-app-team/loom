@@ -1,4 +1,4 @@
-"""Core IR package — openCypher read-core AST + parser + to_cypher (M8 ①)."""
+"""Core IR package — openCypher read-core AST + parser + guard + to_cypher (M8 ①)."""
 
 from mcp.cypher_ir.ast import (
     And,
@@ -23,17 +23,31 @@ from mcp.cypher_ir.ast import (
     Where,
     With,
 )
+from mcp.cypher_ir.guard import (
+    DEFAULT_LIMIT,
+    MAX_DEPTH,
+    MAX_LIMIT,
+    GuardReject,
+    OntologyView,
+    guard,
+    reject_reserved_params,
+)
 from mcp.cypher_ir.parse import UnsupportedCypher, parse
 
 __all__ = [
     "And",
     "BoolLit",
     "Compare",
+    "DEFAULT_LIMIT",
+    "GuardReject",
+    "MAX_DEPTH",
+    "MAX_LIMIT",
     "Match",
     "NodePattern",
     "Not",
     "NullLit",
     "NumberLit",
+    "OntologyView",
     "Or",
     "Param",
     "PathPattern",
@@ -48,5 +62,7 @@ __all__ = [
     "Var",
     "Where",
     "With",
+    "guard",
     "parse",
+    "reject_reserved_params",
 ]
