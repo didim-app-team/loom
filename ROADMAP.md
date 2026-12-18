@@ -185,7 +185,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] `cypher_ir/parse.py` 첫 픽스처 8종 ([mcp/DESIGN.md](mcp/DESIGN.md) §14.1)
 - [x] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
 - [x] 계약 테스트: 단일 스토어 round-trip · 2-store bind join · reject 목록 · dart fixture (`test_m8_contract_round_trip_bind_reject_dart.py`)
-- [ ] (관측) DART/테넌트 쿼리셋 **미지원 비율·파서 지연** 기록 — ② 전환 트리거 입력
+- [x] (관측) DART/테넌트 쿼리셋 **미지원 비율·파서 지연** 기록 — ② 전환 트리거 입력 (`mcp/cypher_ir/observe.py` · `test_parser_queryset_observe.py`)
 
 ---
 
