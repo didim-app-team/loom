@@ -18,6 +18,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | 작성·배치는 **skill**: `skills/ontology-authoring` · `skills/tenant-provisioning`. 정본=`skills/`, `.cursor/skills`→심볼릭. **설계 미착수** | skills/README.md |
 | 2026-12-18 | skill 이름 변경: `tenant-provisioning` → **`store-catalog-authoring`** (범위=store `catalog.yaml` 작성·매핑·`hosts` 배치. 테넌트 생성·배포 아님). 분석 skill `source-db-analysis` · `source-document-analysis` 초안 추가 | skills/README.md |
 | 2026-12-18 | dart 지분 변동 정본: **D002**(임원·주요주주 건별 거래) · **D001**(5% 합산 지분율·보유목적·특별관계자). I004·J005는 같은 변동이 D에 있으면 `related_rcept_no` 참조만(집계 제외), **D 매칭이 없으면(비상장 등) J005가 정본**. 매칭 키 = corp_code + 보고자 + 변동일 + 변동주식수. 보고서 단위 수치 = PG `major_stock`·`exec_stock`(D001·D002 API판, `rcept_no` 공유), 건별 거래·특별관계자 내역 = 문서 | tenants/dart/stores/puppy/docs/stake-filings.md |
+| 2026-12-18 | 문서 원천의 결정적 매핑(서식·의미 코드·표 열 → 속성) 위치 = **Hydra 스토어 `catalog.yaml` `mappings`**. `ontology.yaml`·`sources.yaml`·pipeline 코드에는 두지 않는다. 작성은 `store-catalog-authoring`. 모양·compiler 산출물은 미결정(아래) | ARCHITECTURE §3·§4 |
 | 2026-12-14 | 런타임 코드 = **Python 모노레포** (`compiler/` · `pipeline/` · `mcp/`). 공유 `.venv` / 워크스페이스(패키징은 M1 착수 시). Argo 스텝도 Python 이미지 | ROADMAP 결정 |
 | 2026-12-14 | Stage2 MCP 최소 집합 = `list_*` + 통합 **`search_entities`** + **`run_cypher`**(가드·읽기). neighbors/traverse/subgraph **초기 제외**. 무가드 raw·Cypher 쓰기 없음 | ARCHITECTURE §1.6·§6 |
 | 2026-12-14 | ARCHITECTURE §1 계약 **합의**(사람 사인오프) | 착수 조건 |
@@ -220,7 +221,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - `skills/ontology-authoring` · `store-catalog-authoring` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 - Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
 - ② 전환의 수치 임계(미지원 % · p95 파서 ms) — 쿼리셋 확보 후 결정 로그로 옮김
-- **문서 소스 매핑**(서식·의미 코드·표 열 → 온톨로지 속성)의 위치 — hydra 스토어 catalog에 두고 compiler가 hydra 산출물에 실을지. `skills/unstructured-ontology-extraction` 3단계를 DART에 돌려 매핑 모양을 본 뒤 결정 ([ARCHITECTURE.md](ARCHITECTURE.md) §4)
+- **문서 매핑의 모양**(`catalog.yaml` `mappings` 아래 키 구조)과 **compiler 산출물**(`extract_schema`에 싣는지 별도 산출물인지) — 위치는 결정(로그 2026-12-18). `skills/unstructured-ontology-extraction` 3단계 매핑 초안(`data/opendart/reports/opendart-extraction.md`)으로 모양을 정한 뒤 compiler 스펙에 반영 ([ARCHITECTURE.md](ARCHITECTURE.md) §4)
 - **추출 근거 필드**(`evidence_quote`·`chunk_id`)를 추출 payload에 넣을지 — 인용 게이트의 전제 ([ARCHITECTURE.md](ARCHITECTURE.md) §5.3)
 
 ---
