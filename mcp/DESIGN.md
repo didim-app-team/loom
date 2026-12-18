@@ -84,6 +84,19 @@ As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
 
 임계(미지원 % · p95 ms)는 쿼리셋 확보 후 ROADMAP 결정 로그로 옮긴다.
 
+### 2.2 Core IR 스키마 (`cypher_ir/ast.py`)
+
+읽기-core 노드만. **모든 노드는 `to_cypher() -> str`**. 백틱 식별자 없음([tenants/DESIGN.md](../tenants/DESIGN.md) 이름 규칙). 파서·가드는 별 모듈.
+
+| 계층 | 타입 | 비고 |
+|------|------|------|
+| 원자 | `Param` · `StringLit` · `NumberLit` · `BoolLit` · `NullLit` · `Var` · `Prop` | `$name` / 리터럴 / `n.prop` |
+| 식 | `Compare` (`=` `<>` `<` `>` `<=` `>=`) · `And` · `Or` · `Not` | |
+| 패턴 | `NodePattern` · `RelPattern` (`out`/`in`/`both`, 타입 유니온 `A\|B`) · `PathPattern` | |
+| 절 | `Match(optional=)` · `Where` · `Unwind` · `With` · `Return` · `Proj` · `Query` | `Return.limit` · `With.where` 지원 |
+
+`Query.clauses`를 공백 join한 문자열이 스토어 실행 입력 후보(가드·플래너 이후).
+
 ---
 
 ## 3. 배포·핀·descriptors
@@ -466,7 +479,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 
 ## 14. M8 구현·테스트 체크리스트
 
-- [ ] `cypher_ir`: Core IR + `to_cypher` + 좁은 파서 + `unsupported_cypher` reject
+- [~] `cypher_ir`: Core IR + `to_cypher` (스키마 완료) · 좁은 파서 + `unsupported_cypher` reject (후속)
 - [ ] IR visitor 가드 (온톨로지·쓰기 차단·LIMIT/depth); As-Is `cypher.py` 경로 제거/위임
 - [ ] `engine` 골격 + `StoreClient` fake
 - [ ] planner: IR → Fragment + `output_slots`; 단일 스토어 = 1조각; 경계에서만 분할
