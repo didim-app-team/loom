@@ -24,6 +24,7 @@ from pipeline.types import BatchMeta
 def _schema() -> dict[str, Any]:
     return extract_schema(
         ontology_version="0.1.0",
+        store_id="hydra",
         tenant_id="demo",
         entities=[
             {
@@ -57,7 +58,8 @@ def _schema() -> dict[str, Any]:
 def _templates(schema: dict[str, Any]) -> dict[str, Any]:
     return hydra_load_templates(
         ontology_version=schema["ontology_version"],
-        tenant_id=schema["tenant_id"],
+        store_id=schema["store_id"],
+        tenant_id=schema.get("tenant_id"),
         entities=schema["entities"],
         relationships={
             name: {

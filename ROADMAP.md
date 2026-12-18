@@ -148,7 +148,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] 입력: `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` — `compiler.load.load_tenant` / `TenantInputs` (2026-12-18)
 
 - [x] 스토어 `ontology_version` ≠ SSOT → compile 실패 — `load_tenant` 핀 검사 (2026-12-18)
-- [ ] 스토어별 산출물(`store_id`·`backend`) + 테넌트 단위 `mcp_tool_descriptors`(스토어 목록·`hosts`)
+- [x] 스토어별 산출물(`store_id`·`backend`) + 테넌트 단위 `mcp_tool_descriptors`(스토어 목록·`hosts`) — `compile_tenant` / `artifact_root(store_id)` (2026-12-18)
 - [ ] descriptors에 `entities{type: {id_keys, properties, filterable}}` · `relationships{type: {from, to, properties, default_direction}}` (MCP가 온톨로지 YAML을 직접 읽지 않도록)
 - [ ] 온톨로지 검증: 이름 정규식 · 예약어(`store_id`/`tenant_id`/`bindings`, `PendingReview`) · `id_keys` required · `filterable` ⊆ properties
 - [ ] `hosts` 검증: ⊆ 온톨로지 · 관계 호스팅 ⇒ 양 끝 entity 호스팅 · 전 타입 최소 1 스토어 · Puppy 호스팅 타입마다 mappings

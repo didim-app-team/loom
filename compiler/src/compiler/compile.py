@@ -8,8 +8,10 @@ from compiler.artifacts import (
     extract_schema,
     hydra_load_templates,
     mcp_tool_descriptors,
+    normalize_hosts,
     puppy_schema,
 )
+from compiler.load import TenantInputs
 
 
 def _require_str(data: dict[str, Any], key: str) -> str:
@@ -82,7 +84,7 @@ def compile_artifacts(
     ontology: dict[str, Any],
     catalog: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
-    """Emit §4 artifacts for ``backend: hydra`` or ``backend: puppy``."""
+    """Emit §4 artifacts for one store catalog (``store_id``·``backend`` stamped)."""
     ontology_version = _require_str(ontology, "ontology_version")
     catalog_version = _require_str(catalog, "ontology_version")
     if ontology_version != catalog_version:
@@ -91,6 +93,8 @@ def compile_artifacts(
             f"catalog={catalog_version!r}"
         )
 
+    store_id = _require_str(catalog, "store_id")
+    # Cypher still binds $tenant_id until the later M6 template checklist.
     tenant_id = _require_str(catalog, "tenant_id")
     backend = catalog.get("backend")
     if backend not in ("hydra", "puppy"):
@@ -105,6 +109,12 @@ def compile_artifacts(
     )
     entities = list(entity_index.values())
     relationships = list(relationship_index.values())
+    hosts = normalize_hosts(catalog.get("hosts"))
+    store_entry = {
+        "store_id": store_id,
+        "backend": backend,
+        "hosts": hosts,
+    }
 
     if backend == "puppy":
         sources = catalog.get("sources")
@@ -114,6 +124,7 @@ def compile_artifacts(
         relationship_mappings = _mapping_section(catalog, "relationships")
         schema = puppy_schema(
             ontology_version=ontology_version,
+            store_id=store_id,
             tenant_id=tenant_id,
             sources=sources,
             entity_mappings=entity_mappings,
@@ -124,7 +135,7 @@ def compile_artifacts(
         mcp = mcp_tool_descriptors(
             ontology_version=ontology_version,
             tenant_id=tenant_id,
-            backend="puppy",
+            stores=[store_entry],
             allowed_entity_types=sorted(entity_mappings),
             allowed_relationship_types=sorted(relationship_mappings),
         )
@@ -135,6 +146,7 @@ def compile_artifacts(
 
     schema = extract_schema(
         ontology_version=ontology_version,
+        store_id=store_id,
         tenant_id=tenant_id,
         entities=entities,
         relationships=relationships,
@@ -154,6 +166,7 @@ def compile_artifacts(
     }
     templates = hydra_load_templates(
         ontology_version=ontology_version,
+        store_id=store_id,
         tenant_id=tenant_id,
         entities=hydra_entities,
         relationships=hydra_relationships,
@@ -162,7 +175,7 @@ def compile_artifacts(
     mcp = mcp_tool_descriptors(
         ontology_version=ontology_version,
         tenant_id=tenant_id,
-        backend="hydra",
+        stores=[store_entry],
         allowed_entity_types=sorted(schema["entities"]),
         allowed_relationship_types=sorted(schema["relationships"]),
     )
@@ -172,3 +185,33 @@ def compile_artifacts(
         "hydra_load_templates": templates,
         "mcp_tool_descriptors": mcp,
     }
+
+
+def compile_tenant(inputs: TenantInputs) -> dict[str, Any]:
+    """Multi-store compile: per-store artifacts + one tenant ``mcp_tool_descriptors``."""
+    ontology_version = _require_str(inputs.ontology, "ontology_version")
+    entity_index = _entity_index(inputs.ontology)
+    relationships_raw = inputs.ontology.get("relationships")
+    if not isinstance(relationships_raw, list):
+        raise ValueError("ontology.relationships must be a list")
+    relationship_index = _relationship_index(relationships_raw, set(entity_index))
+
+    stores_out: dict[str, dict[str, dict[str, Any]]] = {}
+    stores_meta: list[dict[str, Any]] = []
+    for store_id, catalog in sorted(inputs.stores.items()):
+        catalog_for_compile = dict(catalog)
+        if not catalog_for_compile.get("tenant_id"):
+            catalog_for_compile["tenant_id"] = inputs.tenant_id
+        arts = compile_artifacts(inputs.ontology, catalog_for_compile)
+        mcp_piece = arts.pop("mcp_tool_descriptors")
+        stores_out[store_id] = arts
+        stores_meta.extend(mcp_piece["stores"])
+
+    mcp = mcp_tool_descriptors(
+        ontology_version=ontology_version,
+        tenant_id=inputs.tenant_id,
+        stores=stores_meta,
+        allowed_entity_types=sorted(entity_index),
+        allowed_relationship_types=sorted(relationship_index),
+    )
+    return {"stores": stores_out, "mcp_tool_descriptors": mcp}

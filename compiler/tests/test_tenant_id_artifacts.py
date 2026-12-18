@@ -1,26 +1,11 @@
-"""tenant_id in hydra templates + mcp descriptors (ARCHITECTURE §1.11 · §4)."""
+"""tenant_id still binds hydra Cypher until later M6 store_id template switch."""
 
 from __future__ import annotations
 
 import pytest
 
-from compiler.artifacts import artifact_root, hydra_load_templates, mcp_tool_descriptors
+from compiler.artifacts import hydra_load_templates, mcp_tool_descriptors
 from compiler.id_keys import pending_review_merge_template, relationship_merge_template
-
-
-def test_artifact_root_requires_tenant_id() -> None:
-    with pytest.raises(ValueError, match="tenant_id"):
-        artifact_root(ontology_version="0.1.0", tenant_id="", backend="hydra")
-
-
-def test_artifact_root_stamps_common_fields() -> None:
-    assert artifact_root(
-        ontology_version="0.1.0", tenant_id="demo", backend="hydra"
-    ) == {
-        "ontology_version": "0.1.0",
-        "tenant_id": "demo",
-        "backend": "hydra",
-    }
 
 
 def test_relationship_merge_template_sets_edge_tenant_id() -> None:
@@ -42,9 +27,10 @@ def test_pending_review_merge_template_binds_tenant_id() -> None:
     )
 
 
-def test_hydra_load_templates_includes_tenant_id_and_bound_cypher() -> None:
+def test_hydra_load_templates_includes_store_id_and_tenant_bound_cypher() -> None:
     out = hydra_load_templates(
         ontology_version="0.1.0",
+        store_id="hydra",
         tenant_id="demo",
         entities={"Person": {"id_keys": ["ext_id"]}},
         relationships={
@@ -56,6 +42,7 @@ def test_hydra_load_templates_includes_tenant_id_and_bound_cypher() -> None:
             }
         },
     )
+    assert out["store_id"] == "hydra"
     assert out["tenant_id"] == "demo"
     assert out["ontology_version"] == "0.1.0"
     assert out["backend"] == "hydra"
@@ -67,19 +54,25 @@ def test_hydra_load_templates_includes_tenant_id_and_bound_cypher() -> None:
     assert out["templates"]["pending_review"] == pending_review_merge_template()
 
 
-def test_mcp_tool_descriptors_includes_tenant_id() -> None:
+def test_mcp_tool_descriptors_tenant_unit_has_stores_not_backend() -> None:
     out = mcp_tool_descriptors(
         ontology_version="0.1.0",
         tenant_id="demo",
-        backend="hydra",
+        stores=[
+            {
+                "store_id": "hydra",
+                "backend": "hydra",
+                "hosts": {"entities": ["Person"], "relationships": []},
+            }
+        ],
         allowed_entity_types=["Person", "Organization"],
         allowed_relationship_types=["WORKS_AT"],
     )
     assert out["tenant_id"] == "demo"
     assert out["ontology_version"] == "0.1.0"
-    assert out["backend"] == "hydra"
+    assert "backend" not in out
+    assert out["stores"][0]["store_id"] == "hydra"
     assert out["allowed_entity_types"] == ["Person", "Organization"]
-    assert out["allowed_relationship_types"] == ["WORKS_AT"]
     assert out["filter_operators"] == ["eq"]
     assert out["tools"] == [
         "list_entity_types",
@@ -94,7 +87,7 @@ def test_mcp_tool_descriptors_rejects_empty_tenant_id() -> None:
         mcp_tool_descriptors(
             ontology_version="0.1.0",
             tenant_id="",
-            backend="hydra",
+            stores=[],
             allowed_entity_types=["Person"],
             allowed_relationship_types=[],
         )

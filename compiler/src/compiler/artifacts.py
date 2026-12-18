@@ -1,4 +1,4 @@
-"""§4 artifact envelopes — always stamp ``tenant_id`` (ARCHITECTURE §1.11 · §4)."""
+"""§4 artifact envelopes — store root stamps ``store_id``; tenant MCP lists stores."""
 
 from __future__ import annotations
 
@@ -68,15 +68,17 @@ def _required_properties(
 def extract_schema(
     *,
     ontology_version: str,
-    tenant_id: str,
+    store_id: str,
     entities: Sequence[Mapping[str, Any]],
     relationships: Sequence[Mapping[str, Any]],
+    tenant_id: str | None = None,
 ) -> dict[str, Any]:
     """Assemble ``extract_schema`` for ``backend: hydra`` (DESIGN §1)."""
     root = artifact_root(
         ontology_version=ontology_version,
-        tenant_id=tenant_id,
+        store_id=store_id,
         backend="hydra",
+        tenant_id=tenant_id,
     )
     entity_out: dict[str, Any] = {}
     for ent in entities:
@@ -121,35 +123,73 @@ def extract_schema(
 def artifact_root(
     *,
     ontology_version: str,
-    tenant_id: str,
+    store_id: str,
     backend: str,
+    tenant_id: str | None = None,
 ) -> dict[str, str]:
-    """Common root fields for every compiler artifact."""
-    if not tenant_id or not isinstance(tenant_id, str):
-        raise ValueError("tenant_id must be a non-empty string")
+    """Common root fields for store-scoped compiler artifacts."""
+    if not store_id or not isinstance(store_id, str):
+        raise ValueError("store_id must be a non-empty string")
     if not ontology_version or not isinstance(ontology_version, str):
         raise ValueError("ontology_version must be a non-empty string")
     if backend not in ("hydra", "puppy"):
         raise ValueError("backend must be 'hydra' or 'puppy'")
-    return {
+    root = {
         "ontology_version": ontology_version,
-        "tenant_id": tenant_id,
+        "store_id": store_id,
         "backend": backend,
+    }
+    if tenant_id is not None:
+        if not isinstance(tenant_id, str) or not tenant_id:
+            raise ValueError("tenant_id must be a non-empty string when provided")
+        root["tenant_id"] = tenant_id
+    return root
+
+
+def normalize_hosts(hosts: Mapping[str, Any] | None) -> dict[str, list[str]]:
+    """Deterministic ``hosts`` envelope for MCP store coverage."""
+    if hosts is None:
+        return {"entities": [], "relationships": []}
+    if not isinstance(hosts, Mapping):
+        raise ValueError("hosts must be a mapping")
+    entities = hosts.get("entities") or []
+    relationships = hosts.get("relationships") or []
+    if not isinstance(entities, Sequence) or isinstance(entities, (str, bytes)):
+        raise ValueError("hosts.entities must be a sequence of strings")
+    if not isinstance(relationships, Sequence) or isinstance(
+        relationships, (str, bytes)
+    ):
+        raise ValueError("hosts.relationships must be a sequence of strings")
+    ent_out: list[str] = []
+    for name in entities:
+        if not isinstance(name, str) or not name:
+            raise ValueError("hosts.entities entries must be non-empty strings")
+        ent_out.append(name)
+    rel_out: list[str] = []
+    for name in relationships:
+        if not isinstance(name, str) or not name:
+            raise ValueError("hosts.relationships entries must be non-empty strings")
+        rel_out.append(name)
+    return {
+        "entities": sorted(ent_out),
+        "relationships": sorted(rel_out),
     }
 
 
 def hydra_load_templates(
     *,
     ontology_version: str,
-    tenant_id: str,
+    store_id: str,
     entities: Mapping[str, Mapping[str, Any]],
     relationships: Mapping[str, Mapping[str, Any]],
+    tenant_id: str | None = None,
 ) -> dict[str, Any]:
-    """Assemble ``hydra_load_templates`` with ``tenant_id``-bound Cypher."""
+    """Assemble ``hydra_load_templates`` (Cypher still binds ``$tenant_id`` until later M6)."""
     root = artifact_root(
         ontology_version=ontology_version,
-        tenant_id=tenant_id,
+        store_id=store_id,
         backend="hydra",
+        tenant_id=tenant_id,
     )
     entity_templates: dict[str, str] = {}
     for label, spec in entities.items():
@@ -182,23 +222,51 @@ def mcp_tool_descriptors(
     *,
     ontology_version: str,
     tenant_id: str,
-    backend: str,
+    stores: Sequence[Mapping[str, Any]],
     allowed_entity_types: Sequence[str],
     allowed_relationship_types: Sequence[str],
 ) -> dict[str, Any]:
-    """``mcp_tool_descriptors`` root including ``tenant_id`` (tool schemas later M1)."""
-    root = artifact_root(
-        ontology_version=ontology_version,
-        tenant_id=tenant_id,
-        backend=backend,
-    )
+    """Tenant-unit ``mcp_tool_descriptors`` with ``stores[]`` (``store_id``·``backend``·``hosts``)."""
+    if not tenant_id or not isinstance(tenant_id, str):
+        raise ValueError("tenant_id must be a non-empty string")
+    if not ontology_version or not isinstance(ontology_version, str):
+        raise ValueError("ontology_version must be a non-empty string")
+    if not isinstance(stores, Sequence) or isinstance(stores, (str, bytes)):
+        raise ValueError("stores must be a sequence of store descriptors")
+    stores_out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in stores:
+        if not isinstance(entry, Mapping):
+            raise ValueError("each stores[] entry must be a mapping")
+        store_id = entry.get("store_id")
+        backend = entry.get("backend")
+        if not isinstance(store_id, str) or not store_id:
+            raise ValueError("stores[].store_id must be a non-empty string")
+        if store_id in seen:
+            raise ValueError(f"duplicate stores[].store_id: {store_id!r}")
+        seen.add(store_id)
+        if backend not in ("hydra", "puppy"):
+            raise ValueError("stores[].backend must be 'hydra' or 'puppy'")
+        stores_out.append(
+            {
+                "store_id": store_id,
+                "backend": backend,
+                "hosts": normalize_hosts(entry.get("hosts")),
+            }
+        )
+    stores_out.sort(key=lambda item: item["store_id"])
     return {
-        **root,
+        "ontology_version": ontology_version,
+        "tenant_id": tenant_id,
+        "stores": stores_out,
         "allowed_entity_types": list(allowed_entity_types),
         "allowed_relationship_types": list(allowed_relationship_types),
         "filter_operators": ["eq"],
         "tools": list(_MCP_TOOLS),
     }
+
+
+tenant_mcp_tool_descriptors = mcp_tool_descriptors
 
 
 _CANONICAL_TO_PUPPY_TYPE: dict[str, str] = {
@@ -232,18 +300,20 @@ def _mapped_fields(
 def puppy_schema(
     *,
     ontology_version: str,
-    tenant_id: str,
+    store_id: str,
     sources: Sequence[Mapping[str, Any]],
     entity_mappings: Mapping[str, Mapping[str, Any]],
     relationship_mappings: Mapping[str, Mapping[str, Any]],
     entity_index: Mapping[str, Mapping[str, Any]],
     relationship_index: Mapping[str, Mapping[str, Any]],
+    tenant_id: str | None = None,
 ) -> dict[str, Any]:
     """Assemble ``puppy_schema.json`` for ``backend: puppy`` (DESIGN §3)."""
     root = artifact_root(
         ontology_version=ontology_version,
-        tenant_id=tenant_id,
+        store_id=store_id,
         backend="puppy",
+        tenant_id=tenant_id,
     )
 
     catalog: list[dict[str, str]] = []

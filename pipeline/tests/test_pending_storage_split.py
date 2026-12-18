@@ -35,6 +35,7 @@ def _meta() -> BatchMeta:
 def _pilot_schema() -> dict[str, Any]:
     return extract_schema(
         ontology_version="0.1.0",
+        store_id="hydra",
         tenant_id="demo",
         entities=[
             {

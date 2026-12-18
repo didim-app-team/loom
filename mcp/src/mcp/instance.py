@@ -98,10 +98,30 @@ def _non_empty_str(raw: Mapping[str, Any], field: str) -> str:
     return value
 
 
+def _backend_from_descriptors(raw: Mapping[str, Any]) -> str:
+    """As-Is pin still needs one backend; derive from single ``stores[]`` when omitted."""
+    backend = raw.get("backend")
+    if isinstance(backend, str) and backend:
+        return backend
+    stores = raw.get("stores")
+    if isinstance(stores, Sequence) and not isinstance(stores, (str, bytes, bytearray)):
+        if len(stores) == 1 and isinstance(stores[0], Mapping):
+            derived = stores[0].get("backend")
+            if isinstance(derived, str) and derived:
+                return derived
+        if len(stores) > 1:
+            raise McpInstanceError(
+                "multi-store mcp_tool_descriptors need M8 pin; "
+                "As-Is accepts a single store only",
+                error="multi_instance_rejected",
+            )
+    raise McpInstanceError("backend must be a non-empty string")
+
+
 def _pin_from_descriptors(raw: Mapping[str, Any]) -> McpPin:
     tenant_id = _non_empty_str(raw, "tenant_id")
     ontology_version = _non_empty_str(raw, "ontology_version")
-    backend = _non_empty_str(raw, "backend")
+    backend = _backend_from_descriptors(raw)
     if backend not in _ALLOWED_BACKENDS:
         raise McpInstanceError(
             f"backend must be one of {sorted(_ALLOWED_BACKENDS)} (got {backend!r})"
@@ -148,7 +168,9 @@ def _require_str_list(raw: Mapping[str, Any], field: str) -> list[str]:
 
 def _looks_like_version_map(raw: Mapping[str, Any]) -> bool:
     """True when payload is {version: descriptors, ...} instead of one envelope."""
-    if "tenant_id" in raw and "ontology_version" in raw and "backend" in raw:
+    if "tenant_id" in raw and "ontology_version" in raw and (
+        "backend" in raw or "stores" in raw
+    ):
         return False
     if not raw:
         return False
@@ -159,6 +181,6 @@ def _looks_like_version_map(raw: Mapping[str, Any]) -> bool:
         isinstance(v, Mapping)
         and "tenant_id" in v
         and "ontology_version" in v
-        and "backend" in v
+        and ("backend" in v or "stores" in v)
         for v in nested
     )

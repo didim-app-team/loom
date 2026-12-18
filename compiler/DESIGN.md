@@ -11,6 +11,7 @@
 | **M6** | 새 레이아웃 로드·`store_id`·버전 핀 검증·테넌트 MCP descriptors 구현 |
 | **M6 (입력)** | `compiler.load.load_tenant` — `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` 일괄 로드 (`TenantInputs`) |
 | **M6 (버전 핀)** | `load_tenant`: store `ontology_version` ≠ ontology SSOT → `ValueError` (부분 로드 없음) |
+| **M6 (산출물)** | `compile_tenant` / `artifact_root(store_id)` · tenant `mcp_tool_descriptors.stores[]`+`hosts`; Cypher `$tenant_id`·hosts 검증·descriptor entity detail은 후속 |
 
 ## 역할
 
@@ -102,19 +103,22 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 | `load_catalog(path)` | 단일 store `catalog.yaml` |
 | `load_tenant(tenant_dir)` | `ontology.yaml` + `stores/*/catalog.yaml` → `TenantInputs` |
 
-`load_tenant` 검증: `ontology.yaml`·`stores/<store_id>/catalog.yaml` 존재, catalog `store_id` == 디렉터리명, 선택 `tenant_id` 메타 == `tenants/<id>`, **store `ontology_version` == ontology SSOT**(문자열 완전 일치). `hosts`·산출물 발행은 후속 M6 체크리스트.
+`load_tenant` 검증: `ontology.yaml`·`stores/<store_id>/catalog.yaml` 존재, catalog `store_id` == 디렉터리명, 선택 `tenant_id` 메타 == `tenants/<id>`, **store `ontology_version` == ontology SSOT**(문자열 완전 일치).
 
-## As-Is API (compile; M6 후속 교체)
+## Compile API
 
-현행 `compile_artifacts` / `id_keys.merge_*` / `artifact_root`는 아직 **단일 catalog** 호출 모델. 입력 로드는 위 `load_tenant`로 전환됨.
+| 함수 | 역할 |
+|------|------|
+| `compile_artifacts(ontology, catalog)` | **단일 스토어** 산출물 + 그 스토어만 담은 테넌트 MCP envelope (`stores` 길이 1) |
+| `compile_tenant(TenantInputs)` | 전 스토어 산출물(`stores.<id>.*`) + 테넌트 MCP (`stores[]`·`hosts` 필수) |
 
-| 영역 | As-Is | To-Be (M6) |
-|------|-------|------------|
-| 스코프 키 | `tenant_id` in MERGE | `store_id` |
-| `artifact_root` | `tenant_id` 필수 | `store_id` 필수 (`tenant_id` 선택 메타) |
-| `hosts` 검증 | 없음 | 위 「검증」 |
-| 입력 | 단일 catalog 경로 수동 조합 | `load_tenant` → ontology + stores |
-| MCP descriptors | 단일 `backend` | `stores[]` + `hosts` |
+| 영역 | 현재 | 후속 M6 |
+|------|------|---------|
+| `artifact_root` | `store_id` 필수 · `backend` · 선택 `tenant_id` | — |
+| MCP descriptors | `stores[]` + `hosts` (루트 `backend` 없음) | `entities`/`relationships` detail |
+| Cypher MERGE 스코프 | 아직 `$tenant_id` | `$store_id` |
+| `hosts` 검증 | `compile_tenant`에서 존재·정렬만 | ⊆ 온톨로지·엔드포인트·커버리지 |
+| extract 범위 | 온톨로지 전체 | 스토어 `hosts`만 |
 
 ## Commands
 
