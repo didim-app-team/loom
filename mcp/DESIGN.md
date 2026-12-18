@@ -12,7 +12,7 @@ descriptors 산출: [compiler/DESIGN.md](../compiler/DESIGN.md) (M6).
 |------|------|
 | **M5** | 본 문서 = **To-Be 정본**. 실행 엔진 미구현 |
 | **M6–M7** | compiler·pipeline이 멀티 스토어·`store_id`를 따름. MCP `search_entities` loom/exact 스코프 = **`store_id`** (As-Is 단일 스토어). `run_cypher` Hydra 주입은 아직 `tenant_id`(→ M8) |
-| **M8** | `mcp/engine` 구현. 도구 진입점은 엔진만 호출 |
+| **M8** | `mcp/engine` 골격·플래너·bind join 실행기 착수. 도구 진입점 전면 위임·As-Is `cypher.py` 폐기는 후속 |
 
 **As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version, backend)` · 단일 `GraphCypherClient` · `run_cypher` Hydra 가드 속성명 `tenant_id`. `search_entities`는 `as_is_store_id`로 loom/exact에 `store_id` 전달. To-Be(M8)에서 cypher 주입·멀티 스토어 라우팅 교체.
 
@@ -481,12 +481,12 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 
 - [x] `cypher_ir`: Core IR + `to_cypher` · 좁은 파서(`parse.py`) + `unsupported_cypher` reject (§14.1 픽스처)
 - [x] IR visitor 가드 (`guard.py`: 온톨로지·무가드 raw·`reserved_param`·LIMIT/depth; 쓰기/CALL은 parse reject); As-Is `cypher.py` 위임은 engine 착수 시
-- [ ] `engine` 골격 + `StoreClient` fake
-- [ ] planner: IR → Fragment + `output_slots`; 단일 스토어 = 1조각; 경계에서만 분할
-- [ ] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)`
-- [ ] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음)
-- [ ] `reserved_param` · OPTIONAL 빈 키/미매칭 · 중복 hosts 병합
-- [ ] Hydra `store_id` 주입 (As-Is `tenant_id` 제거)
+- [x] `engine` 골격 + `StoreClient` protocol (테스트 Fake)
+- [x] planner: IR → Fragment + `output_slots`; 동일 스토어 푸시다운 1조각; 경계에서만 분할 (`produces`/`consumes`=`id_keys`)
+- [x] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)`
+- [x] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음)
+- [ ] `reserved_param`(executor 진입 거부 완료) · OPTIONAL 빈 키/미매칭 · 중복 hosts 병합
+- [x] Hydra 조각 `store_id` 주입 (`Fragment.to_cypher`; As-Is `cypher.py` `tenant_id` 경로 잔존 → 도구 위임 시 제거)
 - [ ] Puppy loom 경로 거부 유지
 - [ ] 가드/reject 회귀 + dart 2-store fixture
 - [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
