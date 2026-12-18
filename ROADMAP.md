@@ -172,7 +172,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 **전제 (①):** openCypher **Core IR** + 명시적 reject 가드로 **분할·병합·unparse 계약**을 먼저 고정한다. 정규식 가드/`cypher.py` As-Is는 Core IR로 교체. ANTLR·Scala front-end·전체 스펙 AST 직접 rewrite는 기본 경로 아님 — [mcp/DESIGN.md](mcp/DESIGN.md) §2.1.
 
 - [x] Core IR 스키마: MATCH · OPTIONAL MATCH · WHERE · WITH · RETURN · UNWIND(최소) · 비교/논리식 · `$param`/리터럴; 노드마다 `to_cypher()`
-- [ ] 파서: 좁은 렉서+재귀하강(또는 동등) → Core IR; 미지원 구문 → `unsupported_cypher` **명시적 reject** (부분 파싱으로 조용히 통과 금지)
+- [x] 파서: 좁은 렉서+재귀하강(또는 동등) → Core IR; 미지원 구문 → `unsupported_cypher` **명시적 reject** (부분 파싱으로 조용히 통과 금지)
 - [ ] 온톨로지 가드 = Core IR visitor (라벨·관계·속성 ⊆ 온톨로지; 쓰기/CALL 등 reject; LIMIT/depth 주입)
 - [ ] `mcp/engine`: Core IR 위 동일 스토어 푸시다운 · 경계 bind join · `id_keys` 해시 조인·다홉; 조각별 `to_cypher()` 후 스토어 실행
 - [ ] UNION-only 교차 결과 금지; 도구 진입점은 엔진만 호출
@@ -181,7 +181,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [ ] `max_intermediate_rows` 초과 → `intermediate_limit_exceeded` (부분 결과 없음)
 - [ ] 예약 params `store_id`/`bindings`/`tenant_id` → `reserved_param`; OPTIONAL = left bind join(빈 키·미매칭 시 왼쪽 유지)
 - [ ] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected`
-- [ ] `cypher_ir/parse.py` 첫 픽스처 8종 ([mcp/DESIGN.md](mcp/DESIGN.md) §14.1)
+- [x] `cypher_ir/parse.py` 첫 픽스처 8종 ([mcp/DESIGN.md](mcp/DESIGN.md) §14.1)
 - [ ] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
 - [ ] 계약 테스트: 단일 스토어 round-trip · 2-store bind join · reject 목록 · dart fixture
 - [ ] (관측) DART/테넌트 쿼리셋 **미지원 비율·파서 지연** 기록 — ② 전환 트리거 입력
