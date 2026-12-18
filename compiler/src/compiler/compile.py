@@ -101,7 +101,7 @@ def compile_artifacts(
         )
 
     store_id = _require_str(catalog, "store_id")
-    # Cypher still binds $tenant_id until the later M6 template checklist.
+    # MERGE Cypher binds $store_id (tenant_id remains optional artifact meta).
     tenant_id = _require_str(catalog, "tenant_id")
     backend = catalog.get("backend")
     if backend not in ("hydra", "puppy"):

@@ -229,8 +229,8 @@ def test_run_hydra_pre_er_routes_pending_and_ok() -> None:
         meta=_meta(),
         llm=None,
         pending_review_template=(
-            "MERGE (p:PendingReview {fingerprint: $fingerprint, tenant_id: $tenant_id})\n"
-            "SET p += $properties, p.tenant_id = $tenant_id"
+            "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\n"
+            "SET p += $properties, p.store_id = $store_id"
         ),
     )
     assert len(out.ok_entities) == 1
