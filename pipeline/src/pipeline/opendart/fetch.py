@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from pipeline.fetch_source import FetchSourceError, HttpJsonGetter
+from pipeline.opendart.keys import organization_ext_id, person_ext_id
 
 OPENDART_BASE = "https://opendart.fss.or.kr/api"
 _EMPTY_STATUS = "013"
@@ -69,7 +70,7 @@ def documents_from_opendart(
                 "text": text,
                 "fields": {
                     "type": "Organization",
-                    "ext_id": corp_code,
+                    "ext_id": organization_ext_id(corp_code),
                     "name": org_name,
                 },
             }
@@ -90,7 +91,8 @@ def documents_from_opendart(
         birth = str(row.get("birth_ym") or "").strip()
         if not nm:
             continue
-        ext_id = f"{corp_code}:{nm}:{birth}"
+        ext_id = person_ext_id(corp_code, nm, birth)
+        org_ext = organization_ext_id(corp_code)
         docs.append(
             {
                 "source_id": f"opendart:exctv:{ext_id}",
@@ -107,7 +109,7 @@ def documents_from_opendart(
                     "from_type": "Person",
                     "to_type": "Organization",
                     "from_keys": {"ext_id": ext_id},
-                    "to_keys": {"ext_id": corp_code},
+                    "to_keys": {"ext_id": org_ext},
                 },
             }
         )
