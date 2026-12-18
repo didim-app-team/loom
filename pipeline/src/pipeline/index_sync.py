@@ -1,7 +1,7 @@
 """Index sync watermark via ``source_version`` / ``updated_at`` — failure → replay.
 
 Postgres ``loom.nodes`` rows already carry these meta fields (ARCHITECTURE §5.5).
-This module plans which upsert intents still need apply, advances a tenant cursor
+This module plans which upsert intents still need apply, advances a store cursor
 only through successful writes, and replays the remainder after a partial failure.
 """
 
@@ -16,14 +16,14 @@ Writer = Callable[[IndexRecord], None]
 
 
 class IndexSyncError(ValueError):
-    """Invalid sync meta or tenant mismatch."""
+    """Invalid sync meta or store mismatch."""
 
 
 @dataclass(frozen=True)
 class IndexSyncCursor:
-    """Last successfully applied index watermark for a tenant."""
+    """Last successfully applied index watermark for a store."""
 
-    tenant_id: str
+    store_id: str
     source_version: str | None = None
     updated_at: str | None = None
 
@@ -85,9 +85,9 @@ def plan_index_sync(
     skipped: list[IndexRecord] = []
 
     for record in records:
-        if record.tenant_id != cursor.tenant_id:
+        if record.store_id != cursor.store_id:
             raise IndexSyncError(
-                f"tenant mismatch: record {record.tenant_id!r} vs cursor {cursor.tenant_id!r}"
+                f"store mismatch: record {record.store_id!r} vs cursor {cursor.store_id!r}"
             )
         meta = _record_meta(record)
 
@@ -123,10 +123,10 @@ def advance_cursor(
             best = meta
             best_sv = record.source_version
             best_ua = record.updated_at
-    if cursor.tenant_id and any(r.tenant_id != cursor.tenant_id for r in applied):
-        raise IndexSyncError("cannot advance cursor across tenants")
+    if cursor.store_id and any(r.store_id != cursor.store_id for r in applied):
+        raise IndexSyncError("cannot advance cursor across stores")
     return IndexSyncCursor(
-        tenant_id=cursor.tenant_id,
+        store_id=cursor.store_id,
         source_version=best_sv,
         updated_at=best_ua,
     )

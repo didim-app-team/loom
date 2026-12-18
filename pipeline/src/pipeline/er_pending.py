@@ -15,7 +15,7 @@ class ErPendingRecord:
     id: str
     label: str
     reason: str
-    tenant_id: str
+    store_id: str
     status: str
     run_id: str
     ontology_version: str
@@ -25,6 +25,7 @@ class ErPendingRecord:
     candidate_scores: list[dict[str, Any]]
     created_at: str
     write_intent: dict[str, Any] = field(default_factory=dict)
+    tenant_id: str | None = None
 
 
 def make_er_pending(
@@ -48,7 +49,7 @@ def make_er_pending(
     props = dict(properties)
     scores = [dict(s) for s in (candidate_scores or ())]
     nodes_row = {
-        "tenant_id": meta.tenant_id,
+        "store_id": meta.store_id,
         "id": entity_id,
         "label": label,
         "name": props.get("name"),
@@ -62,7 +63,7 @@ def make_er_pending(
         "source_id": source_id,
     }
     er_row = {
-        "tenant_id": meta.tenant_id,
+        "store_id": meta.store_id,
         "id": entity_id,
         "reason": reason,
         "candidate_scores": scores,
@@ -78,7 +79,7 @@ def make_er_pending(
         id=entity_id,
         label=label,
         reason=reason,
-        tenant_id=meta.tenant_id,
+        store_id=meta.store_id,
         status="Pending",
         run_id=meta.run_id,
         ontology_version=meta.ontology_version,
@@ -88,4 +89,5 @@ def make_er_pending(
         candidate_scores=scores,
         created_at=created,
         write_intent=write_intent,
+        tenant_id=meta.tenant_id,
     )

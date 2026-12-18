@@ -47,18 +47,19 @@ def _schema() -> dict[str, Any]:
 def _meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-review-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v1",
         started_at="2026-12-15T12:00:00Z",
+        tenant_id="demo",
     )
 
 
 def test_list_queries_keep_storages_split() -> None:
     cypher = build_pending_review_list_cypher()
     assert "PendingReview" in cypher
-    assert "tenant_id" in cypher
+    assert "store_id" in cypher
     assert "loom.er_pending" not in cypher
 
     sql = build_er_pending_list_sql()
@@ -159,7 +160,7 @@ def test_promote_pending_review_requires_corrected_entity() -> None:
         entity={
             "type": "Person",
             "properties": {"ext_id": "p-fixed", "name": "Fixed"},
-            "tenant_id": "demo",
+            "store_id": "hydra",
             "source_id": "doc-1",
         },
     )
@@ -212,7 +213,7 @@ def test_cli_list_json_and_promote_er(capsys: pytest.CaptureFixture[str]) -> Non
         ],
         "meta": {
             "run_id": meta.run_id,
-            "tenant_id": meta.tenant_id,
+            "store_id": meta.store_id,
             "ontology_version": meta.ontology_version,
             "backend": meta.backend,
             "source_version": meta.source_version,
@@ -268,7 +269,7 @@ def test_cli_reject_pending_review(capsys: pytest.CaptureFixture[str]) -> None:
         "er_pending": [],
         "meta": {
             "run_id": meta.run_id,
-            "tenant_id": meta.tenant_id,
+            "store_id": meta.store_id,
             "ontology_version": meta.ontology_version,
             "backend": meta.backend,
             "source_version": meta.source_version,

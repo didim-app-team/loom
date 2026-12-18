@@ -202,7 +202,7 @@ def plan_active_merge(
         entity_batches[label] = ActiveMergeBatch(
             label=label,
             cypher=str(entity_tmpls[label]),
-            params={"tenant_id": meta.tenant_id, "rows": rows},
+            params={"store_id": meta.store_id, "rows": rows},
             storage=STORAGE_HYDRA_ACTIVE,
             kind="entity",
         )
@@ -249,7 +249,7 @@ def plan_active_merge(
         relationship_batches[rel_type] = ActiveMergeBatch(
             label=rel_type,
             cypher=str(rel_tmpls[rel_type]),
-            params={"tenant_id": meta.tenant_id, "rows": rows},
+            params={"store_id": meta.store_id, "rows": rows},
             storage=STORAGE_HYDRA_ACTIVE,
             kind="relationship",
         )

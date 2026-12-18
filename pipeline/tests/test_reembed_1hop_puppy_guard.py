@@ -55,22 +55,24 @@ def _schema() -> dict[str, Any]:
 def _hydra_meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v2",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
 
 
 def _puppy_meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="puppy",
         source_version="src-v1",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
 
 
@@ -89,19 +91,19 @@ def _graph() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     person = {
         "type": "Person",
         "properties": {"ext_id": "p-1", "name": "Ada"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     other = {
         "type": "Person",
         "properties": {"ext_id": "p-2", "name": "Bob"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     org = {
         "type": "Organization",
         "properties": {"ext_id": "o-1", "name": "Acme"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     rel = {
@@ -111,7 +113,7 @@ def _graph() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         "to_type": "Organization",
         "to_keys": {"ext_id": "o-1"},
         "properties": {},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     return [person, other, org], [rel]
@@ -146,7 +148,7 @@ def test_reembed_affected_only_indexes_targets_with_full_1hop_context() -> None:
     entities[2] = {
         "type": "Organization",
         "properties": {"ext_id": "o-1", "name": "Acme Renamed"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     embedder = _FakeEmbedder()

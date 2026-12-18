@@ -19,7 +19,7 @@ from pipeline.types import BatchMeta, PendingReviewRecord
 
 PENDING_REVIEW_LIST_CYPHER = (
     "MATCH (p:PendingReview)\n"
-    "WHERE p.tenant_id = $tenant_id\n"
+    "WHERE p.store_id = $store_id\n"
     "RETURN p.fingerprint AS fingerprint, p.reason AS reason, p.raw_type AS raw_type,\n"
     "       p.payload AS payload, p.source_id AS source_id, p.created_at AS created_at,\n"
     "       p.run_id AS run_id, p.ontology_version AS ontology_version\n"
@@ -27,11 +27,11 @@ PENDING_REVIEW_LIST_CYPHER = (
 )
 
 ER_PENDING_LIST_SQL = (
-    "SELECT e.tenant_id, e.id, e.reason, e.candidate_scores, e.run_id, e.created_at,\n"
+    "SELECT e.store_id, e.id, e.reason, e.candidate_scores, e.run_id, e.created_at,\n"
     "       n.label, n.name, n.status, n.source_version, n.ontology_version\n"
     "FROM loom.er_pending e\n"
-    "JOIN loom.nodes n ON n.tenant_id = e.tenant_id AND n.id = e.id\n"
-    "WHERE e.tenant_id = %s AND n.status = 'Pending'\n"
+    "JOIN loom.nodes n ON n.store_id = e.store_id AND n.id = e.id\n"
+    "WHERE e.store_id = %s AND n.status = 'Pending'\n"
     "ORDER BY e.created_at"
 )
 
@@ -122,7 +122,7 @@ def _clear_pending_review(fingerprint: str) -> dict[str, Any]:
     return {
         "storage": STORAGE_PENDING_REVIEW,
         "cypher": (
-            "MATCH (p:PendingReview {fingerprint: $fingerprint, tenant_id: $tenant_id})\n"
+            "MATCH (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\n"
             "DETACH DELETE p"
         ),
         "params": {"fingerprint": fingerprint},
@@ -261,11 +261,12 @@ def records_from_snapshot(
     meta_raw = dict(snapshot["meta"])
     meta = BatchMeta(
         run_id=str(meta_raw["run_id"]),
-        tenant_id=str(meta_raw["tenant_id"]),
+        store_id=str(meta_raw["store_id"]),
         ontology_version=str(meta_raw["ontology_version"]),
         backend=str(meta_raw["backend"]),
         source_version=str(meta_raw["source_version"]),
         started_at=str(meta_raw["started_at"]),
+        tenant_id=str(meta_raw["tenant_id"]) if meta_raw.get("tenant_id") else None,
     )
     schema = dict(snapshot.get("schema") or {})
     pending_reviews: list[PendingReviewRecord] = []
@@ -290,11 +291,12 @@ def records_from_snapshot(
                 raw_type=rec.raw_type,
                 payload=rec.payload,
                 run_id=rec.run_id,
-                tenant_id=rec.tenant_id,
+                store_id=rec.store_id,
                 ontology_version=rec.ontology_version,
                 source_id=rec.source_id,
                 created_at=rec.created_at,
                 write_intent={**rec.write_intent, "fingerprint": fp},
+                tenant_id=rec.tenant_id,
             )
 
     er_pending: list[ErPendingRecord] = []

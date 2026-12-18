@@ -16,7 +16,7 @@ STORAGE_LOOM_INDEX = "loom_index"
 class IndexRecord:
     id: str
     label: str
-    tenant_id: str
+    store_id: str
     status: str
     context_text: str
     embedding: list[float]
@@ -240,7 +240,7 @@ def index_entities_with_embeddings(
         )
         embedding = embed_text(context, embedder=embedder)
         row = {
-            "tenant_id": meta.tenant_id,
+            "store_id": meta.store_id,
             "id": entity_id,
             "label": label,
             "name": props.get("name"),
@@ -261,7 +261,7 @@ def index_entities_with_embeddings(
             IndexRecord(
                 id=entity_id,
                 label=label,
-                tenant_id=meta.tenant_id,
+                store_id=meta.store_id,
                 status=status,
                 context_text=context,
                 embedding=embedding,

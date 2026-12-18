@@ -96,11 +96,11 @@ def test_run_pilot_batch_once_stamps_meta_and_counts() -> None:
     )
     assert isinstance(obs, BatchObservation)
     assert obs.meta.run_id == "run-pilot-1"
-    assert obs.meta.tenant_id == "demo"
+    assert obs.meta.store_id == "hydra"
     assert obs.meta.ontology_version == PILOT_ONTOLOGY_VERSION
     assert obs.meta.backend == "hydra"
     assert obs.meta.source_version == "fixture-v1"
-    assert schema["tenant_id"] == "demo"
+    assert schema["store_id"] == "hydra"
     assert obs.ok_entity_count == 2
     assert obs.ok_relationship_count == 1
     assert obs.schema_pending_count == 0

@@ -48,7 +48,13 @@ def run_hydra_pre_er(
         raise ValueError("run_hydra_pre_er requires backend='hydra'")
     if schema.get("backend") not in (None, "hydra"):
         raise ValueError("extract_schema backend must be hydra")
-    if schema.get("tenant_id") and schema["tenant_id"] != meta.tenant_id:
+    if schema.get("store_id") and schema["store_id"] != meta.store_id:
+        raise ValueError("schema.store_id must match batch store_id")
+    if (
+        schema.get("tenant_id")
+        and meta.tenant_id is not None
+        and schema["tenant_id"] != meta.tenant_id
+    ):
         raise ValueError("schema.tenant_id must match batch tenant_id")
     if (
         schema.get("ontology_version")
@@ -123,13 +129,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     schema = artifacts["extract_schema"]
     templates = artifacts.get("hydra_load_templates") or {}
     docs = load_ingest_jsonl(args.ingest)
+    store_id = str(catalog.get("store_id") or args.backend)
     meta = BatchMeta(
         run_id=args.run_id,
-        tenant_id=args.tenant_id,
+        store_id=store_id,
         ontology_version=args.ontology_version,
         backend=args.backend,
         source_version=args.source_version,
         started_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        tenant_id=args.tenant_id,
     )
     result = run_hydra_pre_er(
         docs,

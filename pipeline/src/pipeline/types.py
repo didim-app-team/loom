@@ -8,14 +8,19 @@ from typing import Any, Protocol
 
 @dataclass(frozen=True)
 class BatchMeta:
-    """ARCHITECTURE §5.1 batch metadata."""
+    """ARCHITECTURE §5.1 batch metadata.
+
+    ``store_id`` is the Hydra/PG write scope. ``tenant_id`` is optional
+    membership meta for observation/logs (not a graph/PG isolation key).
+    """
 
     run_id: str
-    tenant_id: str
+    store_id: str
     ontology_version: str
     backend: str
     source_version: str
     started_at: str
+    tenant_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -55,11 +60,12 @@ class PendingReviewRecord:
     raw_type: str
     payload: dict[str, Any]
     run_id: str
-    tenant_id: str
+    store_id: str
     ontology_version: str
     source_id: str
     created_at: str
     write_intent: dict[str, Any] = field(default_factory=dict)
+    tenant_id: str | None = None
 
 
 @dataclass

@@ -94,7 +94,7 @@ def normalize_extract(
             {
                 "type": ent.type,
                 "properties": dict(ent.properties),
-                "tenant_id": meta.tenant_id,
+                "store_id": meta.store_id,
                 "source_id": source_id,
             }
         )
@@ -145,7 +145,7 @@ def normalize_extract(
                 "to_type": rel.to_type,
                 "to_keys": dict(rel.to_keys),
                 "properties": dict(rel.properties),
-                "tenant_id": meta.tenant_id,
+                "store_id": meta.store_id,
                 "source_id": source_id,
             }
         )

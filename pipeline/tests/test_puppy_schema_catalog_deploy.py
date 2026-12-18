@@ -21,17 +21,19 @@ from pipeline.types import BatchMeta
 def _meta(*, backend: str = "puppy") -> BatchMeta:
     return BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="puppy",
         ontology_version="0.1.0",
         backend=backend,
         source_version="sv-1",
         started_at="2026-12-15T23:00:00Z",
+        tenant_id="demo",
     )
 
 
 def _compiled_schema() -> dict[str, Any]:
     return {
         "ontology_version": "0.1.0",
+        "store_id": "puppy",
         "tenant_id": "demo",
         "backend": "puppy",
         "catalog": [
@@ -115,7 +117,7 @@ def test_inject_catalog_jdbc_replaces_secret_ref() -> None:
     ]
     assert "secret_ref" not in out["catalog"][0]
     # compiler envelope kept for validation; graph payload strips later
-    assert out["tenant_id"] == "demo"
+    assert out["store_id"] == "puppy"
     assert out["node"][0]["label"] == "Person"
 
 
