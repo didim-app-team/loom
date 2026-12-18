@@ -15,6 +15,7 @@
 | **M6 (store_id Cypher)** | hydra MERGE/PendingReview 템플릿 `$store_id` (구 `$tenant_id` 바인딩 제거) |
 | **M6 (extract hosts)** | hydra `extract_schema`/`hydra_load_templates` = store `hosts`; 출력 키 정렬 |
 | **M6 (hosts)** | `validate_store_hosts` (⊆ 온톨로지·엔드포인트·Puppy mappings) · `validate_hosts_coverage` (전 타입 ≥1 스토어) — `compile_*` 진입 |
+| **M6 (golden)** | `compiler/tests/goldens` — demo/dart `compile_tenant` + 복합 `id_keys` `compile_artifacts` (`test_compile_goldens`) |
 
 ## 역할
 
@@ -123,6 +124,7 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 | Cypher MERGE 스코프 | `$store_id` (artifact meta `tenant_id` 선택) | — |
 | `hosts` 검증 | `validate_store_hosts` + `validate_hosts_coverage` — `compile_*` 진입 | — |
 | extract 범위 | 스토어 `hosts`만 · 타입/속성 키 정렬(결정적) | — |
+| golden | `tests/goldens/*.json` ↔ `compile_tenant` / 복합 id_keys | — |
 
 ## Commands
 
@@ -131,4 +133,5 @@ uv venv .venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 pytest compiler/tests
+# golden drift → regenerate compiler/tests/goldens/*.json then re-run
 ```

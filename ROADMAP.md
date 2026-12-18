@@ -154,7 +154,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] `hosts` 검증: ⊆ 온톨로지 · 관계 호스팅 ⇒ 양 끝 entity 호스팅 · 전 타입 최소 1 스토어 · Puppy 호스팅 타입마다 mappings — `validate_store_hosts` / `validate_hosts_coverage` (2026-12-18)
 - [x] hydra `extract_schema` 범위 = 스토어 `hosts`; `artifact_root`에 `store_id` 필수; 출력 정렬(결정적) (2026-12-18)
 - [x] hydra 템플릿 스코프 키 = `store_id` (구 `tenant_id` 속성 바인딩 제거) — `id_keys` MERGE `$store_id` (2026-12-18)
-- [ ] golden / pytest 갱신
+- [x] golden / pytest 갱신 — `compiler/tests/goldens` + `test_compile_goldens` (demo/dart/`store_id`·복합 id_keys) (2026-12-18)
 
 ## M7 — pipeline · Argo · `loom` → `store_id`
 
