@@ -106,7 +106,7 @@ def test_active_merge_params_bind_store_id() -> None:
                 "Person": (
                     "UNWIND $rows AS row\n"
                     "MERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\n"
-                    "SET n += row.properties, n.store_id = $store_id"
+                    "SET n += row.keys, n += row.properties, n.store_id = $store_id"
                 )
             },
             "relationships": {},

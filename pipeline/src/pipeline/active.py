@@ -145,10 +145,16 @@ def _entity_row(
     *,
     schema: Mapping[str, Any],
 ) -> dict[str, Any]:
+    from pipeline.loom_index import entity_graph_props
+
     props = dict(confirmed.entity.get("properties") or {})
     label = str(confirmed.entity["type"])
     keys = _keys_from_properties(label, props, schema=schema)
-    return {"keys": keys, "properties": props}
+    # Graph SET payload = id_keys + ontology load props only (MCP exact/bind).
+    return {
+        "keys": keys,
+        "properties": entity_graph_props(label, props, schema=schema),
+    }
 
 
 def _relationship_row(

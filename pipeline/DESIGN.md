@@ -7,7 +7,7 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 | 시점 | 내용 |
 |------|------|
 | **M5** | 계약·경로 문서만. 런타임은 구 `tenant_id`·`tenants/<id>/catalog.yaml` As-Is |
-| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Argo 파라미터·경로·Active 그래프 props 잔여 |
+| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). `loom.nodes.id_keys` jsonb → MCP `search_entities.keys` (완료). Active 그래프에 `id_keys`·적재 props 기록 (완료). Argo 파라미터·경로 잔여 |
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
 
@@ -239,6 +239,7 @@ CREATE TABLE loom.er_pending (
 ## Hydra 적재
 
 - 템플릿의 `store_id`·복합 `id_keys` 바인딩을 그대로 사용 (`compiler` `hydra_load_templates`, M6+)
+- Active 노드 `SET n += row.keys, n += row.properties` — 온톨로지 `id_keys`·적재 props를 그래프 속성으로 기록 (`entity_graph_props`; MCP exact/bind 전제)
 - Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`
 - **확정분만** MERGE: ER `allow_active_merge` → `confirm_from_er`; Pending → `confirm_manual`. 미확정·Rejected 거부
 - `merge_confirmed_then_sync`: MERGE writer 성공 후에만 `apply_index_sync`; MERGE 실패 시 인덱스 전진 없음

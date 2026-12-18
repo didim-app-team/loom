@@ -39,7 +39,7 @@ def test_node_merge_template_single_key() -> None:
     assert cypher == (
         "UNWIND $rows AS row\n"
         "MERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\n"
-        "SET n += row.properties, n.store_id = $store_id"
+        "SET n += row.keys, n += row.properties, n.store_id = $store_id"
     )
 
 
