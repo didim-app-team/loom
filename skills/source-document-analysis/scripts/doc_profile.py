@@ -152,8 +152,11 @@ def summarize(records: Iterable[Mapping[str, Any]], group_key: str,
     out = []
     for g, rs in groups.items():
         ids: Counter[str] = Counter()
+        id_vals: dict[str, set[str]] = {}
         for r in rs:
             ids.update(r.get("ids", {}).keys())
+            for k, v in r.get("ids", {}).items():
+                id_vals.setdefault(k, set()).add(v)
         def n_codes(r):
             a = r.get("attrs", {})
             return sum(v["count"] for k, v in a.items() if not wanted or k in wanted)
@@ -167,6 +170,7 @@ def summarize(records: Iterable[Mapping[str, Any]], group_key: str,
             "tables": rng(r.get("tables") for r in rs),
             "coded_docs": coded,
             "id_coverage": dict(ids),
+            "id_distinct": {k: len(v) for k, v in id_vals.items()},
             "encoding_mismatch": sum(1 for r in rs if r.get("encoding_mismatch")),
         })
     return out
@@ -216,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     print("|---|---:|---|---:|---:|---:|---:|" + "---:|" * len(keys))
     for s in sorted(summarize(recs, "group", code_attrs, a.min_codes), key=lambda s: s["group"]):
         mk = ", ".join(f"{k} {v}" for k, v in s["markup"].items())
-        idc = "".join(f" {s['id_coverage'].get(k, 0)}/{s['n']} |" for k in keys)
+        idc = "".join(f" {s['id_coverage'].get(k, 0)}/{s['n']} (고유 {s['id_distinct'].get(k, 0)}) |" for k in keys)
         print(f"| {s['group']} | {s['n']} | {mk} | {_fmt_rng(s['text_chars'])} | {_fmt_rng(s['tables'])} "
               f"| {s['coded_docs']} | {s['encoding_mismatch']} |{idc}")
     print(f"\nfiles={len(files)} members={len(recs)}", file=sys.stderr)

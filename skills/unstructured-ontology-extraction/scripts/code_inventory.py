@@ -53,7 +53,7 @@ def _code(attrs: str, code_attrs: Iterable[str]) -> str | None:
     return None
 
 
-def cells(text: str, code_attrs: Iterable[str] = ("ACODE", "AUNIT"), value_attr: str = "AUNITVALUE",
+def _cells_in(text: str, code_attrs: Iterable[str] = ("ACODE", "AUNIT"), value_attr: str = "AUNITVALUE",
           skip_tags: Iterable[str] = ("DOCUMENT-NAME",)) -> list[dict[str, str]]:
     code_attrs = tuple(code_attrs)
     out: list[dict[str, str]] = []
@@ -73,7 +73,7 @@ def cells(text: str, code_attrs: Iterable[str] = ("ACODE", "AUNIT"), value_attr:
             if code:
                 coded = True
                 lab = label or (f"[열] {header[i]}" if i < len(header) and header[i] else "")
-                out.append({"code": code, "label": lab, "value": _attr(attrs, value_attr) or val})
+                out.append({"code": code, "label": lab, "value": _attr(attrs, value_attr) or val, "text": val})
             elif val:
                 label = val
         if not coded and sum(1 for t in texts if t) >= 2:
@@ -84,8 +84,31 @@ def cells(text: str, code_attrs: Iterable[str] = ("ACODE", "AUNIT"), value_attr:
         tag, attrs, body = m.groups()
         code = _code(attrs, code_attrs)
         if code and tag.upper() not in skip and tag.upper() not in {"TD", "TH", "TE", "TU"}:
-            out.append({"code": code, "label": "", "value": _attr(attrs, value_attr) or _clean(body)})
+            out.append({"code": code, "label": "", "value": _attr(attrs, value_attr) or _clean(body), "text": _clean(body)})
     return out
+
+
+def _split(text: str, section_re: str | None) -> list[tuple[str, str, str]]:
+    """[(section id, text chunk, section name)]; name = optional regex group 2. No section_re: [('', text, '')]."""
+    if not section_re:
+        return [("", text, "")]
+    marks = list(re.finditer(section_re, text))
+    out = [("", text[: marks[0].start() if marks else len(text)], "")]
+    for i, m in enumerate(marks):
+        name = _clean(m.group(2)) if m.re.groups >= 2 and m.group(2) else ""
+        out.append((m.group(1), text[m.start(): marks[i + 1].start() if i + 1 < len(marks) else len(text)], name))
+    return out
+
+
+def cells(text: str, code_attrs: Iterable[str] = ("ACODE", "AUNIT"), value_attr: str = "AUNITVALUE",
+          skip_tags: Iterable[str] = ("DOCUMENT-NAME",), section_re: str | None = None) -> list[dict[str, str]]:
+    """Coded cells with nearest label, normalized value, display text and section id.
+
+    With section_re (group 1 = section id) the text is split at each marker and every cell
+    is tagged, so codes reused across sections stay distinguishable. Without it, section = ''.
+    """
+    kw = dict(code_attrs=code_attrs, value_attr=value_attr, skip_tags=skip_tags)
+    return [{**c, "section": sid} for sid, chunk, _ in _split(text, section_re) for c in _cells_in(chunk, **kw)]
 
 
 def row_labels(text: str) -> list[str]:
@@ -100,8 +123,14 @@ def row_labels(text: str) -> list[str]:
 def _record(doc_id: str, member: str, data: bytes, group_re: str | None, **kw: Any) -> dict[str, Any]:
     text = _decode(data)
     m = re.search(group_re, text) if group_re else None
-    return {"doc_id": doc_id, "member": member, "group": m.group(1) if m else None,
-            "cells": cells(text, **kw), "labels": row_labels(text)}
+    rec = {"doc_id": doc_id, "member": member, "group": m.group(1) if m else None,
+           "cells": cells(text, **kw), "labels": row_labels(text)}
+    if kw.get("section_re"):
+        parts = _split(text, kw["section_re"])
+        rec["sec_labels"] = {sid: ls for sid, chunk, _ in parts if (ls := row_labels(chunk))}
+        rec["sec_names"] = {sid: name for sid, _, name in parts if name}
+        rec["sec_chars"] = {sid: n for sid, chunk, _ in parts if (n := len(_clean(chunk)))}
+    return rec
 
 
 def inventory_path(path: str, group_re: str | None = None, **kw: Any) -> list[dict[str, Any]]:
@@ -113,11 +142,47 @@ def inventory_path(path: str, group_re: str | None = None, **kw: Any) -> list[di
     return [_record(p.stem, p.name, p.read_bytes(), group_re, **kw)]
 
 
+def _by_section(r: Mapping[str, Any], group_key: str) -> list[Mapping[str, Any]]:
+    secs: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
+    for c in r.get("cells", []):
+        secs[c.get("section", "")].append(c)
+    sec_labels = r["sec_labels"] if "sec_labels" in r else {"": r.get("labels", [])}
+    for sid, ls in sec_labels.items():
+        if ls:
+            secs.setdefault(sid, [])
+    for sid in r.get("sec_chars", {}):  # prose-only sections must not vanish
+        secs.setdefault(sid, [])
+    names = r.get("sec_names", {})
+    return [{group_key: f"{r.get(group_key)} / {sid or '(머리)'}", "cells": cs, "labels": sec_labels.get(sid, []),
+             "name": names.get(sid, ""), "chars": r.get("sec_chars", {}).get(sid, 0)}
+            for sid, cs in secs.items()]
+
+
+def enum_table(records: Iterable[Mapping[str, Any]], max_values: int = 15,
+               by_section: bool = False) -> dict[tuple[str, str], dict[str, str]]:
+    """Observed value -> display text per (group[/section], code), for coded cells whose value differs from the text.
+
+    The same code name has different value spaces in different forms/sections, so they are never merged.
+    Date/year-month values (6-8 digits) and codes with more than max_values distinct values are skipped.
+    Observations only: not a vendor codebook, never extrapolate to unseen values.
+    """
+    seen: dict[tuple[str, str], dict[str, Counter]] = defaultdict(lambda: defaultdict(Counter))
+    for r in records:
+        for c in r.get("cells", []):
+            v, t = c["value"], c.get("text", c["value"])
+            if v != t and not re.fullmatch(r"\d{6,8}", v):
+                scope = f"{r.get('group')} / {c.get('section') or '(머리)'}" if by_section else str(r.get("group"))
+                seen[(scope, c["code"])][v][t] += 1
+    return {k: {v: ts.most_common(1)[0][0] for v, ts in sorted(vals.items())}
+            for k, vals in sorted(seen.items()) if len(vals) <= max_values}
+
+
 def summarize(records: Iterable[Mapping[str, Any]], group_key: str = "group",
-              max_examples: int = 3) -> list[dict[str, Any]]:
+              max_examples: int = 3, by_section: bool = False) -> list[dict[str, Any]]:
     groups: dict[Any, list[Mapping[str, Any]]] = defaultdict(list)
     for r in records:
-        groups[r.get(group_key)].append(r)
+        for x in (_by_section(r, group_key) if by_section else [r]):
+            groups[x.get(group_key)].append(x)
     out = []
     for g in sorted(groups, key=lambda x: str(x)):
         rs = groups[g]
@@ -137,7 +202,8 @@ def summarize(records: Iterable[Mapping[str, Any]], group_key: str = "group",
                 lab_docs[lab] += 1
         codes = [{"code": k, "label": labels[k].most_common(1)[0][0], "docs": docs[k], "examples": examples[k]}
                  for k in sorted(docs, key=lambda k: (-docs[k], k))]
-        out.append({"group": g, "n": len(rs), "codes": codes,
+        out.append({"group": g, "n": len(rs), "name": next((r["name"] for r in rs if r.get("name")), ""),
+                    "chars": sum(r.get("chars", 0) for r in rs) // max(len(rs), 1), "codes": codes,
                     "labels": [{"label": k, "docs": v} for k, v in sorted(lab_docs.items(), key=lambda kv: (-kv[1], kv[0]))]})
     return out
 
@@ -158,6 +224,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--value-attr", default="AUNITVALUE")
     ap.add_argument("--min-docs", type=int, default=1)
     ap.add_argument("--max-labels", type=int, default=30, help="uncoded row labels per group")
+    ap.add_argument("--section-re", help="regex marking a section start; group 1 = section id")
+    ap.add_argument("--by-section", action="store_true", help="one block per (group, section); needs --section-re")
+    ap.add_argument("--outline", action="store_true",
+                    help="one row per (group, section): n, code count, uncoded label count (implies --by-section)")
+    ap.add_argument("--enums", action="store_true", help="print observed enum value=text pairs per code")
     ap.add_argument("--jsonl", help="write per-document records")
     a = ap.parse_args(argv)
 
@@ -170,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         with open(a.manifest, encoding="utf-8") as f:
             for row in csv.DictReader(f, delimiter="\t"):
                 manifest.setdefault(row[a.id_col], row[a.group_col])
-    kw = {"code_attrs": a.code_attrs.split(","), "value_attr": a.value_attr}
+    kw = {"code_attrs": a.code_attrs.split(","), "value_attr": a.value_attr, "section_re": a.section_re}
     recs = []
     for f in files:
         if Path(f).suffix.lower() not in _TEXT_EXT | {".zip"}:
@@ -183,9 +254,21 @@ def main(argv: list[str] | None = None) -> int:
             for r in recs:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
     want = set(a.groups.split(",")) if a.groups else None
-    for g in summarize(recs):
-        if want and str(g["group"]) not in want:
-            continue
+    if a.enums:
+        print("### enums (observed)\n\n| scope | code | value=text |\n|---|---|---|")
+        for (scope, code), vals in enum_table([r for r in recs if not want or str(r["group"]) in want],
+                                              by_section=a.by_section or a.outline).items():
+            print(f"| {scope} | {code} | {_cell(' · '.join(f'{v}={t}' for v, t in vals.items()))} |")
+        print()
+    summ = [g for g in summarize(recs, by_section=a.by_section or a.outline)
+            if not want or str(g["group"]).split(" / ")[0] in want]
+    if a.outline:
+        print("| group / section | name | n | codes | uncoded labels | chars |\n|---|---|---:|---:|---:|---:|")
+        for g in summ:
+            coded = {c["label"] for c in g["codes"]}
+            print(f"| {g['group']} | {_cell(g['name'])} | {g['n']} | {len(g['codes'])} | {sum(1 for x in g['labels'] if x['label'] not in coded)} | {g['chars']} |")
+        return 0
+    for g in summ:
         n = g["n"]
         print(f"### {g['group']} (n={n})\n")
         codes = [c for c in g["codes"] if c["docs"] >= a.min_docs]

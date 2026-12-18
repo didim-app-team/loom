@@ -87,3 +87,13 @@ def test_coded_requires_min_code_count():
     ]
     out = summarize(recs, "group", code_attrs=["ACODE", "AUNIT"], min_codes=3)
     assert out[0]["coded_docs"] == 1
+
+
+def test_summarize_counts_distinct_id_values():
+    recs = [
+        {"group": "J", "markup": "xml", "text_chars": 1, "tables": 1, "attrs": {}, "ids": {"form": "80702"}},
+        {"group": "J", "markup": "xml", "text_chars": 1, "tables": 1, "attrs": {}, "ids": {"form": "80706"}},
+        {"group": "J", "markup": "xml", "text_chars": 1, "tables": 1, "attrs": {}, "ids": {"form": "80706"}},
+    ]
+    out = summarize(recs, "group")
+    assert out[0]["id_distinct"] == {"form": 2}
