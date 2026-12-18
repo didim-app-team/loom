@@ -178,7 +178,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] `mcp/engine`: Core IR 위 동일 스토어 푸시다운 · 경계 bind join · `id_keys` 해시 조인·다홉; 조각별 `to_cypher()` 후 스토어 실행
 - [x] UNION-only 교차 결과 금지; 도구 진입점은 엔진만 호출
 - [x] 중복 `hosts` → 양쪽 조회 후 `id_keys` 병합·중복 제거; 중간 결과 limit/배치
-- [ ] 투영: `BindingRow.props` 유지 + `Plan.output_slots` → RETURN 별칭 records
+- [x] 투영: `BindingRow.props` 유지 + `Plan.output_slots` → RETURN 별칭 records
 - [ ] `max_intermediate_rows` 초과 → `intermediate_limit_exceeded` (부분 결과 없음)
 - [ ] 예약 params `store_id`/`bindings`/`tenant_id` → `reserved_param`; OPTIONAL = left bind join(빈 키·미매칭 시 왼쪽 유지)
 - [ ] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected`

@@ -213,19 +213,45 @@ def _find_return(ir: Query) -> Return:
     raise EngineError("query missing RETURN", error="unsupported_cypher")
 
 
-def _output_slots(ret: Return) -> tuple[OutputSlot, ...]:
-    slots: list[OutputSlot] = []
+def _resolve_proj_alias(item: Proj, index: int, used: set[str]) -> str:
+    """Map RETURN item → unique props/record key (DESIGN §6 output_slots)."""
+    if item.alias is not None:
+        base = item.alias
+    elif isinstance(item.expr, Var):
+        base = item.expr.name
+    elif isinstance(item.expr, Prop):
+        base = item.expr.name
+    else:
+        base = f"col{index}"
+
+    alias = base
+    if alias in used:
+        if isinstance(item.expr, Prop):
+            alias = f"{item.expr.subject}_{item.expr.name}"
+        else:
+            alias = f"col{index}"
+        n = 2
+        while alias in used:
+            alias = f"{base}_{n}"
+            n += 1
+    used.add(alias)
+    return alias
+
+
+def _aliased_return_items(ret: Return) -> list[tuple[str, Proj]]:
+    """Resolve unique aliases for each RETURN item (shared by plan + fragments)."""
+    used: set[str] = set()
+    out: list[tuple[str, Proj]] = []
     for i, item in enumerate(ret.items):
-        alias = item.alias
-        if alias is None:
-            if isinstance(item.expr, Var):
-                alias = item.expr.name
-            elif isinstance(item.expr, Prop):
-                alias = item.expr.name
-            else:
-                alias = f"col{i}"
-        slots.append(OutputSlot(alias=alias, source=alias))
-    return tuple(slots)
+        out.append((_resolve_proj_alias(item, i, used), item))
+    return out
+
+
+def _output_slots(ret: Return) -> tuple[OutputSlot, ...]:
+    return tuple(
+        OutputSlot(alias=alias, source=alias)
+        for alias, _ in _aliased_return_items(ret)
+    )
 
 
 def _fragment_ir(
@@ -260,12 +286,12 @@ def _fragment_ir(
 
     frag_vars = {h.node.variable for h in hops if h.node.variable}
     ret = _find_return(ir)
-    for item in ret.items:
-        alias = item.alias
-        if alias is None or alias in seen:
+    # Same aliases as Plan.output_slots so BindingRow.props keys match project().
+    for alias, item in _aliased_return_items(ret):
+        if alias in seen:
             continue
         if _proj_uses_vars(item, frag_vars):
-            proj.append(item)
+            proj.append(Proj(expr=item.expr, alias=alias))
             seen.add(alias)
 
     if not proj:
