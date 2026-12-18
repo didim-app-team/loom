@@ -16,6 +16,8 @@ from typing import Any, Mapping, Protocol, Sequence
 
 import yaml
 
+from pipeline.paths import tenant_store_path
+
 
 class FetchSourceError(ValueError):
     """Source plan, secret, or upstream payload cannot be fetched."""
@@ -108,6 +110,7 @@ def run_fetch_source(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Fetch tenant sources into ingest.jsonl")
     parser.add_argument("--tenant-id", default="dart")
+    parser.add_argument("--store-id", default="")
     parser.add_argument("--sources", default="")
     parser.add_argument("--out-dir", default="/work")
     parser.add_argument("--run-id", default="")
@@ -122,7 +125,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     if args.backend != "hydra":
         raise FetchSourceError("fetch-source is hydra-only")
-    sources = args.sources or f"tenants/{args.tenant_id}/stores/hydra/sources.yaml"
+    store_id = args.store_id or "hydra"
+    sources = args.sources or tenant_store_path(args.tenant_id, store_id, "sources.yaml")
     result = run_fetch_source(
         sources_path=sources,
         out_dir=args.out_dir,

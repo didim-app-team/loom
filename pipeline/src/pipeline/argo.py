@@ -18,7 +18,14 @@ PUPPY_TEMPLATE_NAME = "loom-puppy-stage1"
 HYDRA_CRON_NAME = "loom-hydra-stage1-daily"
 PUPPY_CRON_NAME = "loom-puppy-stage1-daily"
 
-_PARAM_NAMES = ("run_id", "tenant_id", "ontology_version", "source_version", "backend")
+_PARAM_NAMES = (
+    "run_id",
+    "tenant_id",
+    "store_id",
+    "ontology_version",
+    "source_version",
+    "backend",
+)
 WORK_PVC_NAME = "loom-stage1-work"
 WORK_MOUNT_PATH = "/work"
 OPENDART_SECRET_NAME = "loom-opendart"
@@ -81,10 +88,18 @@ def _default_tenant_id(backend: str) -> str:
     return "dart"
 
 
+def _default_store_id(backend: str) -> str:
+    """Default store_id matches Stage1 backend store under tenants/dart/stores/."""
+    if backend in {"hydra", "puppy"}:
+        return backend
+    raise ArgoOrchestrationError(f"unsupported backend for default store_id: {backend!r}")
+
+
 def _common_parameters(*, backend: str) -> list[dict[str, Any]]:
     return [
         {"name": "run_id", "value": ""},
         {"name": "tenant_id", "value": _default_tenant_id(backend)},
+        {"name": "store_id", "value": _default_store_id(backend)},
         {"name": "ontology_version", "value": "0.1.0"},
         {"name": "source_version", "value": ""},
         {"name": "backend", "value": backend},
@@ -114,6 +129,8 @@ def _python_step(
         "{{inputs.parameters.run_id}}",
         "--tenant-id",
         "{{inputs.parameters.tenant_id}}",
+        "--store-id",
+        "{{inputs.parameters.store_id}}",
         "--ontology-version",
         "{{inputs.parameters.ontology_version}}",
         "--source-version",
@@ -334,6 +351,18 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
     params = {p["name"] for p in (spec.get("arguments") or {}).get("parameters") or []}
     if "run_id" not in params:
         raise ArgoOrchestrationError("WorkflowTemplate must declare run_id parameter")
+    if "store_id" not in params:
+        raise ArgoOrchestrationError("WorkflowTemplate must declare store_id parameter")
+    expected_store = _default_store_id(backend)
+    store_values = {
+        p.get("value")
+        for p in (spec.get("arguments") or {}).get("parameters") or []
+        if p.get("name") == "store_id"
+    }
+    if expected_store not in store_values:
+        raise ArgoOrchestrationError(
+            f"WorkflowTemplate store_id default must be {expected_store!r} for backend {backend!r}"
+        )
     templates = {t["name"]: t for t in spec.get("templates") or []}
     if "stage1" not in templates:
         raise ArgoOrchestrationError("WorkflowTemplate missing stage1 entrypoint template")
@@ -409,6 +438,7 @@ def build_cron_workflow(*, backend: str, template_name: str) -> dict[str, Any]:
                     "parameters": [
                         {"name": "run_id", "value": "{{workflow.name}}"},
                         {"name": "tenant_id", "value": _default_tenant_id(backend)},
+                        {"name": "store_id", "value": _default_store_id(backend)},
                         {"name": "ontology_version", "value": "0.1.0"},
                         {"name": "source_version", "value": "{{workflow.creationTimestamp}}"},
                         {"name": "backend", "value": backend},
@@ -437,6 +467,8 @@ def assert_cron_refs_template(doc: Mapping[str, Any], *, template_name: str) -> 
     }
     if "run_id" not in params:
         raise ArgoOrchestrationError("CronWorkflow must pass run_id")
+    if "store_id" not in params:
+        raise ArgoOrchestrationError("CronWorkflow must pass store_id")
 
 
 def build_argo_bundle() -> ArgoBundle:

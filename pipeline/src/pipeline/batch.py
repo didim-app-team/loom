@@ -276,6 +276,7 @@ def build_oneshot_workflow(
     backend: str,
     run_id: str,
     tenant_id: str = "demo",
+    store_id: str | None = None,
     ontology_version: str = PILOT_ONTOLOGY_VERSION,
     source_version: str = "",
 ) -> dict[str, Any]:
@@ -287,6 +288,7 @@ def build_oneshot_workflow(
     else:
         raise BatchRunError(f"unsupported backend for oneshot workflow: {backend!r}")
 
+    resolved_store = store_id or backend
     return {
         "apiVersion": "argoproj.io/v1alpha1",
         "kind": "Workflow",
@@ -306,6 +308,7 @@ def build_oneshot_workflow(
                 "parameters": [
                     {"name": "run_id", "value": run_id},
                     {"name": "tenant_id", "value": tenant_id},
+                    {"name": "store_id", "value": resolved_store},
                     {"name": "ontology_version", "value": ontology_version},
                     {"name": "source_version", "value": source_version},
                     {"name": "backend", "value": backend},

@@ -200,6 +200,7 @@ def test_build_oneshot_workflow_refs_hydra_template() -> None:
     }
     assert params["run_id"] == "run-once-1"
     assert params["tenant_id"] == "demo"
+    assert params["store_id"] == "hydra"
     assert params["backend"] == "hydra"
     assert params["ontology_version"] == "0.1.0"
 
