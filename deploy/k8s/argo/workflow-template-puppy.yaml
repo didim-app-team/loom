@@ -14,7 +14,7 @@ spec:
     - name: run_id
       value: ''
     - name: tenant_id
-      value: dart-puppy
+      value: dart
     - name: ontology_version
       value: 0.1.0
     - name: source_version

@@ -1,7 +1,7 @@
-# dart-puppy docs
+# dart / store puppy docs
 
-DART 세부 계획 문서. Puppy 테넌트 범위는 [../PLAN.md](../PLAN.md), 테이블·catalog는 [../DESIGN.md](../DESIGN.md).  
-Hydra 원문 수집은 테넌트 `dart`가 실행한다. 구현 전에 여기 계획을 먼저 쌓는다.  
+DART 세부 계획 문서. Puppy 스토어 범위는 [../PLAN.md](../PLAN.md), 테이블·catalog는 [../DESIGN.md](../DESIGN.md).  
+Hydra 원문 수집은 동일 테넌트 `stores/hydra`가 실행한다. 구현 전에 여기 계획을 먼저 쌓는다.  
 루트 `AGENTS.md` / `ARCHITECTURE.md` / `ROADMAP.md`에는 펼치지 않는다.
 
 | 문서 | 내용 | 상태 |

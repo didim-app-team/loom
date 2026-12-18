@@ -1,5 +1,5 @@
-# 예시 미러 — 정본은 ../pilot.yaml (M0 Canonical).
-# backend/source_mapping 없음. 테넌트 배치는 tenants/<id>/catalog.yaml.
+# 스키마 예시 미러 — 정본은 tenants/<id>/ontology.yaml (예: tenants/demo/ontology.yaml).
+# backend/hosts/source_mapping 없음. 스토어 배치는 tenants/<id>/stores/<store_id>/catalog.yaml.
 
 ontology_version: "0.1.0"
 

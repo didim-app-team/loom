@@ -1,5 +1,5 @@
-# 파일럿 Canonical Ontology (정본) — backend/source_mapping 없음.
-# 테넌트 배치는 tenants/<id>/catalog.yaml.
+# 테넌트 dart Canonical Ontology (SSOT). backend/hosts/source_mapping 없음.
+# 스토어 배치는 stores/<store_id>/catalog.yaml.
 # 세트: Person · Organization · WORKS_AT (ROADMAP 2026-12-15).
 
 ontology_version: "0.1.0"

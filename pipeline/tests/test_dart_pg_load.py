@@ -13,12 +13,13 @@ from pipeline.opendart.pg import (
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIR = ROOT / "pipeline" / "tests" / "fixtures" / "opendart"
-CATALOG = ROOT / "tenants" / "dart-puppy" / "catalog.yaml"
+CATALOG = ROOT / "tenants" / "dart" / "stores" / "puppy" / "catalog.yaml"
 
 
 def test_dart_puppy_catalog_maps_schema_dart() -> None:
     text = CATALOG.read_text(encoding="utf-8")
-    assert "tenant_id: dart-puppy" in text
+    assert "store_id: puppy" in text
+    assert "tenant_id: dart" in text
     assert "backend: puppy" in text
     assert "schema: dart" in text
     assert "password" not in text.lower()

@@ -1,11 +1,11 @@
 # 오늘 공시 목록 → 원문 → Hydra Pipeline
 
 당일 공시검색으로 `rcept_no`를 모으고, 공시서류원본을 받아 Hydra `dart` Pipeline에 태우는 계획.  
-아직 구현하지 않는다. Puppy `dart-puppy`는 정형 테이블만 본다. 원문 추출은 Hydra 일이다.
+아직 구현하지 않는다. Puppy 스토어(`puppy`)는 정형 테이블만 본다. 원문 추출은 Hydra 스토어(`hydra`) 일이다.
 
 목록: [공시검색](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001)  
 원문: [공시서류원본파일](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003)  
-Hydra 범위: [../../dart/PLAN.md](../../dart/PLAN.md)
+Hydra 범위: [../../hydra/PLAN.md](../../hydra/PLAN.md)
 
 ## API
 

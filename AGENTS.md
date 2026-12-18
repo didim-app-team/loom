@@ -15,9 +15,11 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `README.md` | 저장소 방문자용 소개 + 로컬 quickstart | 루트 |
 | `ROADMAP.md` | 수행 계획(마일스톤·순서·미결정 항목) | 루트 |
 | `<comp>/DESIGN.md` | 컴포넌트 *내부* 설계 + `## Commands` (빌드/실행/테스트) | `ontology/`, `compiler/`, `pipeline/`, `mcp/` |
+| `ontology/` | 온톨로지 YAML **스키마 규칙** (`DESIGN.md`·examples). 테넌트별 정본 아님 | 루트 |
 | `skills/` | 에이전트 skill 정본 (`ontology-authoring`, `tenant-provisioning` 예약; **미설계**) | 루트 — [skills/README.md](skills/README.md) |
 | `.cursor/skills` | Cursor용 심볼릭 링크 → `skills/` | `.cursor/skills` → `../skills` |
-| `tenants/<id>/catalog.yaml` | 테넌트 백엔드 모드·원천·source_mapping (논리 온톨로지 아님) | `tenants/` |
+| `tenants/<id>/ontology.yaml` | 테넌트 Canonical 온톨로지 **SSOT** (`ontology_version` 정본) | `tenants/` |
+| `tenants/<id>/stores/<store_id>/catalog.yaml` | 스토어 백엔드·hosts·원천·mappings (논리 온톨로지 아님) | `tenants/` |
 | `deploy/SETUP.md` | 배포·로컬 클러스터 런북 (OrbStack M0a) | `deploy/` |
 | `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
 | `deploy/k8s/argo/` | Stage1 Argo Workflows (controller values·WorkflowTemplate·CronWorkflow; Server/UI off) | `deploy/k8s/argo/` |
@@ -45,5 +47,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-현재 프로젝트는 **M4** 체크리스트 완료 — Pipeline 배치 1회·동일 핀 MCP 조회 스모크·run_id/pending·Active 관측 카운트. M0–M3 완료.
-
+**M5** 체크리스트 완료 — 멀티 스토어 테넌트 계약·디렉터리 골격(`tenants/<id>/ontology.yaml` + `stores/`). 다음: M6 compiler. 런타임 이전은 M6–M8 ([ROADMAP.md](ROADMAP.md)).

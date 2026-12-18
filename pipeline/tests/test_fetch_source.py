@@ -19,7 +19,7 @@ from pipeline.ingest import ingest_documents
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIR = ROOT / "pipeline" / "tests" / "fixtures" / "opendart"
-SOURCES = ROOT / "tenants" / "dart" / "sources.yaml"
+SOURCES = ROOT / "tenants" / "dart" / "stores" / "hydra" / "sources.yaml"
 SECRET = "test-dart-key-not-real"
 
 
@@ -184,9 +184,9 @@ def test_hydra_path_cli_reads_fetch_ingest(tmp_path: Path) -> None:
             "--backend",
             "hydra",
             "--ontology",
-            str(ROOT / "ontology" / "pilot.yaml"),
+            str(ROOT / "tenants" / "demo" / "ontology.yaml"),
             "--catalog",
-            str(ROOT / "tenants" / "dart" / "catalog.yaml"),
+            str(ROOT / "tenants" / "dart" / "stores" / "hydra" / "catalog.yaml"),
         ]
     )
     assert rc == 0

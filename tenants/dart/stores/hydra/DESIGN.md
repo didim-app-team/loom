@@ -1,0 +1,52 @@
+# dart / store hydra — DESIGN
+
+테넌트 `dart` Hydra 스토어의 Open DART 배치. 계획: [PLAN.md](PLAN.md).  
+컴포넌트 내부 구현은 [pipeline/DESIGN.md](../../../../pipeline/DESIGN.md). 계약은 [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
+
+## 배치
+
+| 파일 | 역할 |
+|------|------|
+| `catalog.yaml` | `store_id: hydra`, `backend: hydra`, `ontology_version: "0.1.0"`, `hosts` |
+| `sources.yaml` | Hydra 수집 계획. compiler는 읽지 않음 |
+| `PLAN.md` | 범위·순서·검증 |
+| `tenants/dart/ontology.yaml` | 테넌트 논리 정본 (SSOT; 이 폴더에 두지 않음) |
+
+`catalog.yaml`의 `sources`/`mappings`는 Puppy용이므로 hydra에서는 비워 둔다.  
+`tenants/demo/`는 단일 hydra store 스모크용.
+
+저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
+
+## 원천
+
+Open DART (`sources.yaml` `type: opendart`, `secret_ref: env:DART_CRTFC_KEY`).
+
+| 구분 | API | ingest |
+|------|-----|--------|
+| 정형 | `company.json` | `fields.type=Organization`, `ext_id=corp_code`, `name=corp_name`. `corp_code` 건별. 전체 마스터는 [corpCode](../puppy/docs/corp-master.md) |
+| 정형 | `exctvSttus.json` | `Person` + `WORKS_AT`. `Person.ext_id={corp_code}:{nm}:{birth_ym}` |
+| 목록 | `list.json` | 원문 대상 `rcept_no` 선정. 그 자체는 엔티티가 아님 |
+| 비정형 | `document.xml` (ZIP) | 본문을 `text`에 넣고 `fields`는 회사 키 등 최소만 |
+
+원문 ingest 한 줄 (계획):
+
+- `source_id`: `opendart:document:{rcept_no}`
+- `text`: ZIP에서 꺼낸 본문
+- `fields`: `corp_code`, `rcept_no`, `report_nm`. Document 타입이 생기기 전에는 `fields.type`을 넣지 않음
+
+현재 구현된 수집은 `company` · `exctvSttus`다. `list` · `document.xml`은 PLAN 2단계.  
+당일 목록·원문: [../puppy/docs/today-filings.md](../puppy/docs/today-filings.md).  
+수집 사용법: [data/README.md](../../../../data/README.md).
+
+샘플 기본값: `corp_codes: ["00126380"]`, `bsns_year: "2025"`, `reprt_code: "11011"`.
+
+## Commands (문서 예시)
+
+```bash
+.venv/bin/python -m pipeline.fetch_source \
+  --tenant-id dart \
+  --sources tenants/dart/stores/hydra/sources.yaml \
+  --out-dir data/opendart
+```
+
+런타임 기본 경로가 새 레이아웃을 자동으로 찾는 것은 M7.

@@ -231,8 +231,8 @@ class HttpPuppySchemaPoster:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Deploy Puppy schema for a tenant catalog")
-    parser.add_argument("--tenant-id", default="dart-puppy")
-    parser.add_argument("--ontology", default="ontology/pilot.yaml")
+    parser.add_argument("--tenant-id", default="dart")
+    parser.add_argument("--ontology", default="tenants/dart/ontology.yaml")
     parser.add_argument("--catalog", default="")
     parser.add_argument("--ontology-version", default="0.1.0")
     parser.add_argument("--run-id", default="")
@@ -247,7 +247,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
-    catalog_path = args.catalog or f"tenants/{args.tenant_id}/catalog.yaml"
+    catalog_path = args.catalog or f"tenants/{args.tenant_id}/stores/{args.backend}/catalog.yaml"
     compiled = compile_artifacts(load_ontology(args.ontology), load_catalog(catalog_path))
     schema = compiled["puppy_schema"]
     meta = BatchMeta(

@@ -10,7 +10,7 @@ from compiler.compile import compile_artifacts
 from compiler.load import load_ontology
 
 ROOT = Path(__file__).resolve().parents[2]
-PILOT = ROOT / "ontology" / "pilot.yaml"
+PILOT = ROOT / "tenants" / "demo" / "ontology.yaml"
 
 PUPPY_CATALOG = {
     "tenant_id": "demo",

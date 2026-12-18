@@ -1,0 +1,73 @@
+# dart / store puppy — DESIGN
+
+테넌트 `dart` Puppy 스토어. 계획: [PLAN.md](PLAN.md).  
+Pipeline: [pipeline/DESIGN.md](../../../../pipeline/DESIGN.md). 계약: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
+
+## 배치
+
+| 파일 | 역할 |
+|------|------|
+| `catalog.yaml` | `store_id: puppy`, `backend: puppy`, schema `dart` mappings · `hosts` |
+| `sources.yaml` | Open DART 정형 수집 범위. compiler는 읽지 않음 |
+| `PLAN.md` | 범위·순서·검증 |
+| `docs/` | 세부 계획. 목록은 [docs/README.md](docs/README.md) |
+| `tenants/dart/ontology.yaml` | 테넌트 논리 정본 (SSOT) |
+
+저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
+
+## 데이터 흐름
+
+```
+Open DART 정형 API
+  → Pipeline upsert
+  → puppy-postgres schema dart
+  → catalog.yaml mappings
+  → compiler puppy_schema.json
+  → PuppyGraph schema 배포
+  → exact / run_cypher
+```
+
+재무제표 일괄 ZIP/TXT도 같은 schema `dart` 테이블로 넣는다. Hydra `stores/hydra` fetch-source는 `ingest.jsonl`을 만든다. 이 스토어 산출은 ingest가 아니라 SQL 테이블이다.
+
+## 테이블
+
+| 테이블 | 대응 | 키 |
+|--------|------|-----|
+| `dart.corp_master` | 기업마스터 (그래프 타입 아님) | `corp_code` (text, 8자리) |
+| `dart.corp_profile` | 기업개황 (그래프 타입 아님) | `corp_code` (text, 8자리) |
+| `dart.fs_bs` | 재무상태표 (그래프 타입 아님) | 연도·보고서·연결/별도·종목·항목·결산기준일 |
+| `dart.fs_is` | 손익·포괄손익계산서 (그래프 타입 아님) | 위와 같음 |
+| `dart.fs_cf` | 현금흐름표 (그래프 타입 아님) | 위와 같음 |
+| `dart.fs_sce` | 자본변동표 (그래프 타입 아님) | 위 + 구성요소 |
+| `dart.organizations` | `Organization` | `ext_id` = `corp_code` (text) |
+| `dart.persons` | `Person` | `ext_id` = `{corp_code}:{nm}:{birth_ym}` (text) |
+| `dart.works_at` | `WORKS_AT` | person_ext_id · org_ext_id |
+
+공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. 원문은 Hydra `stores/hydra` ingest — [docs/today-filings.md](docs/today-filings.md).
+
+## Commands (문서 예시)
+
+```bash
+.venv/bin/python -m pipeline.opendart.pg \
+  --tenant-id dart \
+  --sources tenants/dart/stores/puppy/sources.yaml \
+  --from-fixtures pipeline/tests/fixtures/opendart \
+  --apply-kubectl
+
+.venv/bin/python -m pipeline.opendart.pg \
+  --tenant-id dart \
+  --sources tenants/dart/stores/puppy/sources.yaml \
+  --corp-master --apply-kubectl
+
+.venv/bin/python -m pipeline.opendart.pg \
+  --tenant-id dart \
+  --sources tenants/dart/stores/puppy/sources.yaml \
+  --corp-profile --apply-kubectl
+
+.venv/bin/python -m pipeline.puppy_path \
+  --tenant-id dart \
+  --ontology tenants/dart/ontology.yaml \
+  --catalog tenants/dart/stores/puppy/catalog.yaml
+```
+
+런타임 기본 경로 자동 해석은 M6–M7. As-Is는 `--sources` / `--ontology` / `--catalog`로 새 경로를 넘긴다.

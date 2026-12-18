@@ -109,14 +109,14 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ontology-version", default="0.1.0")
     parser.add_argument("--source-version", default="")
     parser.add_argument("--backend", default="hydra")
-    parser.add_argument("--ontology", default="ontology/pilot.yaml")
+    parser.add_argument("--ontology", default="tenants/demo/ontology.yaml")
     parser.add_argument("--catalog", default="")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
-    catalog_path = args.catalog or f"tenants/{args.tenant_id}/catalog.yaml"
+    catalog_path = args.catalog or f"tenants/{args.tenant_id}/stores/{args.backend}/catalog.yaml"
     ontology = load_ontology(args.ontology)
     catalog = load_catalog(catalog_path)
     artifacts = compile_artifacts(ontology, catalog)

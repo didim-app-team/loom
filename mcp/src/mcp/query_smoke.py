@@ -1,6 +1,6 @@
 """M4: pilot-tenant MCP query smoke on the same pin as Pipeline batch.
 
-Loads ``ontology/pilot.yaml`` + ``tenants/<id>/catalog.yaml`` via compiler,
+Loads ``tenants/demo/ontology.yaml`` + ``tenants/<id>/stores/<store_id>/catalog.yaml`` via compiler,
 pins ``McpInstance`` to demo/0.1.0/hydra, then exercises list surface,
 ``search_entities`` (query + filters), and guarded ``run_cypher``.
 Live Hydra/PG clients stay injectable ports — library-first like ``pipeline.batch``.

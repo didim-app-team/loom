@@ -28,8 +28,8 @@ from pipeline.types import (
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PILOT = ROOT / "ontology" / "pilot.yaml"
-DEMO_CATALOG = ROOT / "tenants" / "demo" / "catalog.yaml"
+PILOT = ROOT / "tenants" / "demo" / "ontology.yaml"
+DEMO_CATALOG = ROOT / "tenants" / "demo" / "stores" / "hydra" / "catalog.yaml"
 
 
 class _FakeEmbedder:

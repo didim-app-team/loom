@@ -1,7 +1,7 @@
 # 기업마스터 (`corpCode` → `dart.corp_master`)
 
 Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 테이블에 넣는 계획.  
-테넌트 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
+테넌트 `dart` / 스토어 `puppy` 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
 적재 CLI는 `pipeline.opendart.pg --corp-master`. 스케줄(Cron)은 아직 없다.
 
 ## 출처
@@ -66,7 +66,7 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-master --apply-kubectl
 ```
 
 ZIP·XML은 `data/opendart/raw/corp_code/`에 둔다. `--from-corp-zip`이면 네트워크 없이 다시 적재한다.  

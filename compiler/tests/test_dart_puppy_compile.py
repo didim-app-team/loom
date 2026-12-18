@@ -1,4 +1,4 @@
-"""dart-puppy catalog compiles to Puppy schema on postgres schema dart."""
+"""dart stores/puppy catalog compiles to Puppy schema on postgres schema dart."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from compiler.compile import compile_artifacts
 from compiler.load import load_catalog, load_ontology
 
 ROOT = Path(__file__).resolve().parents[2]
-PILOT = ROOT / "ontology" / "pilot.yaml"
-CATALOG = ROOT / "tenants" / "dart-puppy" / "catalog.yaml"
+PILOT = ROOT / "tenants" / "dart" / "ontology.yaml"
+CATALOG = ROOT / "tenants" / "dart" / "stores" / "puppy" / "catalog.yaml"
 
 
 def test_dart_puppy_schema_points_at_dart_tables() -> None:
     schema = compile_artifacts(load_ontology(PILOT), load_catalog(CATALOG))["puppy_schema"]
-    assert schema["tenant_id"] == "dart-puppy"
+    assert schema["tenant_id"] == "dart"
     assert schema["backend"] == "puppy"
     org = next(n for n in schema["node"] if n["label"] == "Organization")
     eds = org["dataSourceGroup"]["externalDataSource"]

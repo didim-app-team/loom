@@ -77,9 +77,8 @@ LOAD_SOURCE_STEP = "load-source"
 
 
 def _default_tenant_id(backend: str) -> str:
-    if backend == "hydra":
-        return "dart"
-    return "dart-puppy"
+    # M5: puppy is tenants/dart/stores/puppy (same tenant as hydra).
+    return "dart"
 
 
 def _common_parameters(*, backend: str) -> list[dict[str, Any]]:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M0: ARCHITECTURE §3 예제 · pilot.yaml · examples/minimal.yaml 정합 검사."""
+"""M5: ARCHITECTURE §3 예제 · tenants/*/ontology.yaml · examples/minimal.yaml 정합 검사."""
 
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ except ImportError:  # pragma: no cover
     sys.exit(2)
 
 ROOT = Path(__file__).resolve().parents[1]
-PILOT = ROOT / "ontology" / "pilot.yaml"
+DART_ONT = ROOT / "tenants" / "dart" / "ontology.yaml"
+DEMO_ONT = ROOT / "tenants" / "demo" / "ontology.yaml"
 MINIMAL = ROOT / "ontology" / "examples" / "minimal.yaml"
 ARCHITECTURE = ROOT / "ARCHITECTURE.md"
 
@@ -42,20 +43,23 @@ def arch_section3_example() -> dict:
 
 
 def main() -> int:
-    pilot = load_yaml(PILOT)
+    dart = load_yaml(DART_ONT)
+    demo = load_yaml(DEMO_ONT)
     minimal = load_yaml(MINIMAL)
     arch = arch_section3_example()
 
     errors: list[str] = []
-    if pilot != minimal:
-        errors.append("pilot.yaml != examples/minimal.yaml (mirror drift)")
-    if arch != pilot:
-        errors.append("ARCHITECTURE §3 example != ontology/pilot.yaml")
+    if dart != demo:
+        errors.append("tenants/dart/ontology.yaml != tenants/demo/ontology.yaml")
+    if dart != minimal:
+        errors.append("tenant ontology != ontology/examples/minimal.yaml (mirror drift)")
+    if arch != dart:
+        errors.append("ARCHITECTURE §3 example != tenants/dart/ontology.yaml")
 
-    version = pilot.get("ontology_version")
-    entities = sorted(e["name"] for e in pilot.get("entities") or [])
+    version = dart.get("ontology_version")
+    entities = sorted(e["name"] for e in dart.get("entities") or [])
     rels = sorted(
-        (r["name"], r["from"], r["to"]) for r in pilot.get("relationships") or []
+        (r["name"], r["from"], r["to"]) for r in dart.get("relationships") or []
     )
     expected_entities = ["Organization", "Person"]
     expected_rels = [("WORKS_AT", "Person", "Organization")]
@@ -72,7 +76,7 @@ def main() -> int:
         return 1
 
     print(
-        "OK: ARCHITECTURE §3 == pilot.yaml == examples/minimal.yaml "
+        "OK: ARCHITECTURE §3 == tenants/*/ontology.yaml == examples/minimal.yaml "
         f"(ontology_version={version}, entities={entities}, relationships={rels})"
     )
     return 0

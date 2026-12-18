@@ -1,4 +1,4 @@
-# dart-puppy 정형 수집 범위. compiler는 catalog.yaml만 읽는다.
+# dart / store puppy 정형 수집 범위. compiler는 catalog.yaml만 읽는다.
 # 계획·설계: PLAN.md · DESIGN.md.
 
 sources:

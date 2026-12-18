@@ -122,7 +122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     if args.backend != "hydra":
         raise FetchSourceError("fetch-source is hydra-only")
-    sources = args.sources or f"tenants/{args.tenant_id}/sources.yaml"
+    sources = args.sources or f"tenants/{args.tenant_id}/stores/hydra/sources.yaml"
     result = run_fetch_source(
         sources_path=sources,
         out_dir=args.out_dir,

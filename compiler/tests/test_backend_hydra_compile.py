@@ -10,8 +10,8 @@ from compiler.compile import compile_artifacts
 from compiler.load import load_catalog, load_ontology
 
 ROOT = Path(__file__).resolve().parents[2]
-PILOT = ROOT / "ontology" / "pilot.yaml"
-DEMO_CATALOG = ROOT / "tenants" / "demo" / "catalog.yaml"
+PILOT = ROOT / "tenants" / "demo" / "ontology.yaml"
+DEMO_CATALOG = ROOT / "tenants" / "demo" / "stores" / "hydra" / "catalog.yaml"
 
 
 def test_load_pilot_and_demo_catalog() -> None:

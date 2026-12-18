@@ -2,70 +2,80 @@
 
 Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §6.
 
+## 상태: M5 As-Is vs M8 To-Be
+
+| 시점 | 내용 |
+|------|------|
+| **M5 (현재)** | 계약·디렉터리·descriptors **골격·인터페이스**. 아래 To-Be(`engine`)는 목표 구조. **실행 엔진 미구현** |
+| **M6–M7** | compiler/pipeline이 멀티 스토어·`store_id`를 따름. MCP 런타임은 단일 백엔드 As-Is일 수 있음 |
+| **M8** | `mcp/engine` 구현. `search_entities` / `run_cypher` 진입점은 엔진만 호출 |
+
+현행 코드(As-Is): 인스턴스 1 = tenant + ontology_version + **backend 1**. Hydra 가드 키는 아직 `tenant_id`(런타임 이전은 M7–M8).
+
 ## 역할
 
-온톨로지-가드된 질의 표면을 제공한다. 에이전트 최소 집합은 **`list_*` + `search_entities`(통합 검색) + `run_cypher`(가드 Cypher)** 뿐이다. `loom` vs 그래프 exact는 **MCP 내부 라우팅**.
+온톨로지-가드된 질의 표면을 제공한다. 에이전트 최소 집합은 **`list_*` + `search_entities` + `run_cypher`** 뿐이다. 에이전트에게 스토어를 나누지 않는다.
 
-## 배포 모델
+## 배포 모델 (To-Be, M8)
 
-**인스턴스 1 = `tenant_id` 1 + `ontology_version` 1 + `backend` 1.**  
-기동 시 `mcp_tool_descriptors` 하나를 로드한다. 버전 맵·멀티 테넌트 공용 프로세스는 초기 범위 밖.
+**인스턴스 1 = 테넌트 1 + `ontology_version` 1** (하위 스토어 N).  
+기동 시 테넌트 `mcp_tool_descriptors`(스토어 목록·`hosts`) + ontology SSOT 핀을 로드한다. store catalog `ontology_version` ≠ SSOT → **기동 거부**.
 
-### Instance API
-
-`mcp.instance` — 단일 descriptors 봉투만 로드한다.
+### Instance API (As-Is 유지 → M8에서 확장)
 
 | 심볼 | 역할 |
 |------|------|
-| `McpPin(tenant_id, ontology_version, backend)` | 프로세스 핀 (`backend` ∈ `{hydra, puppy}`) |
-| `McpInstance.from_descriptors(…, expected_pin=?)` | 핀·허용 목록·tools 적재; 버전 맵/리스트 거부; `expected_pin` 불일치 시 기동 실패 |
-| `OntologyVersionMismatch` | 설정 핀 vs descriptors `ontology_version` (`error=ontology_version_mismatch`) |
-| `McpInstanceError` | 빈 핀·`both`·멀티 인스턴스 등 |
+| `McpPin(tenant_id, ontology_version, backend)` | **As-Is** 프로세스 핀 |
+| `McpPin(tenant_id, ontology_version)` + stores | **To-Be** 테넌트 핀 |
+| `McpInstance.from_descriptors(…, expected_pin=?)` | 핀·허용 목록·tools 적재 |
+| `OntologyVersionMismatch` | 핀 vs SSOT/descriptors |
 
 ## 구성
 
 | 부분 | 설명 |
 |------|------|
-| Tool registry | 단일 descriptors 로드 |
-| Guard | 허용 entity/relationship; Cypher 검증; Hydra `tenant_id` |
-| Search router | `search_entities` 입력을 `loom` 또는 그래프 exact로 분기 (`McpInstance.supports_loom_index`) |
-| Graph client | descriptors.`backend`에 따라 Hydra **또는** Puppy 하나만 |
-| Node index client | **Hydra only** — Postgres `loom` (aura NS 우선, §1.13). Puppy 인스턴스에는 연결·호출하지 않음 |
-| Tenant scope | 그래프·(Hydra) `loom` 모두 `tenant_id` 필수 |
+| Tool registry | descriptors 로드 (도구 스키마·호출 진입점) |
+| Guard | 허용 entity/relationship; Cypher 검증; Hydra **`store_id`**(To-Be; As-Is=`tenant_id`) |
+| **`engine` (To-Be, M8)** | AST/패턴 분할 · 푸시다운 · 바인딩 전달 · 해시 조인 · 다홉. 도구 레이어와 **모듈 분리** |
+| Search / Graph clients | 스토어별 Hydra(`loom`+그래프) / Puppy(그래프 only) |
+| Tenant scope | 테넌트 온톨로지; 쓰기/조회 스코프는 **`store_id`** |
+
+## 페더레이션 엔진 (To-Be, M8)
+
+UNION-only로 교차 스토어 결과를 끝내지 않는다.
+
+1. **동일 스토어 연속 홉 푸시다운** — 스토어가 단독 처리할 수 있는 노드·엣지·필터는 한 쿼리로 묶어 중간 후보를 줄인다. 홉마다 쪼개지 않는다.
+2. **바인딩 추출·파라미터 주입** — 1단계 결과에서 `id_keys` 튜플을 뽑아 다음 스토어 쿼리에 `UNWIND`/`IN` 등으로 전달.
+3. **교차 조인·다홉 조합** — 조인 키(`id_keys`) 기준 해시 조인·매칭 후 후속 홉 연결. 최종 결과를 MCP 응답 형태로 반환.
+4. **중복 `hosts`** — 동일 타입이 여러 스토어에 있으면 **양쪽 조회 후 `id_keys` 병합·중복 제거**. `hosts.priority` Defer.
+5. **중간 결과 크기** — 배치 크기·상위 limit·필터 선적용(상세 수치는 구현 시 ROADMAP/테스트로 고정).
+
+교차 조인 키·mappings 정규화: [ontology/DESIGN.md](../ontology/DESIGN.md).
 
 ## 도구
 
 ### `list_entity_types` / `list_relationship_types`
 
-허용 목록 + `ontology_version` / `backend` 반환.
+허용 목록 + `ontology_version` 반환. (As-Is는 `backend`도 반환.)
 
 ### `search_entities` (통합)
 
-에이전트 API는 **하나**. 구현: `mcp.search.search_entities` + `resolve_search_route`.
+| 신호 | 경로 (개념) |
+|------|-------------|
+| `filters` exact | 그래프 exact; `hosts`에 있는 스토어로 라우팅 |
+| `query`만 | Hydra `loom`(의미/이름); Puppy만이면 `loom_unavailable` |
+| 둘 다 | exact/그래프 우선 (loom 재순위는 후속) |
 
-| 신호 | 경로 |
-|------|------|
-| `filters`에 exact(`eq`) 있음 (query 병행 포함) | 그래프 백엔드 exact, 허용 `type` |
-| `query`만 (filters 없음/빈) | Postgres `loom`: 이름·벡터, 기본 `status=Active`, 허용 `types[]` |
-| 둘 다 | **고정:** exact/`graph`만 (loom 재순위는 후속) |
-
-응답 통일(경로·백엔드 키 노출 금지): `{ "entities": [ { id, type, name, score? } ] }`.
-
-- Hydra (`supports_loom_index=true`): `loom` + 그래프 둘 다 (`LoomIndexClient` / `GraphExactClient` 주입)
-- Puppy (`supports_loom_index=false`): **`loom` 경로 없음** — exact/그래프만. `query`만(또는 loom으로 라우팅되는 신호)은 클라이언트를 호출하지 않고 `error=loom_unavailable`. `filters` exact(+ query 병행)는 그래프만
+**To-Be:** 엔진이 라우팅·병합. 응답 통일: `{ "entities": [ { id, type, name, score? } ] }` (스토어 키 불필요 노출 최소화; 필요 시 provenance는 후속).
 
 ### `run_cypher`
 
-온톨로지-가드 **읽기** Cypher. 구현: `mcp.cypher.run_cypher` + `GraphCypherClient`. 이웃·다홉·서브그래프도 이것으로 표현한다.
+온톨로지-가드 **읽기** Cypher.
 
-1. 쓰기(`CREATE`/`MERGE`/`DELETE`/`SET` 등)·프로시저(`CALL`/`LOAD` …) 거부
-2. **무가드 raw 거부 (MATCH 패턴만):** 라벨 없는 노드·타입 없는 관계 브래킷·`-->` 등 무타입 shorthand — allowlist/`tenant_id` 우회 차단
-3. 등장 라벨·관계 타입(유니온 `[:A|B]` 포함) ⊆ 허용 목록 (`ontology_guard_rejected` + 허용 목록 힌트)
-4. Hydra: 라벨이 있는 노드 패턴에 `tenant_id: $tenant_id` 삽입·기존 값 덮어쓰기; params의 `tenant_id`는 핀 값으로 강제. Puppy는 삽입하지 않음
-5. 통과 시에만 고정 백엔드로 실행 → `{ "records": [ … ] }`
-6. 서버 상한: 가변 길이 `*` → `*1..MAX_DEPTH`(기본 3); `LIMIT` 없으면 `DEFAULT_LIMIT`(50), 있으면 `MAX_LIMIT`(100)으로 캡
+**As-Is:** 단일 백엔드; Hydra에 `tenant_id` 삽입.  
+**To-Be:** 엔진이 분할·푸시다운·경계 조인; Hydra 구간에 `store_id` 강제.
 
-무가드 raw Cypher 엔드포인트는 두지 않는다. 거부 경로 고정: `mcp/tests/test_unguarded_raw_write_reject.py`.
+거부: 쓰기·프로시저·무가드 raw·허용 밖 라벨/관계.
 
 ## 가드 실패
 
@@ -82,56 +92,27 @@ Stage2 에이전트 사용 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARC
 
 ## M4 파일럿 조회 스모크 (`mcp.query_smoke`)
 
-Pipeline 배치와 **동일 핀** (`tenant_id=demo` · `ontology_version=0.1.0` · `backend=hydra`)으로 Stage2 도구를 한 번에 돌린다. live 드라이버는 포트 주입; 라이브러리 우선.
+**As-Is 경로** (M8 전). M5 이후 문서상 ontology/catalog 경로는:
 
-```python
-from mcp.query_smoke import run_pilot_mcp_query_smoke
-obs = run_pilot_mcp_query_smoke(
-    ontology_path="ontology/pilot.yaml",
-    catalog_path="tenants/demo/catalog.yaml",
-    loom_client=…, graph_client=…, graph_cypher_client=…,
-)
-# obs.pin · entity_types · query_hit_count · filter_hit_count · cypher_record_count
+```text
+tenants/demo/ontology.yaml
+tenants/demo/stores/hydra/catalog.yaml
 ```
 
-| 심볼 | 역할 |
-|------|------|
-| `PILOT_MCP_PIN` / `PILOT_ONTOLOGY_VERSION` | 파일럿 핀 상수 (catalog와 불일치 시 거부) |
-| `run_pilot_mcp_query_smoke` | compiler descriptors → `expected_pin` 로드 → list 표면 + `search_entities`(query·filters) + `run_cypher` |
-| `QuerySmokeObservation` | 핀·허용 타입·히트 카운트 |
+런타임 스모크가 새 경로를 읽는 것은 M6+ (현재 코드는 구 경로를 가리킬 수 있음).
 
 ## 명시적 비범위
 
-- 무가드 raw Cypher (가드 없는 임의 쿼리 실행)
-- Cypher 쓰기·스키마 변경
-- `get_neighbors` / `traverse` / `get_subgraph` (초기 제외; 후속 단축 도구로만 검토)
-- 에이전트용 분리 도구 `search_nodes` (내부 경로일 뿐)
-- `backend: both` / Hydra↔Puppy 교차 다홉
+- 무가드 raw Cypher · Cypher 쓰기
+- UNION-only로 교차 스토어 다홉/조인을 “완료”로 간주하는 것
 - 한 프로세스에서 다중 ontology_version 서빙
-- 온톨로지 수정·Pipeline 트리거
-- exact filters의 부분 일치·범위 연산 (후속; `query` 의미 검색과 별개)
-
-## 향후 확장 (Defer): Action 도구
-
-M0~M4 범위 밖. `run_cypher`의 읽기 전용 계약은 유지하고, 상태 변경·외부 연동은 별도 가드 도구로 분리한다.
-
-- **도구(스케치):** `list_actions(entity_type?)`, `run_action(entity_type, action_name, id_keys?, params)`
-- **가드:**
-  1. `(entity_type, action_name)` ⊆ `mcp_tool_descriptors.actions` 검증 (미허용 시 거부 + 허용 목록 힌트)
-  2. `requires_entity_key: true`면 `id_keys` 누락 거부, `tenant_id` 컨텍스트 강제 주입
-  3. 바인딩된 API 어댑터(테넌트 `secret_ref`)로만 호출 — 임의 URL/DB 쓰기 불가
-- **미결정 ([ROADMAP.md](../ROADMAP.md)):** 고위험 액션(`write`/`destructive`) 승인·`dry_run` 정책, 실행 전 그래프 내 엔티티 존재 여부 검증 강제 여부
+- `hosts.priority` (Defer)
+- Action 도구 (Defer)
 
 ## Commands
 
-루트 `.venv` (Python ≥3.12).
-
 ```bash
-# from repo root
 source .venv/bin/activate
-uv pip install -e ".[dev]"       # or: pip install -e ".[dev]"
-pytest mcp/tests                 # instance pin · search_entities · puppy no-loom · run_cypher · unguarded/write reject · pilot query smoke
+uv pip install -e ".[dev]"
+pytest mcp/tests
 ```
-
-
-

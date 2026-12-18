@@ -1,0 +1,16 @@
+# demo / store hydra (스모크·회귀용 단일 스토어 테넌트).
+# 저장소(Hydra/PG) 데이터 모델·PK에서 tenant_id 컬럼/속성은 폐기하고 store_id로만 격리한다.
+# 카탈로그 YAML의 tenant_id는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 tenants/<id>와 일치).
+# ontology_version 핀은 tenants/demo/ontology.yaml SSOT와 문자열 완전 일치 필수.
+
+store_id: hydra
+tenant_id: demo   # 소속 메타(디렉터리와 일치). Hydra/PG 격리 키 아님 — 격리는 store_id
+backend: hydra
+ontology_version: "0.1.0"
+hosts:
+  entities: [Person, Organization]
+  relationships: [WORKS_AT]
+sources: []
+mappings:
+  entities: {}
+  relationships: {}

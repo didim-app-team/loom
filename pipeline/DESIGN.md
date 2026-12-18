@@ -2,15 +2,23 @@
 
 Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §5·§1.12.
 
+## 상태
+
+| 시점 | 내용 |
+|------|------|
+| **M5** | 계약·경로 문서만. 런타임은 구 `tenant_id`·`tenants/<id>/catalog.yaml` As-Is |
+| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK = **`store_id`**; 경로 `tenants/<id>/stores/<store_id>/` |
+
+저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
+
 ## 역할
 
-테넌트 `backend`에 따라 Hydra 적재(ER·임베딩 동기화 포함) 또는 Puppy schema 배포를 수행한다. 에이전트 검색은 하지 않는다.
+**스토어** `backend`에 따라 Hydra 적재(ER·임베딩 동기화 포함) 또는 Puppy schema 배포를 수행한다. 에이전트 검색·교차 스토어 조인은 하지 않는다(그건 MCP M8).
 
 ## 패키지
 
 공통 Stage1은 `pipeline/src/pipeline/*.py`. 원천 어댑터는 `pipeline/src/pipeline/<source>/`.  
-테넌트 차이는 `tenants/<id>/` catalog·`sources.yaml`이고, 코드 폴더를 테넌트로 나누지 않는다.
-
+스토어 차이는 `tenants/<tenant_id>/stores/<store_id>/` catalog·`sources.yaml`이고, 코드 폴더를 테넌트/스토어로 나누지 않는다.
 | 위치 | 역할 |
 |------|------|
 | `pipeline/*.py` | Hydra/Puppy 경로, ER, Argo, 공통 fetch 진입 |
@@ -18,7 +26,7 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 
 ## 모드별 경로
 
-### `backend: hydra`
+### 스토어 `backend: hydra`
 
 ```mermaid
 flowchart TD
@@ -44,12 +52,13 @@ flowchart TD
   Confirm[ConfirmedActive] --> Active --> SyncIdx
 ```
 
-1. Fetch-source(`tenants/<id>/sources.yaml`) → Ingest → Extract → Normalize(`id_keys`, 타입)
+1. Fetch-source(`tenants/<tenant_id>/stores/<store_id>/sources.yaml`) → Ingest → Extract → Normalize(`id_keys`, 타입)
 2. 스키마/검증 실패 → Hydra `:PendingReview` (`unknown_*` / `validation_failure`)
 3. 통과분 → 임베딩(노드 텍스트 + 1홉 관계 텍스트) → ER 밴드 분류
 4. **확정분**(`confirm_from_er` / `confirm_manual`)만 Hydra Active 일괄 `MERGE` 후 Postgres 인덱스 동기화 (`pipeline.active`)
 5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동** (`confirm_manual` / `pipeline.review` CLI)
 6. Rejected는 **`loom` 스키마 별도 테이블**에 보관 (파일 아님)
+7. 그래프·`loom` 스코프 키 = **`store_id`** (To-Be M7; As-Is=`tenant_id`)
 
 ### Extract (Hydra) — 확정: 경로 C
 
@@ -61,7 +70,7 @@ flowchart TD
 
 전용 NER 전처리는 초기 제외(필요 시 Defer). Puppy 경로에는 Extract 없음.
 
-### `backend: puppy`
+### 스토어 `backend: puppy`
 
 ```mermaid
 flowchart TD
@@ -130,12 +139,14 @@ flowchart TD
 
 임베딩: Ollama `embeddinggemma-2:270m-mxfp8-text`, 차원 **768** (`embed_model_key`에 모델명 기록). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
 
+**To-Be (M7):** PK/스코프 = `store_id`. As-Is DDL은 아직 `tenant_id` 컬럼명일 수 있음 — 마이그레이션은 M7.
+
 ```sql
 CREATE SCHEMA IF NOT EXISTS loom;
 
 -- Active + ER Pending (검색·시드)
 CREATE TABLE loom.nodes (
-  tenant_id        text        NOT NULL,
+  store_id         text        NOT NULL,
   id               text        NOT NULL,
   label            text        NOT NULL,
   name             text,
@@ -150,19 +161,19 @@ CREATE TABLE loom.nodes (
   fingerprint      text,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (tenant_id, id)
+  PRIMARY KEY (store_id, id)
 );
 
-CREATE INDEX nodes_tenant_status_label_idx
-  ON loom.nodes (tenant_id, status, label);
-CREATE INDEX nodes_tenant_name_idx
-  ON loom.nodes (tenant_id, name);
+CREATE INDEX nodes_store_status_label_idx
+  ON loom.nodes (store_id, status, label);
+CREATE INDEX nodes_store_name_idx
+  ON loom.nodes (store_id, name);
 -- CREATE INDEX nodes_embedding_hnsw ON loom.nodes
 --   USING hnsw (embedding halfvec_cosine_ops) WHERE status = 'Active';
 
 -- Rejected 전용
 CREATE TABLE loom.rejected (
-  tenant_id        text        NOT NULL,
+  store_id         text        NOT NULL,
   id               text        NOT NULL,
   label            text        NOT NULL,
   name             text,
@@ -175,19 +186,19 @@ CREATE TABLE loom.rejected (
   ontology_version text,
   fingerprint      text,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (tenant_id, id, created_at)
+  PRIMARY KEY (store_id, id, created_at)
 );
 
 -- (선택) ER Pending 검토 메타
 CREATE TABLE loom.er_pending (
-  tenant_id        text        NOT NULL,
+  store_id         text        NOT NULL,
   id               text        NOT NULL,
   reason           text        NOT NULL DEFAULT 'identity_ambiguous',
   candidate_scores jsonb,
   run_id           text,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (tenant_id, id),
-  FOREIGN KEY (tenant_id, id) REFERENCES loom.nodes (tenant_id, id)
+  PRIMARY KEY (store_id, id),
+  FOREIGN KEY (store_id, id) REFERENCES loom.nodes (store_id, id)
 );
 ```
 
@@ -198,18 +209,18 @@ CREATE TABLE loom.er_pending (
 | `fingerprint` | idempotent 키 |
 | `reason` | `unknown_type` \| `unknown_relationship` \| `validation_failure` |
 | `raw_type` / `payload` | 원본 후보 |
-| `run_id`, `tenant_id`, `ontology_version`, `source_id`, `created_at` | 메타 |
+| `run_id`, `store_id`, `ontology_version`, `source_id`, `created_at` | 메타 (`tenant_id`는 배치 로그용일 수 있음; 그래프 속성 아님) |
 
 재처리:
-- `unknown_*` → Canonical YAML 확장 → 버전 bump → compiler → 재처리 잡
+- `unknown_*` → 테넌트 ontology YAML 확장 → 버전 bump → compiler → 재처리 잡
 - `validation_failure` → `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입
 
-격리: `:PendingReview` + `tenant_id`. 폐기 없음.  
+격리: `:PendingReview` + `store_id` (To-Be M7). 폐기 없음.  
 `identity_ambiguous`는 위 ER Pending 경로(Postgres)이며 Hydra `:PendingReview`와 저장 위치를 섞지 않는다.
 
 ## Hydra 적재
 
-- 템플릿의 `tenant_id`·복합 `id_keys` 바인딩을 그대로 사용 (`compiler` `hydra_load_templates`)
+- 템플릿의 `store_id`·복합 `id_keys` 바인딩을 그대로 사용 (`compiler` `hydra_load_templates`, M6+)
 - Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`
 - **확정분만** MERGE: ER `allow_active_merge` → `confirm_from_er`; Pending → `confirm_manual`. 미확정·Rejected 거부
 - `merge_confirmed_then_sync`: MERGE writer 성공 후에만 `apply_index_sync`; MERGE 실패 시 인덱스 전진 없음
@@ -227,9 +238,9 @@ CREATE TABLE loom.er_pending (
 
 | 모듈 | 역할 |
 |------|------|
-| `fetch_source` | `sources.yaml` 원천 수집 → `ingest.jsonl` (`source_id`·`text`·`fields`). `type: opendart`는 `pipeline.opendart.fetch`. 당일 `list`·`document.xml`은 계획만 — [today-filings.md](../tenants/dart-puppy/docs/today-filings.md). 키는 `secret_ref` env만 |
+| `fetch_source` | `sources.yaml` 원천 수집 → `ingest.jsonl` (`source_id`·`text`·`fields`). `type: opendart`는 `pipeline.opendart.fetch`. 당일 `list`·`document.xml`은 계획만 — [today-filings.md](../tenants/dart/stores/puppy/docs/today-filings.md). 키는 `secret_ref` env만 |
 | `opendart.fetch` | Open DART `company`·`exctvSttus` → ingest 문서 |
-| `opendart.pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart-puppy/docs/corp-master.md)). `--corp-profile`은 `company.json` → `dart.corp_profile`, 하루 상한·이어받기 ([corp-profile.md](../tenants/dart-puppy/docs/corp-profile.md)). 재무제표 일괄 TXT 적재는 계획만 — [fnltt-bulk.md](../tenants/dart-puppy/docs/fnltt-bulk.md) |
+| `opendart.pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart/stores/puppy/docs/corp-master.md)). `--corp-profile`은 `company.json` → `dart.corp_profile`, 하루 상한·이어받기 ([corp-profile.md](../tenants/dart/stores/puppy/docs/corp-profile.md)). 재무제표 일괄 TXT 적재는 계획만 — [fnltt-bulk.md](../tenants/dart/stores/puppy/docs/fnltt-bulk.md) |
 | `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
 | `extract` | 규칙(`extract_hints` 별칭·fields) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
 | `normalize` | `unknown_type` / `unknown_relationship` / `validation_failure` → pending |
@@ -290,7 +301,7 @@ CREATE TABLE loom.er_pending (
 - Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 Hydra fetch-source 없음. Puppy `load-source`는 `python -m pipeline.opendart.pg --apply`.
 - `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
-- Hydra 기본 `tenant_id=dart` (`tenants/dart/catalog.yaml`). Puppy 기본 `tenant_id=dart-puppy`. M4 파일럿 배치는 `tenants/demo/catalog.yaml`.
+- Hydra 기본 store `hydra` (테넌트 `dart`) (`tenants/dart/stores/hydra/catalog.yaml`). Puppy 기본 store `puppy` (테넌트 `dart`). M4 파일럿 배치는 `tenants/demo/stores/hydra/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
 - Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
@@ -300,7 +311,7 @@ CREATE TABLE loom.er_pending (
 ```python
 from pipeline.batch import run_pilot_batch_once
 obs = run_pilot_batch_once(
-    docs, ontology_path="ontology/pilot.yaml", catalog_path="tenants/demo/catalog.yaml",
+    docs, ontology_path="tenants/demo/ontology.yaml", catalog_path="tenants/demo/stores/hydra/catalog.yaml",
     embedder=embedder, llm=llm, run_id="…",
 )
 # obs.meta.run_id · ok_* · schema_pending · er_pending · rejected · unmatched · active_merge
@@ -336,7 +347,7 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 # Puppy DART 정형 적재 (fixture)
 .venv/bin/python -m pipeline.opendart.pg --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
 # Puppy DART 기업마스터 (corpCode ZIP, 스케줄 없음)
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-master --apply-kubectl
 # Puppy DART 기업개황 (company.json, 하루 상한·여러 날)
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-profile --apply-kubectl
 ```

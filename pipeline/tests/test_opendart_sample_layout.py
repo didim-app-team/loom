@@ -11,9 +11,9 @@ import yaml
 from pipeline.ingest import ingest_documents
 
 ROOT = Path(__file__).resolve().parents[2]
-DART_CATALOG = ROOT / "tenants" / "dart" / "catalog.yaml"
-SOURCES = ROOT / "tenants" / "dart" / "sources.yaml"
-DEMO_CATALOG = ROOT / "tenants" / "demo" / "catalog.yaml"
+DART_CATALOG = ROOT / "tenants" / "dart" / "stores" / "hydra" / "catalog.yaml"
+SOURCES = ROOT / "tenants" / "dart" / "stores" / "hydra" / "sources.yaml"
+DEMO_CATALOG = ROOT / "tenants" / "demo" / "stores" / "hydra" / "catalog.yaml"
 FIXTURE_DIR = ROOT / "pipeline" / "tests" / "fixtures" / "opendart"
 INGEST = FIXTURE_DIR / "ingest.jsonl"
 COMPANY = FIXTURE_DIR / "company.json"
@@ -24,16 +24,21 @@ DATA_README = ROOT / "data" / "README.md"
 def test_dart_tenant_is_hydra_pilot_and_demo_pin_remains() -> None:
     dart = yaml.safe_load(DART_CATALOG.read_text(encoding="utf-8"))
     assert dart["tenant_id"] == "dart"
+    assert dart["store_id"] == "hydra"
     assert dart["backend"] == "hydra"
     assert dart["ontology_version"] == "0.1.0"
     demo = yaml.safe_load(DEMO_CATALOG.read_text(encoding="utf-8"))
     assert demo["tenant_id"] == "demo"
+    assert demo["store_id"] == "hydra"
     assert demo["backend"] == "hydra"
     assert not (ROOT / "tenants" / "demo" / "sources.yaml").exists()
     puppy = yaml.safe_load(
-        (ROOT / "tenants" / "dart-puppy" / "catalog.yaml").read_text(encoding="utf-8")
+        (ROOT / "tenants" / "dart" / "stores" / "puppy" / "catalog.yaml").read_text(
+            encoding="utf-8"
+        )
     )
-    assert puppy["tenant_id"] == "dart-puppy"
+    assert puppy["tenant_id"] == "dart"
+    assert puppy["store_id"] == "puppy"
     assert puppy["backend"] == "puppy"
 
 

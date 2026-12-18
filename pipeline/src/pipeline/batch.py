@@ -1,6 +1,6 @@
 """M4: pilot-tenant Hydra Pipeline batch once (Stage1 observation).
 
-Loads ``ontology/pilot.yaml`` + ``tenants/<id>/catalog.yaml`` via compiler,
+Loads ``tenants/demo/ontology.yaml`` + ``tenants/<id>/stores/<store_id>/catalog.yaml`` via compiler,
 runs pre-ER → embed/index → ER classify once, and returns counts. Live Hydra/PG
 writers are ports for a later deploy step — this module stays library-first.
 """

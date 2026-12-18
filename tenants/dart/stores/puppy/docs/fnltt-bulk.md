@@ -111,7 +111,7 @@ dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/` (gitign
 
 | 항목 | 내용 |
 |------|------|
-| 테넌트 | `dart-puppy`. schema `dart`. Hydra ingest/`loom`에 넣지 않음 |
+| 테넌트 / 스토어 | `dart` / `puppy`. schema `dart`. Hydra ingest/`loom`에 넣지 않음 |
 | 범위 | 목록의 전체 기업. `sources.yaml` 샘플 `corp_codes`로 자르지 않음 |
 | 키 | `stock_code`·`corp_code` 문자열. 앞자리 0 유지 |
 | 연결/별도 | 둘 다 적재. `fs_div`로 구분. 연결만 남기지 않음 |

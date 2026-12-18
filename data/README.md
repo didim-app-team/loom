@@ -1,10 +1,10 @@
 # data/
 
 원천에서 받은 샘플·캐시. git에는 이 README만 두고, 실제 dump는 로컬에 둔다.  
-테넌트 원천 계획은 `tenants/<id>/sources.yaml`, 테스트용 최소 fixture는 `pipeline/tests/fixtures/<source>/`.  
-dart Hydra 계획·설계: `tenants/dart/PLAN.md` · `tenants/dart/DESIGN.md`.  
-dart-puppy 정형 PG 계획·설계: `tenants/dart-puppy/PLAN.md` · `tenants/dart-puppy/DESIGN.md`.  
-세부 계획: `tenants/dart-puppy/docs/`.
+테넌트 원천 계획은 `tenants/<id>/stores/<store_id>/sources.yaml`, 테스트용 최소 fixture는 `pipeline/tests/fixtures/<source>/`.  
+dart Hydra 계획·설계: `tenants/dart/stores/hydra/PLAN.md` · `tenants/dart/stores/hydra/DESIGN.md`.  
+dart Puppy 스토어 정형 PG 계획·설계: `tenants/dart/stores/puppy/PLAN.md` · `tenants/dart/stores/puppy/DESIGN.md`.  
+세부 계획: `tenants/dart/stores/puppy/docs/`.
 
 ## 레이아웃
 
@@ -18,7 +18,7 @@ data/<source>/
 
 ## git
 
-커밋: `data/README.md`, `tenants/<id>/sources.yaml`, `pipeline/tests/fixtures/<source>/`  
+커밋: `data/README.md`, `tenants/<id>/stores/<store_id>/sources.yaml`, `pipeline/tests/fixtures/<source>/`  
 로컬만: `data/<source>/`, `.env`
 
 ## Open DART 샘플
@@ -30,10 +30,10 @@ data/<source>/
 DART_CRTFC_KEY=...   # 40자리
 ```
 
-범위는 `tenants/dart/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
-기업마스터(`corpCode.xml` → `dart.corp_master`) 계획: `tenants/dart-puppy/docs/corp-master.md`.  
-기업개황(`company.json` → `dart.corp_profile`) 계획: `tenants/dart-puppy/docs/corp-profile.md`.  
-재무제표 일괄(`fnltt` ZIP/TXT → `dart.fs_*`) 계획: `tenants/dart-puppy/docs/fnltt-bulk.md`.  
+범위는 `tenants/dart/stores/hydra/sources.yaml` (`corp_codes`, `bsns_year`, `reprt_code`).  
+기업마스터(`corpCode.xml` → `dart.corp_master`) 계획: `tenants/dart/stores/puppy/docs/corp-master.md`.  
+기업개황(`company.json` → `dart.corp_profile`) 계획: `tenants/dart/stores/puppy/docs/corp-profile.md`.  
+재무제표 일괄(`fnltt` ZIP/TXT → `dart.fs_*`) 계획: `tenants/dart/stores/puppy/docs/fnltt-bulk.md`.  
 `corp_code`·`stock_code`는 문자열로 다루고 앞자리 0을 유지한다.  
 전체 회사 목록은 `company.json`이 아니라 `corpCode.xml` ZIP으로 받는다. `company.json`은 `corp_code` 1곳 개황이다.
 
@@ -71,12 +71,12 @@ curl -sS -G "https://opendart.fss.or.kr/api/exctvSttus.json" \
 
 ## 기업마스터 (`corpCode.xml`)
 
-계획 정본: `tenants/dart-puppy/docs/corp-master.md`.  
+계획 정본: `tenants/dart/stores/puppy/docs/corp-master.md`.  
 `company.json`을 회사마다 호출하지 않는다. ZIP 안 `CORPCODE.xml`이 전체 목록이다. dump는 gitignore.
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-master --apply-kubectl
 ```
 
 ```
@@ -97,19 +97,19 @@ curl -sS -G "https://opendart.fss.or.kr/api/corpCode.xml" \
 
 ## 기업개황 (`company.json`)
 
-계획 정본: `tenants/dart-puppy/docs/corp-profile.md`.  
+계획 정본: `tenants/dart/stores/puppy/docs/corp-profile.md`.  
 `corp_master`의 `corp_code`마다 `company.json`을 받아 `dart.corp_profile`에 넣는다. 하루 호출 한도가 있어 여러 날 이어 받는다. dump는 gitignore. 키는 dump에 넣지 않는다.
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart-puppy --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-profile --apply-kubectl
 ```
 
 남은 행이 있으면 다음 날 같은 명령을 다시 실행한다.
 
 ## 오늘 공시 목록·원문
 
-계획 정본: `tenants/dart-puppy/docs/today-filings.md`. 아직 `fetch-source`에 연결되어 있지 않다.  
+계획 정본: `tenants/dart/stores/puppy/docs/today-filings.md`. 아직 `fetch-source`에 연결되어 있지 않다.  
 `list.json`으로 당일 `rcept_no`를 모으고, `document.xml` ZIP을 받아 Hydra ingest `text`로 넣는다.
 
 ```
@@ -149,7 +149,7 @@ curl -sS -G "https://opendart.fss.or.kr/api/list.json" \
 
 ## 재무정보 일괄다운로드
 
-계획 정본: `tenants/dart-puppy/docs/fnltt-bulk.md`. 아직 적재기에 연결되어 있지 않다.  
+계획 정본: `tenants/dart/stores/puppy/docs/fnltt-bulk.md`. 아직 적재기에 연결되어 있지 않다.  
 [일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do) 목록에서 ZIP 파일명을 읽고, 재무상태표·손익계산서·현금흐름표·자본변동표를 받아 schema `dart` 테이블에 넣는다. Open API 키가 필요 없다. dump는 gitignore.
 
 ```
@@ -178,7 +178,7 @@ TXT는 `cp949` 탭 구분. `종목코드`는 `[060310]` 형태이고, 비상장�
 Hydra Stage1은 `fetch-source`가 먼저 `sources.yaml`을 읽어 `ingest.jsonl`을 만든다. 로컬:
 
 ```bash
-.venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
+.venv/bin/python -m pipeline.fetch_source --tenant-id dart --sources tenants/dart/stores/hydra/sources.yaml --out-dir data/opendart
 ```
 
 클러스터에서는 같은 모듈이 PVC `/work`에 쓰고, 키는 Secret `loom-opendart`의 `crtfc_key`다.

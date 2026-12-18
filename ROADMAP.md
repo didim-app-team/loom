@@ -30,8 +30,12 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-15 | 파일럿 최소 세트 = **entities** `Person`·`Organization` (`id_keys=[ext_id]`, props `string` only) · **relationship** `WORKS_AT` (`Person`→`Organization`). Document 등 확장·`date`/`datetime`/`string[]`는 필요 시 이후 마일스톤 | ARCHITECTURE §3 · ontology/pilot.yaml |
 | 2026-12-15 | 파일럿 Canonical YAML = **`ontology/pilot.yaml`** (`ontology_version: "0.1.0"`). `examples/minimal.yaml`은 미러 | ARCHITECTURE §1.2·§3 · ontology/DESIGN.md |
 | 2026-12-15 | M1 속성 타입 `date`/`datetime`/`string[]` = **연기**. 파일럿 props는 `string` only; Canonical에 해당 타입이 필요할 때 ontology·compiler 동시 확장 | ontology/pilot.yaml · ticket e00ae304 |
+| 2026-12-18 | **멀티 스토어 테넌트:** tenant=스토어 묶음+온톨로지 SSOT(`tenants/<id>/ontology.yaml`); Hydra/PG 격리=`store_id`(`tenant_id` 컬럼/속성 폐기; catalog `tenant_id`는 선택 메타); MCP=테넌트 핀+교차 조인·다홉 엔진(UNION-only 금지); dart=hydra+puppy 2-store; demo=hydra 1-store | ARCHITECTURE §1 |
+| 2026-12-18 | `ontology_version` SSOT=`tenants/<id>/ontology.yaml`; store catalog·MCP/Pipeline 핀은 완전 일치, 불일치=compile/기동 거부 | ARCHITECTURE §1.10·§7 |
+| 2026-12-18 | 교차 조인=`id_keys`(복합 허용); 중복 `hosts`=양쪽 조회 후 `id_keys` 병합; `hosts.priority` Defer | ARCHITECTURE §1.14 |
+| 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
 
-순서(구현): **M0a → M0 → M1 → M2∥M3 → M4**.
+순서(구현): **M0a → M0 → M1 → M2∥M3 → M4 → M5 → M6 → M7 → M8**.
 
 ---
 
@@ -124,18 +128,54 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ---
 
+## M5 — 멀티 스토어 계약·디렉터리 골격
+
+문서·레이아웃만. 런타임 compiler/pipeline/mcp 코드 변경 없음(As-Is 단일 백엔드 유지 가능).
+
+- [x] ARCHITECTURE §1–§7: tenant/store · `store_id` 격리 · ontology SSOT · MCP M5/M8 상태
+- [x] ROADMAP 결정 로그 + M5–M8 체크리스트 (본 섹션)
+- [x] ontology/compiler/pipeline/mcp DESIGN + AGENTS 레이아웃·Status
+- [x] `tenants/dart/ontology.yaml` + `stores/hydra|puppy/` (dart-puppy 흡수); `tenants/demo` 단일 hydra store
+- [x] 루트 `ontology/*.yaml` 정본 역할 제거; 문서·예시 경로를 새 트리로 정렬
+
+## M6 — compiler 멀티 스토어
+
+- [ ] 입력: `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml`
+- [ ] 스토어 `ontology_version` ≠ SSOT → compile 실패
+- [ ] 스토어별 산출물(`store_id`·`backend`) + 테넌트 단위 `mcp_tool_descriptors`(스토어 목록·`hosts`)
+- [ ] hydra 템플릿 스코프 키 = `store_id` (구 `tenant_id` 속성 바인딩 제거)
+- [ ] golden / pytest 갱신
+
+## M7 — pipeline · Argo · `loom` → `store_id`
+
+- [ ] 배치 메타·MERGE·`:PendingReview`·`loom` PK/스코프 = `store_id`
+- [ ] Argo WorkflowTemplate/Cron 파라미터·문서 경로 `tenants/<id>/stores/<store_id>/`
+- [ ] fetch/opendart 등 예시 경로·CLI를 새 레이아웃에 맞춤
+- [ ] 관련 테스트 갱신 (실 데이터 재적재는 별도 운영)
+
+## M8 — MCP 페더레이션 엔진
+
+- [ ] `mcp/engine`: 동일 스토어 연속 홉 푸시다운; 경계에서 바인딩 주입·해시 조인·다홉
+- [ ] UNION-only 교차 결과 금지; 도구 진입점은 엔진만 호출
+- [ ] 중복 `hosts` → 양쪽 조회 후 `id_keys` 병합·중복 제거; 중간 결과 limit/배치
+- [ ] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
+- [ ] 페더레이션·가드 테스트
+
+---
+
 ## 이후 (Defer)
 
 - [~] `skills/ontology-authoring/` — 논리 온톨로지 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
-- [~] `skills/tenant-provisioning/` — catalog·매핑·백엔드 배치 (설계 미착수)
-- [~] `backend: both` / 교차 다홉 (초기 제외분)
+- [~] `skills/tenant-provisioning/` — catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/` + stores)
+- [~] `hosts.priority` / 스토어 우선순위 강제 (기본은 중복 hosts 병합)
+- [-] 구 모델 `backend: both` / 테넌트당 단일 백엔드·교차 다홉 초기 제외 — won't-do (M5–M8로 대체)
 - [~] `search_entities` exact filters의 부분 일치·범위 (`query`/`loom` 경로와 별개)
 - [~] `get_neighbors` / `traverse` / `get_subgraph` 단축 도구 (필요 시)
 - [~] 추가 Puppy 커넥터
 - [~] ER Pending Active 승격·Rejected 검토 UI (스키마 `pending_review` 승인 UI 포함)
 - [~] Puppy 원천 옆 외부 벡터 시드 (Stage1 밖, 필요 시)
-- [~] 온톨로지 기반 Action 레이어 — API 단일화 (`ontology/` entity 타입에 논리 액션 정의, `tenants/` catalog에 엔드포인트·`secret_ref` 바인딩, `compiler`→`mcp_tool_descriptors`, `mcp/` 가드 실행 도구; 읽기 전용 `run_cypher`와 분리)
-- [~] 속성 타입: `date` / `datetime` / `string[]` — Canonical에 필요해질 때 ontology·compiler 동시 확장 (파일럿 `string` only)
+- [~] 온톨로지 기반 Action 레이어 — API 단일화 (테넌트 ontology에 논리 액션, store/테넌트 바인딩에 엔드포인트·`secret_ref`, `compiler`→`mcp_tool_descriptors`, `mcp/` 가드 실행; 읽기 전용 `run_cypher`와 분리)
+- [~] 속성 타입: `date` / `datetime` / `string[]` — 테넌트 ontology에 필요해질 때 ontology 스키마·compiler 동시 확장 (파일럿 `string` only)
 
 ---
 
@@ -143,11 +183,12 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 평문 목록(sync 티켓 대상 아님). 확정 시 결정 로그 또는 해당 `##` 체크리스트로 옮긴다.
 
-- ~~파일럿 도메인 온톨로지 세트~~ → 결정 로그 (`Person`·`Organization` + `WORKS_AT`; Canonical=`ontology/pilot.yaml`)
+- ~~파일럿 도메인 온톨로지 세트~~ → 결정 로그 (`Person`·`Organization` + `WORKS_AT`; 테넌트 `ontology.yaml`)
 - ~~비정형 추출기~~ → 결정 로그 (**C**: 규칙 + Ollama LLM 스키마 + 가드; `gemma4:e2b-mlx`)
 - ~~속성 타입 확장 여부 (`date` / `datetime` / `string[]`)~~ → 결정 로그 (M1 연기; Canonical 필요 시 재개)
 - 추출 LLM 운영 수치(temperature·배치 크기·타임아웃) · 전용 NER 전처리 추가 여부(초기 제외)
 - ~~임베딩 모델·차원~~ → 결정 로그 (`embeddinggemma-2:270m-mxfp8-text` / 768)
+- ~~멀티 스토어·`store_id`·ontology SSOT·교차 조인~~ → 결정 로그 (2026-12-18)
 - `skills/ontology-authoring` · `tenant-provisioning` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 - Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
 
