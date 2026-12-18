@@ -116,8 +116,6 @@ def compile_artifacts(
     relationship_index = _relationship_index(
         relationships_raw, set(entity_index)
     )
-    entities = list(entity_index.values())
-    relationships = list(relationship_index.values())
     hosts = normalize_hosts(catalog.get("hosts"))
     store_entry = {
         "store_id": store_id,
@@ -157,12 +155,21 @@ def compile_artifacts(
             "mcp_tool_descriptors": mcp,
         }
 
+    # extract_schema / hydra templates: store hosts only (DESIGN §1).
+    hosted_entities = [
+        entity_index[name] for name in hosts["entities"] if name in entity_index
+    ]
+    hosted_relationships = [
+        relationship_index[name]
+        for name in hosts["relationships"]
+        if name in relationship_index
+    ]
     schema = extract_schema(
         ontology_version=ontology_version,
         store_id=store_id,
         tenant_id=tenant_id,
-        entities=entities,
-        relationships=relationships,
+        entities=hosted_entities,
+        relationships=hosted_relationships,
     )
 
     hydra_entities = {

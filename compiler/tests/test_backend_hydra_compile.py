@@ -116,6 +116,7 @@ def test_required_properties_include_explicit_required_and_id_keys() -> None:
         "tenant_id": "t1",
         "ontology_version": "0.1.0",
         "backend": "hydra",
+        "hosts": {"entities": ["Thing"], "relationships": []},
         "sources": [],
         "mappings": {"entities": {}, "relationships": {}},
     }
