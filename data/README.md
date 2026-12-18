@@ -149,7 +149,7 @@ curl -sS -G "https://opendart.fss.or.kr/api/list.json" \
 
 ## 재무정보 일괄다운로드
 
-계획 정본: `tenants/dart/stores/puppy/docs/fnltt-bulk.md`. 아직 적재기에 연결되어 있지 않다.  
+정본: `tenants/dart/stores/puppy/docs/fnltt-bulk.md`. 적재기: `.venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl` (dump가 있으면 재사용).  
 [일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do) 목록에서 ZIP 파일명을 읽고, 재무상태표·손익계산서·현금흐름표·자본변동표를 받아 schema `dart` 테이블에 넣는다. Open API 키가 필요 없다. dump는 gitignore.
 
 ```
@@ -165,8 +165,8 @@ curl -sS -c /tmp/dart.cj -b /tmp/dart.cj -L \
   "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/list.do" \
   -o data/opendart/raw/fnltt/list.html
 
-# ZIP — list.do onclick 의 fl_nm. 응답이 ZIP(PK)인지 확인. HTML이면 실패
-# curl -sS -c /tmp/dart.cj -b /tmp/dart.cj -L \
+# ZIP — list.do onclick 의 fl_nm. 브라우저 User-Agent 필요(기본 UA는 HTML 오류 페이지). 응답이 ZIP(PK)인지 확인
+# curl -sS -A "Mozilla/5.0 ..." -e "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do" -c /tmp/dart.cj -b /tmp/dart.cj -L \
 #   -o "data/opendart/raw/fnltt/2026/FQ/BS/2026_1Q_BS_<ts>.zip" \
 #   "https://opendart.fss.or.kr/cmm/downloadFnlttZip.do?fl_nm=2026_1Q_BS_<ts>.zip"
 ```

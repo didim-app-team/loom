@@ -64,6 +64,8 @@ Open DART 정형 API
   --sources tenants/dart/stores/puppy/sources.yaml \
   --corp-profile --apply-kubectl
 
+.venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
+
 .venv/bin/python -m pipeline.puppy_path \
   --tenant-id dart \
   --ontology tenants/dart/ontology.yaml \

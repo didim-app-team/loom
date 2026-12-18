@@ -1,7 +1,7 @@
 # 재무정보 일괄다운로드 → schema `dart` 재무제표 테이블
 
-[재무정보 일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do)에서 연도별 1분기·반기·3분기·사업보고서의 **전체 기업** 재무제표를 받아 `puppy-postgres` schema `dart` 테이블에 넣는 계획.  
-아직 구현하지 않는다. Puppy 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
+[재무정보 일괄다운로드](https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do)에서 연도별 1분기·반기·3분기·사업보고서의 **전체 기업** 재무제표를 받아 `puppy-postgres` schema `dart` 테이블에 넣는다.  
+구현: `pipeline.opendart.fnltt` (로컬 `--apply-kubectl`). Puppy 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
 기업 키는 [corp-master.md](corp-master.md)의 `dart.corp_master`를 먼저 둔 뒤 붙인다.
 
 대상 제표: **재무상태표 · 손익계산서 · 현금흐름표 · 자본변동표**.  
@@ -19,7 +19,8 @@ GET https://opendart.fss.or.kr/cmm/downloadFnlttZip.do?fl_nm={ZIP파일명}
 ```
 
 ZIP 파일명 예: `2026_1Q_BS_20261216074349.zip`. 타임스탬프가 바뀌므로 **매번 list.do에서 `fl_nm`을 읽는다**.  
-단순 curl은 HTML 오류 페이지를 주는 경우가 있다. 목록 페이지와 같은 세션으로 받고, 본문이 ZIP(`PK`)이 아니면 실패로 둔다.
+기본 User-Agent(curl·urllib)로 받으면 HTTP 200 HTML 오류 페이지(`잠시후에 다시 이용해 주시기 바랍니다`)가 온다. 브라우저 User-Agent + `main.do` Referer + 목록과 같은 쿠키 세션으로 받는다. 본문이 ZIP(`PK`)이 아니면 실패로 둔다.  
+2026-12-18 목록: 176 ZIP. 2015는 사업보고서만, 2026은 1Q·반기·3Q.
 
 | list `docu_cd` | 보고서 | `reprt_code` |
 |----------------|--------|--------------|
@@ -55,11 +56,26 @@ TXT 규칙:
 
 - 인코딩 `cp949`, 구분자는 탭. ZIP 멤버 한글 파일명은 cp437→cp949로 되돌린다.
 - 공통 앞열: `재무제표종류`, `종목코드`, `회사명`, `시장구분`, `업종`, `업종명`, `결산월`, `결산기준일`, `보고서종류`, `통화`, `항목코드`, `항목명`
-- 금액 열 이름은 보고서·업종 파일마다 다르다. **파일 헤더를 읽어** 매핑한다. 헤더 끝 빈 칸·이름 없는 빈 열은 버린다.
+- 금액 열 이름은 보고서·업종 파일마다 다르다. **파일 헤더 이름으로** 금액 열에 매핑한다(아래 표). 이름 없는 헤더 열은 버린다. 이름 없는 열에 값이 있거나, 규칙에 없는 헤더면 실패.
 - `종목코드`는 `[060310]`처럼 대괄호. 벗겨서 6자리 **문자열**. 비상장·기타법인은 `[null]` → `stock_code` 빈 값.
 - `항목명` 앞 공백은 계층 들여쓰기. 저장 시 trim. 비교·조회 키는 `항목코드`.
-- 금액은 쉼표 문자열 또는 빈 값. 원문 `amount_raw`와 콤마 제거 숫자(불가하면 null)를 같이 둔다.
+- 금액은 쉼표 문자열 또는 빈 값. 콤마를 지운 `numeric`만 저장한다(원문 문자열은 dump ZIP에 남음). 숫자가 아닌 값은 실패.
+- 금액이 전부 빈 행(`[abstract]` 등 제목 행)은 넣지 않는다.
 - 같은 회사·계정이 파일 안에서 완전 중복되는 행이 있다. 동일 행은 한 번만 넣는다.
+- 셀 안 줄바꿈으로 한 레코드가 두 줄로 쪼개진 경우가 있다(2023 3Q CE 구성요소명). `종목코드` 칸이 `[…]`가 아닌 줄은 앞 레코드에 공백으로 붙인다.
+
+헤더 → 금액 열 (헤더 trim 후):
+
+| 헤더 | 열 |
+|------|----|
+| `전전기…` | `amt_bfefrmtrm` |
+| `당기 … 3개월` | `amt_thstrm_3m` (`fs_is`) |
+| 그 밖의 `당기…` (`당기`, `당기 1분기말`, `당기1분기`, `당기 1분기 누적`) | `amt_thstrm` |
+| `전기 … 3개월` | `amt_frmtrm_3m` (`fs_is`) |
+| `전기 … 누적`, `전기1분기`·`전기 반기` 등 `…말`로 끝나지 않는 분기 표기 | `amt_frmtrm_acc` (`fs_is`·`fs_cf`) |
+| `전기`, `전기말` | `amt_frmtrm` |
+
+테이블에 없는 열로 매핑되거나 한 파일에서 같은 열이 두 번 나오면 실패. 금융업 분기 파일(`당기 1분기말`, `전기말`, `전전기말`)은 원문대로 `amt_thstrm`·`amt_frmtrm`·`amt_bfefrmtrm`에 둔다.
 
 관측한 금액 헤더 (2026-12-17 수신분):
 
@@ -74,24 +90,29 @@ TXT 규칙:
 
 자본변동표 일반 파일은 회사 블록마다 앞줄이 구성요소 코드·이름이고, 그다음 줄이 `항목코드`/`항목명` + 구성요소별 금액이다. 적재 시 긴 형식 `(항목, 구성요소, 금액)`으로 푼다. 평면 파일은 구성요소를 빈 값으로 두고 금액 열을 쓴다.
 
+구성요소 헤더 블록: `항목코드`·`항목명`이 모두 빈 연속 행(2·4·6·8행 관측). 앞 절반은 구성요소 ID 계층, 뒤 절반은 이름 계층이다. 열마다 가장 깊은 비어 있지 않은 ID·이름을 `component_id`·`component_nm`으로 쓴다. 홀수 행 블록이면 실패. 금액이 빈 칸은 행을 만들지 않는다.  
+평면 파일은 금액 칸마다 한 행이고 `amount_col`에 헤더명(`당기 1분기말` 등)을 둔다. 행렬 파일의 `amount_col`은 빈 값.
+
 `결산월`이 `12`가 아닌 회사가 있다. `1분기보고서`라도 `결산기준일`은 회사 회계기간을 따른다. 분기 키는 달력 분기가 아니라 `(bsns_year, reprt_code, settle_dt)`다.
 
 ## 테이블
 
 그래프 타입이 아니다. `catalog.yaml` mappings에 넣지 않는다. Canonical에 재무 타입이 생기기 전에는 Puppy `Organization`으로 올리지 않는다.
 
-공통 키 열: `bsns_year`, `reprt_code`, `fs_div` (`CFS`/`OFS`), `stock_code`, `corp_name`, `stmt_kind`, `account_id`, `account_nm`, `settle_dt`, `currency`, `corp_code`(조인, 없으면 빈 값), `generated_on`, `source_file`.
+공통 키 열: `bsns_year`, `reprt_code`, `fs_div` (`CFS`/`OFS`), `stock_code`, `corp_name`, `stmt_kind`, `account_id`, `account_nm`, `settle_dt`(date), `currency`, `corp_code`(조인, 없으면 빈 값), `generated_on`(timestamp, ZIP 파일명 `_YYYYMMDDHHMMSS`), `source_file`(TXT 멤버명).
 
-| 테이블 | 행 단위 | 금액 |
+| 테이블 | 행 단위 | 금액 (`numeric`) |
 |--------|---------|------|
-| `dart.fs_bs` | 회사 × 연결/별도 × 항목 × 결산기준일 | `amt_thstrm`, `amt_frmtrm`, `amt_bfefrmtrm` + raw/헤더명 |
-| `dart.fs_is` | 위와 같음. 손익·포괄손익 | 당기 3개월·누적, 전기 3개월·누적, 전기, 전전기 |
-| `dart.fs_cf` | 위와 같음 | 파일 헤더를 당기/전기 축으로 정규화 |
-| `dart.fs_sce` | 회사 × 항목 × 구성요소 | `component_id`, `component_nm`, `amount` |
+| `dart.fs_bs` | 회사 × 연결/별도 × 항목 × 결산기준일 | `amt_thstrm`, `amt_frmtrm`, `amt_bfefrmtrm` |
+| `dart.fs_is` | 위와 같음. 손익·포괄손익 | `amt_thstrm_3m`, `amt_thstrm`(누적), `amt_frmtrm_3m`, `amt_frmtrm_acc`, `amt_frmtrm`, `amt_bfefrmtrm` |
+| `dart.fs_cf` | 위와 같음 | `amt_thstrm`, `amt_frmtrm_acc`, `amt_frmtrm`, `amt_bfefrmtrm` |
+| `dart.fs_sce` | 회사 × 항목 × 구성요소 | `component_id`, `component_nm`, `amount_col`, `amount` |
 
-`corp_code`는 `stock_code`가 있을 때 `dart.corp_master.stock_code`로 붙인다. `[null]` 행은 `corp_name`만으로 마스터와 억지 매칭하지 않는다.
+인덱스: `(bsns_year, reprt_code, generated_on)`, `stock_code`, `corp_code`. PK 없음(원문에 같은 키·다른 값 행이 있을 수 있음).
 
-같은 `(bsns_year, reprt_code, 제표)` 재적재는 해당 슬라이스를 지우고 다시 넣는다. 생성일자가 바뀐 정정을 반영하기 위함이다.
+`corp_code`는 `stock_code`가 있을 때 `dart.corp_master.stock_code`로 붙인다(적재 시작 시 한 번 읽음). `[null]` 행은 `corp_name`만으로 마스터와 억지 매칭하지 않는다.
+
+같은 `(bsns_year, reprt_code, 제표)` 재적재는 한 트랜잭션에서 해당 슬라이스를 지우고 `COPY`로 다시 넣는다. 생성일자가 바뀐 정정을 반영하기 위함이다. 테이블에 같은 `(bsns_year, reprt_code, generated_on)`이 이미 있으면 그 ZIP은 건너뛴다(중단 후 이어받기).
 
 ## 분기 주기
 
@@ -103,9 +124,13 @@ TXT 규칙:
 3. 이미 적재한 과거 슬라이스라도 생성일자가 바뀌었으면 다시 받아 교체한다.
 4. TXT를 풀어 4테이블에 넣는다.
 
-제출 기한(분기·반기 45일, 사업보고서 약 90일) 이후에 생성일자가 찍힌 파일을 대상으로 한다. Hydra 당일 공시 Cron과 섞지 않는다. Puppy `load-source`에 이 경로를 붙이는 것은 구현 때 정한다.
+제출 기한(분기·반기 45일, 사업보고서 약 90일) 이후에 생성일자가 찍힌 파일을 대상으로 한다. Hydra 당일 공시 Cron과 섞지 않는다. Puppy `load-source`(Argo)에는 아직 붙이지 않았다 — 1차는 로컬 `--apply-kubectl`.
 
-dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/` (gitignore). git fixture는 합성 TXT 소수 행만.
+dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/{fl_nm}` (gitignore). 같은 파일명 dump가 있으면 다시 받지 않는다. git fixture는 합성 TXT 소수 행만.
+
+```bash
+.venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
+```
 
 ## 결정
 
@@ -140,5 +165,5 @@ dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/` (gitign
 ## 열어 둔 점
 
 - `[null]` 종목의 `corp_code`를 이름+시장으로 붙일지. 1차는 비워 둔다.
-- 금액 숫자 타입을 `numeric`으로 둘지, 원문 문자열만 둘지. 1차는 raw + 파싱 가능하면 numeric.
-- Puppy Argo Cron을 분기 스케줄로 나눌지, 수동/`opendart.pg` 플래그로 둘지. 구현 전에 정한다.
+- Puppy Argo에 분기 Cron으로 붙일지(`--dsn` COPY 경로 필요). 1차는 로컬 수동 실행.
+- puppy-postgres 데이터 볼륨이 `emptyDir`라 Pod 재생성 시 적재분이 사라진다. dump로 재적재 가능.
