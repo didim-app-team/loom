@@ -1,4 +1,4 @@
-"""Core IR package — openCypher read-core AST + to_cypher (M8 ①)."""
+"""Core IR package — openCypher read-core AST + parser + to_cypher (M8 ①)."""
 
 from mcp.cypher_ir.ast import (
     And,
@@ -23,6 +23,7 @@ from mcp.cypher_ir.ast import (
     Where,
     With,
 )
+from mcp.cypher_ir.parse import UnsupportedCypher, parse
 
 __all__ = [
     "And",
@@ -43,7 +44,9 @@ __all__ = [
     "Return",
     "StringLit",
     "Unwind",
+    "UnsupportedCypher",
     "Var",
     "Where",
     "With",
+    "parse",
 ]

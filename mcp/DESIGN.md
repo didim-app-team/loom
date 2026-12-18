@@ -479,7 +479,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 
 ## 14. M8 구현·테스트 체크리스트
 
-- [~] `cypher_ir`: Core IR + `to_cypher` (스키마 완료) · 좁은 파서 + `unsupported_cypher` reject (후속)
+- [x] `cypher_ir`: Core IR + `to_cypher` · 좁은 파서(`parse.py`) + `unsupported_cypher` reject (§14.1 픽스처)
 - [ ] IR visitor 가드 (온톨로지·쓰기 차단·LIMIT/depth); As-Is `cypher.py` 경로 제거/위임
 - [ ] `engine` 골격 + `StoreClient` fake
 - [ ] planner: IR → Fragment + `output_slots`; 단일 스토어 = 1조각; 경계에서만 분할
