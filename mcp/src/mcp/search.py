@@ -132,6 +132,9 @@ def search_entities(
         )
     else:
         assert normalized_filters is not None
+        _assert_filter_props_allowed(
+            instance, filters=normalized_filters, types=type_filter
+        )
         entity_type = type
         if entity_type is None and type_filter is not None and len(type_filter) == 1:
             entity_type = type_filter[0]
@@ -157,7 +160,7 @@ def _normalize_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
             if set(raw.keys()) != {"eq"}:
                 raise SearchEntitiesError(
                     "search_entities filters support only the eq operator",
-                    error="invalid_search_args",
+                    error="unsupported_filter_operator",
                 )
             out[key] = {"eq": raw["eq"]}
         else:
@@ -169,6 +172,45 @@ def _normalize_filters(filters: Mapping[str, Any]) -> dict[str, Any]:
             error="invalid_search_args",
         )
     return out
+
+
+def _assert_filter_props_allowed(
+    instance: McpInstance,
+    *,
+    filters: Mapping[str, Any],
+    types: tuple[str, ...] | None,
+) -> None:
+    """Reject filter props outside ``id_keys`` ∪ ``filterable`` (DESIGN §7.3)."""
+    allowed = _allowed_filter_props(instance, types=types)
+    for prop in filters:
+        if prop not in allowed:
+            raise SearchEntitiesError(
+                f"filter property {prop!r} not in id_keys∪filterable",
+                error="ontology_guard_rejected",
+            )
+
+
+def _allowed_filter_props(
+    instance: McpInstance,
+    *,
+    types: tuple[str, ...] | None,
+) -> set[str]:
+    entities = instance.descriptors.get("entities")
+    if not isinstance(entities, Mapping):
+        entities = {}
+    scope: Sequence[str] = types if types is not None else instance.allowed_entity_types
+    allowed: set[str] = set()
+    for et in scope:
+        meta = entities.get(et)
+        if not isinstance(meta, Mapping):
+            continue
+        for field in ("id_keys", "filterable"):
+            raw = meta.get(field) or []
+            if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes, bytearray)):
+                for name in raw:
+                    if isinstance(name, str) and name:
+                        allowed.add(name)
+    return allowed
 
 
 def _resolve_types(

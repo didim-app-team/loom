@@ -24,6 +24,18 @@ def _descriptors(*, backend: str = "hydra") -> dict:
         "backend": backend,
         "allowed_entity_types": ["Person", "Organization"],
         "allowed_relationship_types": ["WORKS_AT"],
+        "entities": {
+            "Person": {
+                "id_keys": ["ext_id"],
+                "properties": ["ext_id", "name"],
+                "filterable": ["name"],
+            },
+            "Organization": {
+                "id_keys": ["ext_id"],
+                "properties": ["ext_id", "name"],
+                "filterable": ["name"],
+            },
+        },
         "filter_operators": ["eq"],
         "tools": [
             "list_entity_types",
@@ -225,7 +237,7 @@ def test_rejects_non_eq_filter_operator() -> None:
             loom_client=FakeLoom(),
             graph_client=FakeGraph(),
         )
-    assert excinfo.value.error == "invalid_search_args"
+    assert excinfo.value.error == "unsupported_filter_operator"
 
 
 def test_puppy_query_rejected_loom_unavailable() -> None:
