@@ -46,6 +46,18 @@ description: >-
 
 **3. 결정적 층** (우선순위 순) — 의미 태그 코드→속성, 표 열→속성 매핑을 유형별 표로 쓴다. 값은 원천이 준 정규화 속성(날짜·열거 코드)을 우선한다. 검증: 합계·비율 교차검산, 필수 키 존재율. 이 층의 출력은 LLM 없이 재현 가능해야 한다.
 
+서식별 코드·라벨 목록은 번들 스크립트로 뽑는다(읽을 필요 없음):
+
+```bash
+.venv/bin/python skills/unstructured-ontology-extraction/scripts/code_inventory.py data/<source>/raw/<dir> \
+  --group-re '<서식 코드 정규식(그룹1)>' [--manifest <manifest.tsv> --id-col <doc_id열> --group-col <유형열>] \
+  --groups <서식1,서식2> --jsonl data/<source>/reports/code-inventory.jsonl
+```
+
+- 출력: 서식별 `code · label · docs(출현 문서/표본) · examples`, 코드 없는 행 라벨(표 파싱 후보).
+- `label`은 같은 행의 앞 칸. 없으면 윗줄 머리글의 같은 열을 `[열]` 표시로 쓴다 — 다단 머리글에서는 틀릴 수 있으니 원문으로 확인한다.
+- 표본이 서식당 1~2건이면 `docs`가 출현율을 대표하지 못한다. 매핑 확정 전 표본을 늘린다.
+
 **4. 청킹** — 장(섹션) 경계에서 나누고 **표는 하나의 원자 청크**로 둔다(행·열 관계 보존). 청크마다 `doc_id · section_id · chunk_id`를 붙인다. 크기 상한은 모델 컨텍스트에서 정하되 초기값 2K 토큰 안팎(FinReflectKG). 서식·확인서·면책 장은 제외 목록에 둔다.
 
 **5. 개방 추출 표본** — LLM 경로 청크를 **전 유형에서 층화**로 뽑아(유형당 10~20청크, 무작위) 스키마 없이 (주어, 관계, 목적어) + 타입 + 정의를 뽑는다. 이 단계의 출력은 후보일 뿐이다. 호출 수·비용을 기록한다.
