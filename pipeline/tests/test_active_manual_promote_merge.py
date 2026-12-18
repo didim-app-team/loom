@@ -76,11 +76,12 @@ def _templates(schema: dict[str, Any]) -> dict[str, Any]:
 def _meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-active-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v2",
         started_at="2026-12-15T12:00:00Z",
+        tenant_id="demo",
     )
 
 
@@ -88,7 +89,7 @@ def _person(*, ext_id: str, name: str = "Ada") -> dict[str, Any]:
     return {
         "type": "Person",
         "properties": {"ext_id": ext_id, "name": name},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "doc-1",
     }
 
@@ -97,14 +98,14 @@ def _org(*, ext_id: str, name: str = "Acme") -> dict[str, Any]:
     return {
         "type": "Organization",
         "properties": {"ext_id": ext_id, "name": name},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "doc-1",
     }
 
 
 def _index_rec(entity_id: str, *, updated_at: str = "2026-12-15T12:00:00Z") -> IndexRecord:
     row = {
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "id": entity_id,
         "label": "Person" if entity_id.startswith("Person:") else "Organization",
         "name": entity_id,
@@ -120,7 +121,7 @@ def _index_rec(entity_id: str, *, updated_at: str = "2026-12-15T12:00:00Z") -> I
     return IndexRecord(
         id=entity_id,
         label=row["label"],
-        tenant_id="demo",
+        store_id="hydra",
         status="Active",
         context_text=entity_id,
         embedding=row["embedding"],
@@ -213,7 +214,7 @@ def test_plan_active_merge_builds_batch_cypher_for_confirmed_only() -> None:
     assert isinstance(person_batch, ActiveMergeBatch)
     assert person_batch.storage == "hydra_active"
     assert "MERGE (n:Person" in person_batch.cypher
-    assert person_batch.params["tenant_id"] == "demo"
+    assert person_batch.params["store_id"] == "hydra"
     assert person_batch.params["rows"][0]["keys"] == {"ext_id": "p-1"}
     assert "WORKS_AT" in plan.relationship_batches
     works = plan.relationship_batches["WORKS_AT"]
@@ -249,7 +250,7 @@ def test_merge_confirmed_then_sync_skips_index_when_merge_fails() -> None:
         templates=templates,
         schema=schema,
         meta=_meta(),
-        cursor=IndexSyncCursor(tenant_id="demo"),
+        cursor=IndexSyncCursor(store_id="hydra"),
         merge_writer=merge_writer,
         index_writer=index_writer,
     )
@@ -296,7 +297,7 @@ def test_merge_confirmed_then_sync_applies_index_only_after_merge_ok() -> None:
         templates=templates,
         schema=schema,
         meta=_meta(),
-        cursor=IndexSyncCursor(tenant_id="demo"),
+        cursor=IndexSyncCursor(store_id="hydra"),
         merge_writer=merge_writer,
         index_writer=index_writer,
     )
@@ -326,7 +327,7 @@ def test_merge_refuses_index_records_outside_confirmed_set() -> None:
             templates=templates,
             schema=schema,
             meta=_meta(),
-            cursor=IndexSyncCursor(tenant_id="demo"),
+            cursor=IndexSyncCursor(store_id="hydra"),
             merge_writer=lambda _b: None,
             index_writer=lambda _r: None,
         )

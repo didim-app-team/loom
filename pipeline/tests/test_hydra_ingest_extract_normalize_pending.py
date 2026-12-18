@@ -59,11 +59,12 @@ def _pilot_schema() -> dict[str, Any]:
 def _meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v1",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
 
 
@@ -142,7 +143,7 @@ def test_normalize_ok_entity() -> None:
     )
     result = normalize_extract(payload, schema=schema, meta=_meta(), source_id="d1")
     assert len(result.ok_entities) == 1
-    assert result.ok_entities[0]["tenant_id"] == "demo"
+    assert result.ok_entities[0]["store_id"] == "hydra"
     assert result.pending == []
 
 
@@ -159,7 +160,7 @@ def test_normalize_unknown_type_pending() -> None:
     assert len(result.pending) == 1
     assert result.pending[0].reason == "unknown_type"
     assert result.pending[0].raw_type == "Alien"
-    assert result.pending[0].tenant_id == "demo"
+    assert result.pending[0].store_id == "hydra"
     assert result.pending[0].fingerprint
 
 
@@ -239,7 +240,7 @@ def test_run_hydra_pre_er_routes_pending_and_ok() -> None:
     assert reasons == {"unknown_type", "validation_failure"}
     for p in out.pending:
         assert p.write_intent["fingerprint"] == p.fingerprint
-        assert p.write_intent["tenant_id"] == "demo"
+        assert p.write_intent["store_id"] == "hydra"
         assert "PendingReview" in p.write_intent["cypher"]
 
 
@@ -247,11 +248,12 @@ def test_reject_non_hydra_backend() -> None:
     schema = _pilot_schema()
     meta = BatchMeta(
         run_id="r",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="puppy",
         source_version="v",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
     with pytest.raises(ValueError, match="hydra"):
         run_hydra_pre_er([], schema=schema, meta=meta, llm=None)

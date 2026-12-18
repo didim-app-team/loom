@@ -66,6 +66,7 @@ def summarize_batch_observation(obs: BatchObservation) -> dict[str, Any]:
     by_reason = Counter(str(p.reason) for p in obs.schema_pending)
     return {
         "run_id": obs.meta.run_id,
+        "store_id": obs.meta.store_id,
         "tenant_id": obs.meta.tenant_id,
         "ontology_version": obs.meta.ontology_version,
         "backend": obs.meta.backend,
@@ -168,11 +169,12 @@ def run_pilot_batch_once(
 
     meta = BatchMeta(
         run_id=run_id or str(uuid.uuid4()),
-        tenant_id=str(cat["tenant_id"]),
+        store_id=str(cat["store_id"]),
         ontology_version=ontology_version,
         backend="hydra",
         source_version=source_version or "",
         started_at=started_at or "",
+        tenant_id=str(cat["tenant_id"]) if cat.get("tenant_id") else None,
     )
 
     pre = run_hydra_pre_er(

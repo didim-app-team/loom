@@ -7,7 +7,7 @@ Stage1 적재 **내부** 설계. 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md)
 | 시점 | 내용 |
 |------|------|
 | **M5** | 계약·경로 문서만. 런타임은 구 `tenant_id`·`tenants/<id>/catalog.yaml` As-Is |
-| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK = **`store_id`**; 경로 `tenants/<id>/stores/<store_id>/` |
+| **M7** | 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = **`store_id`** (완료). Argo 파라미터·경로 정렬은 잔여 체크리스트 |
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).
 
@@ -75,7 +75,7 @@ flowchart TD
 4. **확정분**(`confirm_from_er` / `confirm_manual`)만 Hydra Active 일괄 `MERGE` 후 Postgres 인덱스 동기화 (`pipeline.active`)
 5. ER Pending은 Active를 오염시키지 않음. **Active 승격은 수동** (`confirm_manual` / `pipeline.review` CLI)
 6. Rejected는 **`loom` 스키마 별도 테이블**에 보관 (파일 아님)
-7. 그래프·`loom` 스코프 키 = **`store_id`** (To-Be M7; As-Is=`tenant_id`)
+7. 그래프·`loom` 스코프 키 = **`store_id`** (`tenant_id`는 배치 관측 메타만)
 
 ### Extract (Hydra) — 확정: 경로 C
 
@@ -146,7 +146,7 @@ flowchart TD
 
 ### 인덱스 동기화 메타 · replay (`pipeline.index_sync`)
 
-`loom.nodes` 행의 `source_version` / `updated_at`(ARCHITECTURE §5.5)로 **스토어**(`store_id`) watermark(`IndexSyncCursor`)를 둔다. As-Is 코드는 M7까지 `tenant_id` 필드명.
+`loom.nodes` 행의 `source_version` / `updated_at`(ARCHITECTURE §5.5)로 **스토어**(`store_id`) watermark(`IndexSyncCursor`)를 둔다.
 
 - `plan_index_sync` — cursor·기존 행 메타보다 뒤처진 upsert는 skip; 메타 누락은 `IndexSyncError`
 - `apply_index_sync` — writer 성공분만 cursor 전진; 부분 실패 시 `failed_at_id` + 성공 watermark 유지
@@ -156,7 +156,7 @@ flowchart TD
 
 임베딩: Ollama `embeddinggemma-2:270m-mxfp8-text`, 차원 **768** (`embed_model_key`에 모델명 기록). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
 
-**To-Be (M7):** PK/스코프 = `store_id`. As-Is DDL은 아직 `tenant_id` 컬럼명일 수 있음 — 마이그레이션은 M7.
+PK/스코프 = `store_id` (M7).
 
 ```sql
 CREATE SCHEMA IF NOT EXISTS loom;
@@ -233,7 +233,7 @@ CREATE TABLE loom.er_pending (
 - `unknown_*` → 테넌트 ontology YAML 확장 → 버전 bump → compiler → 재처리 잡
 - `validation_failure` → `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입
 
-격리: `:PendingReview` + `store_id` (To-Be M7). 폐기 없음.  
+격리: `:PendingReview` + `store_id`. 폐기 없음.  
 `identity_ambiguous`는 위 ER Pending 경로(Postgres)이며 Hydra `:PendingReview`와 저장 위치를 섞지 않는다.
 
 ## Hydra 적재
@@ -272,7 +272,7 @@ CREATE TABLE loom.er_pending (
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
 | `puppy_path` | Puppy Stage1: `assert_puppy_no_er_vector` + `inject_catalog_jdbc` / `deploy_puppy_schema` (schema/catalog; ER/임베딩 없음). CLI: `python -m pipeline.puppy_path` |
-| `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · store cursor watermark (As-Is `tenant_id`) `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
+| `index_sync` | upsert 메타 `source_version`/`updated_at` 필수 · store cursor watermark (`store_id`) `(updated_at, source_version)` · 부분 실패 후 `replay_index_sync`로 잔여만 재적용 · existing meta로 idempotent skip |
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
@@ -299,7 +299,7 @@ CREATE TABLE loom.er_pending (
 ### 인덱스 동기화 · replay
 
 - 모든 `loom.nodes` upsert row는 **`source_version` + `updated_at`** 를 갖는다 (`loom_index`).
-- `IndexSyncCursor(store_id, source_version, updated_at)` 는 스토어별 **마지막 성공 적용** watermark (As-Is 필드명 `tenant_id` → M7에서 `store_id`).
+- `IndexSyncCursor(store_id, source_version, updated_at)` 는 스토어별 **마지막 성공 적용** watermark.
 - 비교 키: `(updated_at, source_version)` 사전식(ISO-8601 `updated_at` 우선).
 - `plan_index_sync` / `apply_index_sync`: cursor 이하·또는 existing row meta가 incoming을 덮으면 skip.
 - writer 중 실패 → 성공분까지만 cursor 전진; `replay_index_sync`가 잔여만 재적용 (ARCHITECTURE §5.5).

@@ -153,8 +153,14 @@ def deploy_puppy_schema(
         raise PuppyDeployError(
             f"puppy_schema.backend must be 'puppy' (got {backend!r})"
         )
+    store_id = puppy_schema.get("store_id")
+    if store_id is not None and store_id != meta.store_id:
+        raise PuppyDeployError(
+            f"puppy_schema.store_id {store_id!r} must match batch store_id "
+            f"{meta.store_id!r}"
+        )
     tenant_id = puppy_schema.get("tenant_id")
-    if tenant_id != meta.tenant_id:
+    if meta.tenant_id is not None and tenant_id != meta.tenant_id:
         raise PuppyDeployError(
             f"puppy_schema.tenant_id {tenant_id!r} must match batch tenant_id "
             f"{meta.tenant_id!r}"
@@ -248,15 +254,18 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     catalog_path = args.catalog or f"tenants/{args.tenant_id}/stores/{args.backend}/catalog.yaml"
-    compiled = compile_artifacts(load_ontology(args.ontology), load_catalog(catalog_path))
+    catalog = load_catalog(catalog_path)
+    compiled = compile_artifacts(load_ontology(args.ontology), catalog)
     schema = compiled["puppy_schema"]
+    store_id = str(catalog.get("store_id") or args.backend)
     meta = BatchMeta(
         run_id=args.run_id,
-        tenant_id=args.tenant_id,
+        store_id=store_id,
         ontology_version=args.ontology_version,
         backend=args.backend,
         source_version=args.source_version,
         started_at="",
+        tenant_id=args.tenant_id,
     )
     poster = HttpPuppySchemaPoster(
         url=args.puppy_url,

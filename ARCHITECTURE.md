@@ -232,7 +232,7 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
 - **Puppy**: 원천 ETL·ER·벡터 인덱스 없음. schema/catalog 배포만.
 - 재실행 idempotent.
 
-상세: [pipeline/DESIGN.md](pipeline/DESIGN.md). **런타임 `store_id` 이전은 M7.**
+상세: [pipeline/DESIGN.md](pipeline/DESIGN.md). 런타임 배치 메타·MERGE·`:PendingReview`·`loom` PK/`IndexSyncCursor` = `store_id` (M7). Argo 파라미터·경로 정렬은 ROADMAP M7 잔여.
 
 ## 6. Stage2 MCP 인터페이스
 

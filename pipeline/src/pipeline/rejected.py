@@ -16,7 +16,7 @@ class RejectedRecord:
     id: str
     label: str
     reason: str
-    tenant_id: str
+    store_id: str
     run_id: str
     ontology_version: str
     source_id: str
@@ -26,6 +26,7 @@ class RejectedRecord:
     matched_id: str | None
     created_at: str
     write_intent: dict[str, Any] = field(default_factory=dict)
+    tenant_id: str | None = None
 
 
 def make_rejected(
@@ -48,7 +49,7 @@ def make_rejected(
     created = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     props = dict(properties)
     row: dict[str, Any] = {
-        "tenant_id": meta.tenant_id,
+        "store_id": meta.store_id,
         "id": entity_id,
         "label": label,
         "name": props.get("name"),
@@ -71,7 +72,7 @@ def make_rejected(
         id=entity_id,
         label=label,
         reason=reason,
-        tenant_id=meta.tenant_id,
+        store_id=meta.store_id,
         run_id=meta.run_id,
         ontology_version=meta.ontology_version,
         source_id=source_id,
@@ -81,4 +82,5 @@ def make_rejected(
         matched_id=matched_id,
         created_at=created,
         write_intent=write_intent,
+        tenant_id=meta.tenant_id,
     )

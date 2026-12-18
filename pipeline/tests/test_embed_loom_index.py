@@ -54,11 +54,12 @@ def _schema() -> dict[str, Any]:
 def _meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v1",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
 
 
@@ -89,13 +90,13 @@ def test_context_text_includes_node_and_1hop_relationship() -> None:
     person = {
         "type": "Person",
         "properties": {"ext_id": "p-1", "name": "Ada"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     org = {
         "type": "Organization",
         "properties": {"ext_id": "o-1", "name": "Acme"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     rel = {
@@ -105,7 +106,7 @@ def test_context_text_includes_node_and_1hop_relationship() -> None:
         "to_type": "Organization",
         "to_keys": {"ext_id": "o-1"},
         "properties": {},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     text = build_context_text(
@@ -126,19 +127,19 @@ def test_context_text_omits_unrelated_hops() -> None:
     person = {
         "type": "Person",
         "properties": {"ext_id": "p-1", "name": "Ada"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     other = {
         "type": "Person",
         "properties": {"ext_id": "p-2", "name": "Bob"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     org = {
         "type": "Organization",
         "properties": {"ext_id": "o-1", "name": "Acme"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     rel_other = {
@@ -148,7 +149,7 @@ def test_context_text_omits_unrelated_hops() -> None:
         "to_type": "Organization",
         "to_keys": {"ext_id": "o-1"},
         "properties": {},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     text = build_context_text(
@@ -175,13 +176,13 @@ def test_index_entities_writes_loom_nodes_upsert_with_embedding() -> None:
     person = {
         "type": "Person",
         "properties": {"ext_id": "p-1", "name": "Ada"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     org = {
         "type": "Organization",
         "properties": {"ext_id": "o-1", "name": "Acme"},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     rel = {
@@ -191,7 +192,7 @@ def test_index_entities_writes_loom_nodes_upsert_with_embedding() -> None:
         "to_type": "Organization",
         "to_keys": {"ext_id": "o-1"},
         "properties": {},
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "d1",
     }
     embedder = _FakeEmbedder()
@@ -231,11 +232,12 @@ def test_index_entities_writes_loom_nodes_upsert_with_embedding() -> None:
 def test_index_entities_rejects_non_hydra_backend() -> None:
     meta = BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="puppy",
         source_version="src-v1",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
     with pytest.raises(ValueError, match="hydra"):
         index_entities_with_embeddings(

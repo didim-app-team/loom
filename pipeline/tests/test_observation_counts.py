@@ -38,11 +38,12 @@ class _FakeEmbedder:
 def _meta(run_id: str = "run-obs-1") -> BatchMeta:
     return BatchMeta(
         run_id=run_id,
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="v1",
         started_at="2026-12-16T02:00:00Z",
+        tenant_id="demo",
     )
 
 
@@ -55,7 +56,7 @@ def test_summarize_batch_observation_exposes_design_counts() -> None:
             raw_type="Alien",
             payload={},
             run_id=meta.run_id,
-            tenant_id=meta.tenant_id,
+            store_id=meta.store_id,
             ontology_version=meta.ontology_version,
             source_id="d1",
             created_at=meta.started_at,
@@ -66,7 +67,7 @@ def test_summarize_batch_observation_exposes_design_counts() -> None:
             raw_type="Person",
             payload={},
             run_id=meta.run_id,
-            tenant_id=meta.tenant_id,
+            store_id=meta.store_id,
             ontology_version=meta.ontology_version,
             source_id="d2",
             created_at=meta.started_at,
@@ -110,7 +111,7 @@ def test_summarize_batch_observation_exposes_design_counts() -> None:
     )
     summary = summarize_batch_observation(obs)
     assert summary["run_id"] == "run-summary"
-    assert summary["tenant_id"] == "demo"
+    assert summary["store_id"] == "hydra"
     assert summary["ontology_version"] == "0.1.0"
     assert summary["backend"] == "hydra"
     assert summary["active_merge_count"] == 1
@@ -135,7 +136,7 @@ def test_verify_observation_run_ids_rejects_mismatch() -> None:
         raw_type="Alien",
         payload={},
         run_id="run-other",
-        tenant_id=meta.tenant_id,
+        store_id=meta.store_id,
         ontology_version=meta.ontology_version,
         source_id="d1",
         created_at=meta.started_at,

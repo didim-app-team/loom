@@ -24,11 +24,12 @@ from pipeline.types import BatchMeta
 def _meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v1",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
 
 

@@ -39,11 +39,12 @@ def _schema() -> dict[str, Any]:
 def _meta() -> BatchMeta:
     return BatchMeta(
         run_id="run-er-1",
-        tenant_id="demo",
+        store_id="hydra",
         ontology_version="0.1.0",
         backend="hydra",
         source_version="src-v1",
         started_at="2026-12-15T00:00:00Z",
+        tenant_id="demo",
     )
 
 
@@ -59,7 +60,7 @@ def _incoming(
     ent: dict[str, Any] = {
         "type": "Person",
         "properties": props,
-        "tenant_id": "demo",
+        "store_id": "hydra",
         "source_id": "doc-1",
     }
     if embedding is not None:

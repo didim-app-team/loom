@@ -20,7 +20,7 @@ def _stable_dumps(value: Any) -> str:
 
 def fingerprint_for(
     *,
-    tenant_id: str,
+    store_id: str,
     source_id: str,
     reason: str,
     raw_type: str,
@@ -28,7 +28,7 @@ def fingerprint_for(
 ) -> str:
     material = _stable_dumps(
         {
-            "tenant_id": tenant_id,
+            "store_id": store_id,
             "source_id": source_id,
             "reason": reason,
             "raw_type": raw_type,
@@ -53,7 +53,7 @@ def make_pending(
     created = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     payload_dict = dict(payload)
     fp = fingerprint_for(
-        tenant_id=meta.tenant_id,
+        store_id=meta.store_id,
         source_id=source_id,
         reason=reason,
         raw_type=raw_type,
@@ -72,7 +72,7 @@ def make_pending(
     write_intent: dict[str, Any] = {
         "storage": STORAGE_PENDING_REVIEW,
         "fingerprint": fp,
-        "tenant_id": meta.tenant_id,
+        "store_id": meta.store_id,
         "properties": properties,
     }
     if pending_review_template:
@@ -83,9 +83,10 @@ def make_pending(
         raw_type=raw_type,
         payload=payload_dict,
         run_id=meta.run_id,
-        tenant_id=meta.tenant_id,
+        store_id=meta.store_id,
         ontology_version=meta.ontology_version,
         source_id=source_id,
         created_at=created,
         write_intent=write_intent,
+        tenant_id=meta.tenant_id,
     )

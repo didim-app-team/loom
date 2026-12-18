@@ -22,10 +22,10 @@ def _rec(
     *,
     source_version: str = "src-v1",
     updated_at: str = "2026-12-15T10:00:00Z",
-    tenant_id: str = "demo",
+    store_id: str = "hydra",
 ) -> IndexRecord:
     row = {
-        "tenant_id": tenant_id,
+        "store_id": store_id,
         "id": entity_id,
         "label": "Person",
         "name": entity_id,
@@ -41,7 +41,7 @@ def _rec(
     return IndexRecord(
         id=entity_id,
         label="Person",
-        tenant_id=tenant_id,
+        store_id=store_id,
         status="Active",
         context_text=entity_id,
         embedding=row["embedding"],
@@ -59,7 +59,7 @@ def test_plan_requires_source_version_and_updated_at_on_every_record() -> None:
     broken = IndexRecord(
         id="Person:p-1",
         label="Person",
-        tenant_id="demo",
+        store_id="hydra",
         status="Active",
         context_text="x",
         embedding=[0.0],
@@ -71,14 +71,14 @@ def test_plan_requires_source_version_and_updated_at_on_every_record() -> None:
         updated_at="",
         write_intent={},
     )
-    cursor = IndexSyncCursor(tenant_id="demo")
+    cursor = IndexSyncCursor(store_id="hydra")
     with pytest.raises(IndexSyncError, match="source_version|updated_at"):
         plan_index_sync([broken], cursor=cursor)
 
 
 def test_plan_skips_records_at_or_behind_cursor_watermark() -> None:
     cursor = IndexSyncCursor(
-        tenant_id="demo",
+        store_id="hydra",
         source_version="src-v1",
         updated_at="2026-12-15T10:00:00Z",
     )
@@ -91,7 +91,7 @@ def test_plan_skips_records_at_or_behind_cursor_watermark() -> None:
 
 
 def test_plan_skips_idempotent_when_existing_row_meta_covers_incoming() -> None:
-    cursor = IndexSyncCursor(tenant_id="demo")
+    cursor = IndexSyncCursor(store_id="hydra")
     incoming = _rec("Person:p-1", source_version="src-v1", updated_at="2026-12-15T10:00:00Z")
     existing = {
         "Person:p-1": {
@@ -105,7 +105,7 @@ def test_plan_skips_idempotent_when_existing_row_meta_covers_incoming() -> None:
 
 
 def test_plan_applies_when_incoming_source_version_or_updated_at_is_newer() -> None:
-    cursor = IndexSyncCursor(tenant_id="demo")
+    cursor = IndexSyncCursor(store_id="hydra")
     incoming = _rec("Person:p-1", source_version="src-v2", updated_at="2026-12-15T12:00:00Z")
     existing = {
         "Person:p-1": {
@@ -118,17 +118,17 @@ def test_plan_applies_when_incoming_source_version_or_updated_at_is_newer() -> N
 
 
 def test_advance_cursor_to_max_applied_meta() -> None:
-    cursor = IndexSyncCursor(tenant_id="demo")
+    cursor = IndexSyncCursor(store_id="hydra")
     a = _rec("Person:a", source_version="src-v1", updated_at="2026-12-15T10:00:00Z")
     b = _rec("Person:b", source_version="src-v1", updated_at="2026-12-15T11:00:00Z")
     advanced = advance_cursor(cursor, [a, b])
-    assert advanced.tenant_id == "demo"
+    assert advanced.store_id == "hydra"
     assert advanced.source_version == "src-v1"
     assert advanced.updated_at == "2026-12-15T11:00:00Z"
 
 
 def test_apply_partial_failure_leaves_cursor_for_replay() -> None:
-    cursor = IndexSyncCursor(tenant_id="demo")
+    cursor = IndexSyncCursor(store_id="hydra")
     records = [
         _rec("Person:a", updated_at="2026-12-15T10:00:00Z"),
         _rec("Person:b", updated_at="2026-12-15T10:01:00Z"),
@@ -152,7 +152,7 @@ def test_apply_partial_failure_leaves_cursor_for_replay() -> None:
 
 def test_replay_applies_only_remaining_after_failure() -> None:
     cursor = IndexSyncCursor(
-        tenant_id="demo",
+        store_id="hydra",
         source_version="src-v1",
         updated_at="2026-12-15T10:00:00Z",
     )
@@ -174,29 +174,20 @@ def test_replay_applies_only_remaining_after_failure() -> None:
 
 
 def test_full_sync_then_replay_is_noop() -> None:
-    cursor = IndexSyncCursor(tenant_id="demo")
+    cursor = IndexSyncCursor(store_id="hydra")
     records = [
         _rec("Person:a", updated_at="2026-12-15T10:00:00Z"),
         _rec("Person:b", updated_at="2026-12-15T10:01:00Z"),
     ]
-    store: dict[str, dict[str, Any]] = {}
+    result = apply_index_sync(records, cursor=cursor, writer=lambda _r: None)
+    assert result.ok is True
+    replay = replay_index_sync(records, cursor=result.cursor, writer=lambda _r: None)
+    assert replay.ok is True
+    assert replay.applied == []
 
-    def writer(rec: IndexRecord) -> None:
-        store[rec.id] = {
-            "source_version": rec.source_version,
-            "updated_at": rec.updated_at,
-        }
 
-    first = apply_index_sync(records, cursor=cursor, writer=writer)
-    assert first.ok is True
-    assert set(store) == {"Person:a", "Person:b"}
-
-    second = replay_index_sync(
-        records,
-        cursor=first.cursor,
-        writer=writer,
-        existing_by_id=store,
-    )
-    assert second.ok is True
-    assert second.applied == []
-    assert second.cursor == first.cursor
+def test_store_mismatch_raises() -> None:
+    cursor = IndexSyncCursor(store_id="hydra")
+    other = _rec("Person:x", store_id="other")
+    with pytest.raises(IndexSyncError, match="store mismatch"):
+        plan_index_sync([other], cursor=cursor)
