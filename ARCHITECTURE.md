@@ -98,7 +98,7 @@ relationships:
 - `relationships[].from` / `to`는 선언된 entity name여야 한다.
 - `backend`, `source_mapping`, `hosts` 필드를 Canonical에 두지 않는다.
 - `id_keys`는 단일·복합 모두 허용. 교차 스토어 조인 키로 쓰인다(§1.14). 멤버는 `required: true`; 값은 스토어 간 같은 원천 식별자.
-- 이름은 정규식 규칙을 따르고, 예약 속성 `store_id`·`tenant_id`·`bindings` 및 entity `PendingReview`는 금지.
+- 이름은 정규식 규칙을 따르고, 예약 속성 `store_id`·`tenant_id`·`bindings` 및 entity `PendingReview`는 금지. compiler `validate_ontology`가 compile 시 강제한다.
 - 필드 표·작성 규칙 상세: [tenants/DESIGN.md](tenants/DESIGN.md).
 
 ### 스토어 catalog (`tenants/<tenant_id>/stores/<store_id>/catalog.yaml`)
