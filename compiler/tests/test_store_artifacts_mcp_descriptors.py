@@ -72,6 +72,8 @@ def test_mcp_tool_descriptors_includes_stores_and_hosts() -> None:
         ],
         allowed_entity_types=["Organization", "Person"],
         allowed_relationship_types=["WORKS_AT"],
+        entities={},
+        relationships={},
     )
     assert out["ontology_version"] == "0.1.0"
     assert out["tenant_id"] == "dart"

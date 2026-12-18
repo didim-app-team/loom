@@ -218,6 +218,77 @@ def hydra_load_templates(
     }
 
 
+def _property_names(properties: Sequence[Mapping[str, Any]] | None) -> list[str]:
+    names: list[str] = []
+    for prop in properties or ():
+        if not isinstance(prop, Mapping):
+            raise ValueError("each property must be a mapping")
+        name = prop.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError("property name must be a non-empty string")
+        names.append(name)
+    return names
+
+
+def mcp_entity_descriptors(
+    entity_index: Mapping[str, Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Ontology → descriptor ``entities`` (id_keys / properties / filterable)."""
+    out: dict[str, dict[str, Any]] = {}
+    for name in sorted(entity_index):
+        ent = entity_index[name]
+        id_keys = ent.get("id_keys")
+        if not isinstance(id_keys, Sequence) or isinstance(id_keys, (str, bytes)):
+            raise ValueError(f"entities[{name!r}].id_keys must be a sequence")
+        if not id_keys:
+            raise ValueError(f"entities[{name!r}].id_keys must be non-empty")
+        hints = ent.get("search_hints") or {}
+        if not isinstance(hints, Mapping):
+            raise ValueError(f"entities[{name!r}].search_hints must be a mapping")
+        filterable = hints.get("filterable") or []
+        if not isinstance(filterable, Sequence) or isinstance(filterable, (str, bytes)):
+            raise ValueError(
+                f"entities[{name!r}].search_hints.filterable must be a sequence"
+            )
+        out[name] = {
+            "id_keys": list(id_keys),
+            "properties": _property_names(ent.get("properties")),
+            "filterable": list(filterable),
+        }
+    return out
+
+
+def mcp_relationship_descriptors(
+    relationship_index: Mapping[str, Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Ontology → descriptor ``relationships`` (from/to/properties/default_direction)."""
+    out: dict[str, dict[str, Any]] = {}
+    for name in sorted(relationship_index):
+        rel = relationship_index[name]
+        frm = rel.get("from")
+        to = rel.get("to")
+        if not isinstance(frm, str) or not frm:
+            raise ValueError(f"relationships[{name!r}].from must be a non-empty string")
+        if not isinstance(to, str) or not to:
+            raise ValueError(f"relationships[{name!r}].to must be a non-empty string")
+        hints = rel.get("search_hints") or {}
+        if not isinstance(hints, Mapping):
+            raise ValueError(f"relationships[{name!r}].search_hints must be a mapping")
+        direction = hints.get("default_direction", "out")
+        if direction not in ("out", "in"):
+            raise ValueError(
+                f"relationships[{name!r}].search_hints.default_direction "
+                f"must be 'out' or 'in'"
+            )
+        out[name] = {
+            "from": frm,
+            "to": to,
+            "properties": _property_names(rel.get("properties")),
+            "default_direction": direction,
+        }
+    return out
+
+
 def mcp_tool_descriptors(
     *,
     ontology_version: str,
@@ -225,14 +296,20 @@ def mcp_tool_descriptors(
     stores: Sequence[Mapping[str, Any]],
     allowed_entity_types: Sequence[str],
     allowed_relationship_types: Sequence[str],
+    entities: Mapping[str, Mapping[str, Any]],
+    relationships: Mapping[str, Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """Tenant-unit ``mcp_tool_descriptors`` with ``stores[]`` (``store_id``·``backend``·``hosts``)."""
+    """Tenant-unit descriptors: ``stores[]`` + ontology ``entities``/``relationships``."""
     if not tenant_id or not isinstance(tenant_id, str):
         raise ValueError("tenant_id must be a non-empty string")
     if not ontology_version or not isinstance(ontology_version, str):
         raise ValueError("ontology_version must be a non-empty string")
     if not isinstance(stores, Sequence) or isinstance(stores, (str, bytes)):
         raise ValueError("stores must be a sequence of store descriptors")
+    if not isinstance(entities, Mapping):
+        raise ValueError("entities must be a mapping")
+    if not isinstance(relationships, Mapping):
+        raise ValueError("relationships must be a mapping")
     stores_out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for entry in stores:
@@ -261,6 +338,8 @@ def mcp_tool_descriptors(
         "stores": stores_out,
         "allowed_entity_types": list(allowed_entity_types),
         "allowed_relationship_types": list(allowed_relationship_types),
+        "entities": dict(entities),
+        "relationships": dict(relationships),
         "filter_operators": ["eq"],
         "tools": list(_MCP_TOOLS),
     }

@@ -67,6 +67,8 @@ def test_mcp_tool_descriptors_tenant_unit_has_stores_not_backend() -> None:
         ],
         allowed_entity_types=["Person", "Organization"],
         allowed_relationship_types=["WORKS_AT"],
+        entities={},
+        relationships={},
     )
     assert out["tenant_id"] == "demo"
     assert out["ontology_version"] == "0.1.0"
@@ -90,4 +92,6 @@ def test_mcp_tool_descriptors_rejects_empty_tenant_id() -> None:
             stores=[],
             allowed_entity_types=["Person"],
             allowed_relationship_types=[],
+            entities={},
+            relationships={},
         )
