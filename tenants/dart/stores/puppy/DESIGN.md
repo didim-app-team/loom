@@ -40,6 +40,9 @@ Open DART 정형 API
 | `dart.fs_is` | 손익·포괄손익계산서 (그래프 타입 아님) | 위와 같음 |
 | `dart.fs_cf` | 현금흐름표 (그래프 타입 아님) | 위와 같음 |
 | `dart.fs_sce` | 자본변동표 (그래프 타입 아님) | 위 + 구성요소 |
+| `dart.major_stock` | 대량보유 상황보고 (그래프 타입 아님) | `rcept_no` · `corp_code` · `repror` |
+| `dart.exec_stock` | 임원·주요주주 소유보고 (그래프 타입 아님) | 위와 같음 |
+| `dart.stake_fetch` | 지분공시 호출 진행표 | `corp_code` · `api` |
 | `dart.organizations` | `Organization` | `ext_id` = `corp_code` (text) |
 | `dart.persons` | `Person` | `ext_id` = `{corp_code}:{nm}:{birth_ym}` (text) |
 | `dart.works_at` | `WORKS_AT` | person_ext_id · org_ext_id |
@@ -66,6 +69,8 @@ Open DART 정형 API
   --corp-profile --apply-kubectl
 
 .venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
+
+.venv/bin/python -m pipeline.opendart.stake --apply-kubectl
 
 .venv/bin/python -m pipeline.puppy_path \
   --tenant-id dart \

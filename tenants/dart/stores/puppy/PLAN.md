@@ -25,6 +25,7 @@
 - 기업마스터 `corpCode.xml` 파일 → `dart.corp_master` ([docs/corp-master.md](docs/corp-master.md))
 - 기업개황 `company.json` → `dart.corp_profile` ([docs/corp-profile.md](docs/corp-profile.md))
 - 재무정보 일괄다운로드 → `dart.fs_*` ([docs/fnltt-bulk.md](docs/fnltt-bulk.md))
+- 지분공시 `majorstock` · `elestock` → `dart.major_stock` · `dart.exec_stock` ([docs/stake-filings.md](docs/stake-filings.md))
 - `catalog.yaml` JDBC `secret_ref` · mappings · `hosts`
 - Puppy schema 배포 후 exact/그래프 조회
 
