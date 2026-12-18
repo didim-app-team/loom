@@ -11,6 +11,7 @@ dart Puppy 스토어 정형 PG 계획·설계: `tenants/dart/stores/puppy/PLAN.m
 ```
 data/<source>/
   raw/            # API 원본 (JSON/XML/ZIP)
+  reports/        # 원천 분석 보고서 (프로파일·후보·추출 명세, 로컬 전용)
   ingest.jsonl    # Pipeline ingest 입력 (한 줄 = source_id, text, fields)
 ```
 

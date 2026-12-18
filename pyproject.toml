@@ -18,6 +18,6 @@ where = ["compiler/src", "pipeline/src", "mcp/src"]
 include = ["compiler*", "pipeline*", "mcp*"]
 
 [tool.pytest.ini_options]
-testpaths = ["compiler/tests", "pipeline/tests", "mcp/tests"]
+testpaths = ["compiler/tests", "pipeline/tests", "mcp/tests", "skills"]
 pythonpath = ["compiler/src", "pipeline/src", "mcp/src"]
 addopts = "-q"

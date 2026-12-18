@@ -6,7 +6,6 @@ description: >-
   with evidence. Domain-agnostic. Use before ontology authoring when a tenant's
   source is a database or loaded tables, or when the user asks to analyze DB
   data, schemas, or tables for entities and relationships.
-disable-model-invocation: true
 ---
 
 # Source DB analysis
@@ -15,6 +14,7 @@ disable-model-invocation: true
 
 ## 원칙
 
+- **사용 목적이 우선순위를 정한다.** 시작 전에 "이 데이터로 무엇을 답하려는가"를 3~5줄로 받는다. 없으면 사용자에게 묻는다.
 - **현재 온톨로지에 맞춰 보지 않는다.** 데이터에 있는 것을 먼저 전부 목록화하고, 기존 온톨로지와의 비교(gap)는 마지막 단계에서만 한다.
 - 쓰기·DDL 금지. 큰 테이블은 `TABLESAMPLE`/`LIMIT`로 프로파일하고 그 사실을 기록한다.
 - 모든 결론에 증거(쿼리·수치)를 남긴다. 추정은 추정이라고 표시한다.
@@ -22,11 +22,12 @@ disable-model-invocation: true
 ## 절차
 
 ```
+- [ ] 0. 사용 목적 3~5줄
 - [ ] 1. 범위: 접속(읽기 계정)·schema 목록·제외 대상
 - [ ] 2. 인벤토리: 테이블·행 수·크기·코멘트
 - [ ] 3. 컬럼 프로파일: 타입·null률·distinct·샘플·패턴
 - [ ] 4. 키: 선언 PK/UK/FK + 추정 키·조인
-- [ ] 5. 테이블 역할 분류
+- [ ] 5. 테이블 역할 분류 + 우선순위표
 - [ ] 6. 후보 도출 (엔티티·관계·속성·표로 남길 것)
 - [ ] 7. 식별 연결: 교차 키 커버리지
 - [ ] 8. 기존 온톨로지와 gap → 보고서
@@ -61,11 +62,13 @@ ORDER BY pg_total_relation_size(c.oid) DESC;
 | 코드/룩업 | 작은 code→name | 속성 값 도메인 |
 | 적재 상태·로그 | fetch 상태, 배치 이력 | 제외 |
 
+역할을 정한 뒤 테이블마다 `행 수 · 역할 · 목적 관련도(상/중/하 + 어떤 목적 문장 때문인지) · 순위`를 매긴다. 6단계 후보는 관련도 상 테이블부터 도출한다.
+
 **7. 식별 연결** — 엔티티 후보마다 "다른 테이블·원천에서 이 키로 찾을 수 있는 비율"을 잰다. 이름만으로 연결되는 경우는 별도 표시(ER 대상).
 
 ## 보고서
 
-공통 후보 형식은 [../README.md](../README.md#분석-산출물-공통-형식). 추가로 DB 전용 섹션:
+`data/<source>/reports/<source>-db.md`. 형식: [원천 프로파일](../README.md#1-원천-프로파일)(단위 = 테이블) + [온톨로지 후보](../README.md#2-온톨로지-후보). 추가로 DB 전용 섹션:
 
 - 인벤토리 표 (table · 행 수 · 역할 · 비고)
 - 키·조인 표 (from.col → to.col · 포함률 · 선언/추정)

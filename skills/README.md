@@ -5,26 +5,50 @@
 | 경로 | 용도 | 상태 |
 |------|------|------|
 | `source-db-analysis/` | 관계형 원천 읽기 전용 분석 → 온톨로지 후보 (도메인 무관) | 초안 |
-| `source-document-analysis/` | 문서 원천 유형 체계 층화 표본·형식·추출 경로 분석 → 온톨로지 후보 (도메인 무관) | 초안 |
+| `source-document-analysis/` | 문서 원천 프로파일링: 유형 체계·건수·층화 표본·형식/식별자 측정(`scripts/doc_profile.py`)·추출 경로 → 우선순위표 (도메인 무관) | 초안 |
+| `unstructured-ontology-extraction/` | 문서 프로파일 이후: CQ·결정적 층·청킹·개방 추출·타입 통합·근거 게이트·개체 통합·gold 평가로 추출 명세와 온톨로지 제안 작성 (도메인 무관) | 초안 |
 | `ontology-authoring/` | 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안 | 예약 · 미설계 |
 | `store-catalog-authoring/` | store catalog·매핑·백엔드 배치 (`tenants/<id>/stores/<store_id>/`) | 예약 · 미설계 |
 
-흐름: `source-*-analysis` (후보) → `ontology-authoring` (Canonical) → `store-catalog-authoring` (스토어 배치).
+흐름: `source-document-analysis` (프로파일·우선순위) / `source-db-analysis` (프로파일 + 후보) → `unstructured-ontology-extraction` (비정형 추출 명세·품질 검증) → `ontology-authoring` (Canonical) → `store-catalog-authoring` (스토어 배치). 정형(DB) 원천만 있으면 추출 skill은 건너뛴다.
 
-제약: 분석 skill은 `ontology.yaml`·catalog를 쓰지 않는다. 온톨로지 skill은 `backend`/`source_mapping`/`hosts`를 쓰지 않는다. 테넌트 skill은 논리 타입 정의를 쓰지 않는다. 빈 SKILL stub을 만들지 말고, 착수 시 `SKILL.md`와 함께 둔다.
+제약: 분석·추출 skill은 `ontology.yaml`·catalog를 쓰지 않는다. 온톨로지 skill은 `backend`/`source_mapping`/`hosts`를 쓰지 않는다. 테넌트 skill은 논리 타입 정의를 쓰지 않는다. 빈 SKILL stub을 만들지 말고, 착수 시 `SKILL.md`와 함께 둔다.
 
 정본 YAML: `tenants/<id>/ontology.yaml` · `tenants/<id>/stores/`. 스키마 규칙: [tenants/DESIGN.md](../tenants/DESIGN.md). 결정적 산출물은 `compiler/`.
 
-## 분석 산출물 공통 형식
+## 산출물 형식
 
-위치: `tenants/<id>/analysis/<source>-db.md` · `tenants/<id>/analysis/<source>-documents.md`. 원본·표본 파일은 저장소에 넣지 않고 경로만 적는다.
+위치: `data/<source>/reports/` (로컬 전용, git 제외) — 문서 `<source>-profile.md`, DB `<source>-db.md`, 추출 `<source>-extraction.md`. 원본은 `data/<source>/raw/`에 두고 보고서에는 경로만 적는다.
+
+### 1. 원천 프로파일
+
+`source-document-analysis` · `source-db-analysis`. 단위 = 문서 유형 또는 테이블.
 
 ```markdown
-# <source> 분석 (<db|documents>)
+# <source> 프로파일 (<documents|db>)
 
 ## 요약
-범위 · 표본/프로파일 방식 · 호출 수 · 핵심 발견 3줄
+범위 · 표본 방식 · 호출 수 · 핵심 발견 3줄
 
+## 사용 목적
+3~5줄 (우선순위 근거)
+
+## 단위 표
+| 단위 | 건수/행 수 | 형식·크기 | 구조(장·코드·키) | 식별자 존재율 | 추출 경로 | 난이도 |
+
+## 우선순위표
+| 순위 | 단위 | 건수 | 목적 관련도(근거) | 난이도 | 대표 문서/테이블 |
+
+## 식별·중복·정정
+## 받지 못한 것 (오류 코드·사유)
+## 열린 질문
+```
+
+### 2. 온톨로지 후보
+
+`source-db-analysis`(6~8단계) · `unstructured-ontology-extraction`(6단계).
+
+```markdown
 ## 엔티티 후보
 | 이름 | 원천 용어 | 식별 키 후보 | 주요 속성(타입) | 증거 | 확신 |
 
