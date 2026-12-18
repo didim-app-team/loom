@@ -14,7 +14,7 @@ descriptors 산출: [compiler/DESIGN.md](../compiler/DESIGN.md) (M6).
 | **M6–M7** | compiler·pipeline이 멀티 스토어·`store_id`를 따름. MCP `search_entities` loom/exact 스코프 = **`store_id`** (As-Is 단일 스토어). `run_cypher` Hydra 주입은 아직 `tenant_id`(→ M8) |
 | **M8** | `mcp/engine` 골격·플래너·bind join + **`tools.py` → `engine.execute_*`만**. As-Is `cypher.py`는 레거시 단위·smoke용 잔존(도구 SoR 아님) |
 
-**As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version, backend)` · 단일 `GraphCypherClient` · 레거시 `cypher.run_cypher` Hydra 가드 속성명 `tenant_id`. 도구 SoR는 `tools.run_cypher` → `engine.execute_cypher_query`(Core IR·`store_id` 주입·bind join). `search_entities` 도구는 `engine.execute_search`.
+**As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version)` + `StoreBinding[]` · 레거시 `cypher.run_cypher` 단일 Hydra 가드 속성명 `tenant_id`(멀티 스토어는 engine). 도구 SoR는 `tools.run_cypher` → `engine.execute_cypher_query`(Core IR·`store_id` 주입·bind join). `search_entities` 도구는 `engine.execute_search`.
 
 ---
 
@@ -493,6 +493,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] Hydra 조각 `store_id` 주입 (`Fragment.to_cypher`; As-Is `cypher.py` `tenant_id` 경로 잔존 → 도구 위임 시 제거)
 - [x] `tools.py`: `run_cypher`/`search_entities`/`list_*` → `engine.execute_cypher_query` / `execute_search`만; UNION 절 reject · 교차는 bind join(조각 Cypher에 UNION 없음)
 - [x] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected` (`test_search_entities_filter_guard.py`)
+- [x] MCP 핀 = tenant + ontology_version; `stores[]`/`store_catalogs` 핀 불일치 → `ontology_version_mismatch` 기동 거부 (`test_instance_pin.py`)
 - [ ] Puppy loom 경로 거부 유지
 - [ ] 가드/reject 회귀 + dart 2-store fixture
 - [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력

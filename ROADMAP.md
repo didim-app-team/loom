@@ -183,7 +183,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [x] 예약 params `store_id`/`bindings`/`tenant_id` → `reserved_param`; OPTIONAL = left bind join(빈 키·미매칭 시 왼쪽 유지)
 - [x] `search_entities`: 응답 `keys` 필수 · filters+query → query 드롭 · `eq` 외 → `unsupported_filter_operator` · 필터 속성 ∉ `id_keys`∪`filterable` → `ontology_guard_rejected`
 - [x] `cypher_ir/parse.py` 첫 픽스처 8종 ([mcp/DESIGN.md](mcp/DESIGN.md) §14.1)
-- [ ] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
+- [x] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
 - [ ] 계약 테스트: 단일 스토어 round-trip · 2-store bind join · reject 목록 · dart fixture
 - [ ] (관측) DART/테넌트 쿼리셋 **미지원 비율·파서 지연** 기록 — ② 전환 트리거 입력
 

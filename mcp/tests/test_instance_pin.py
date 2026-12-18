@@ -1,4 +1,4 @@
-"""MCP instance pin = tenant_id + ontology_version + backend (ARCHITECTURE §6.1)."""
+"""MCP instance pin = tenant_id + ontology_version (ARCHITECTURE §6.1 · mcp/DESIGN §3.1)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from mcp.instance import (
     McpInstanceError,
     McpPin,
     OntologyVersionMismatch,
+    StoreBinding,
     as_is_store_id,
 )
 
@@ -17,12 +18,12 @@ def _descriptors(
     *,
     tenant_id: str = "demo",
     ontology_version: str = "0.1.0",
-    backend: str = "hydra",
+    backend: str | None = "hydra",
+    stores: list[dict] | None = None,
 ) -> dict:
-    return {
+    raw: dict = {
         "tenant_id": tenant_id,
         "ontology_version": ontology_version,
-        "backend": backend,
         "allowed_entity_types": ["Person", "Organization"],
         "allowed_relationship_types": ["WORKS_AT"],
         "filter_operators": ["eq"],
@@ -33,6 +34,28 @@ def _descriptors(
             "run_cypher",
         ],
     }
+    if stores is not None:
+        raw["stores"] = stores
+    elif backend is not None:
+        raw["backend"] = backend
+    return raw
+
+
+def _two_stores(*, ontology_version: str | None = None) -> list[dict]:
+    hydra: dict = {
+        "store_id": "hydra",
+        "backend": "hydra",
+        "hosts": {"entities": ["Person"], "relationships": []},
+    }
+    puppy: dict = {
+        "store_id": "puppy",
+        "backend": "puppy",
+        "hosts": {"entities": ["Organization"], "relationships": ["WORKS_AT"]},
+    }
+    if ontology_version is not None:
+        hydra["ontology_version"] = ontology_version
+        puppy["ontology_version"] = ontology_version
+    return [hydra, puppy]
 
 
 def test_mcp_package_importable() -> None:
@@ -42,12 +65,16 @@ def test_mcp_package_importable() -> None:
     assert mcp.__version__
 
 
-def test_from_descriptors_pins_tenant_ontology_backend() -> None:
+def test_from_descriptors_pins_tenant_ontology_only() -> None:
     inst = McpInstance.from_descriptors(_descriptors())
-    assert inst.pin == McpPin(
-        tenant_id="demo",
-        ontology_version="0.1.0",
-        backend="hydra",
+    assert inst.pin == McpPin(tenant_id="demo", ontology_version="0.1.0")
+    assert "backend" not in inst.pin.__dataclass_fields__
+    assert inst.stores == (
+        StoreBinding(
+            store_id="hydra",
+            backend="hydra",
+            hosts={"entities": (), "relationships": ()},
+        ),
     )
     assert inst.allowed_entity_types == ("Person", "Organization")
     assert inst.allowed_relationship_types == ("WORKS_AT",)
@@ -59,14 +86,15 @@ def test_from_descriptors_pins_tenant_ontology_backend() -> None:
     )
 
 
-def test_from_descriptors_accepts_puppy_backend() -> None:
+def test_from_descriptors_accepts_puppy_store() -> None:
     inst = McpInstance.from_descriptors(_descriptors(backend="puppy"))
-    assert inst.pin.backend == "puppy"
+    assert inst.pin == McpPin(tenant_id="demo", ontology_version="0.1.0")
+    assert inst.stores[0].backend == "puppy"
+    assert inst.supports_loom_index is False
 
 
-def test_from_descriptors_derives_backend_from_single_store() -> None:
-    raw = _descriptors()
-    del raw["backend"]
+def test_from_descriptors_derives_store_from_single_stores_entry() -> None:
+    raw = _descriptors(backend=None)
     raw["stores"] = [
         {
             "store_id": "hydra",
@@ -75,18 +103,28 @@ def test_from_descriptors_derives_backend_from_single_store() -> None:
         }
     ]
     inst = McpInstance.from_descriptors(raw)
-    assert inst.pin.backend == "hydra"
+    assert inst.pin == McpPin(tenant_id="demo", ontology_version="0.1.0")
+    assert inst.stores[0] == StoreBinding(
+        store_id="hydra",
+        backend="hydra",
+        hosts={"entities": ("Person",), "relationships": ()},
+    )
 
 
-def test_from_descriptors_rejects_multi_store_without_top_level_backend() -> None:
-    raw = _descriptors()
-    del raw["backend"]
-    raw["stores"] = [
-        {"store_id": "hydra", "backend": "hydra", "hosts": {"entities": [], "relationships": []}},
-        {"store_id": "puppy", "backend": "puppy", "hosts": {"entities": [], "relationships": []}},
-    ]
-    with pytest.raises(McpInstanceError, match="multi-store|single store"):
+def test_from_descriptors_accepts_multi_store() -> None:
+    raw = _descriptors(backend=None, stores=_two_stores())
+    inst = McpInstance.from_descriptors(raw)
+    assert inst.pin == McpPin(tenant_id="demo", ontology_version="0.1.0")
+    assert [s.store_id for s in inst.stores] == ["hydra", "puppy"]
+    assert inst.supports_loom_index is True
+
+
+def test_from_descriptors_rejects_empty_stores() -> None:
+    raw = _descriptors(backend=None)
+    raw["stores"] = []
+    with pytest.raises(McpInstanceError, match="stores") as excinfo:
         McpInstance.from_descriptors(raw)
+    assert excinfo.value.error == "invalid_instance_pin"
 
 
 @pytest.mark.parametrize(
@@ -96,16 +134,23 @@ def test_from_descriptors_rejects_multi_store_without_top_level_backend() -> Non
         ("tenant_id", None),
         ("ontology_version", ""),
         ("ontology_version", None),
-        ("backend", ""),
-        ("backend", None),
-        ("backend", "both"),
-        ("backend", "hydra+puppy"),
     ],
 )
 def test_from_descriptors_rejects_invalid_pin_fields(field: str, value: object) -> None:
     raw = _descriptors()
     raw[field] = value
     with pytest.raises(McpInstanceError, match=field):
+        McpInstance.from_descriptors(raw)
+
+
+@pytest.mark.parametrize(
+    "backend",
+    ["", None, "both", "hydra+puppy"],
+)
+def test_from_descriptors_rejects_invalid_legacy_backend(backend: object) -> None:
+    raw = _descriptors()
+    raw["backend"] = backend
+    with pytest.raises(McpInstanceError, match="backend"):
         McpInstance.from_descriptors(raw)
 
 
@@ -124,37 +169,77 @@ def test_rejects_list_of_descriptors() -> None:
 
 
 def test_expected_pin_match_ok() -> None:
-    pin = McpPin(tenant_id="demo", ontology_version="0.1.0", backend="hydra")
+    pin = McpPin(tenant_id="demo", ontology_version="0.1.0")
     inst = McpInstance.from_descriptors(_descriptors(), expected_pin=pin)
     assert inst.pin == pin
 
 
 def test_expected_pin_ontology_version_mismatch() -> None:
-    pin = McpPin(tenant_id="demo", ontology_version="9.9.9", backend="hydra")
+    pin = McpPin(tenant_id="demo", ontology_version="9.9.9")
     with pytest.raises(OntologyVersionMismatch) as excinfo:
         McpInstance.from_descriptors(_descriptors(), expected_pin=pin)
     assert excinfo.value.error == "ontology_version_mismatch"
 
 
 def test_expected_pin_tenant_id_mismatch() -> None:
-    pin = McpPin(tenant_id="other", ontology_version="0.1.0", backend="hydra")
+    pin = McpPin(tenant_id="other", ontology_version="0.1.0")
     with pytest.raises(McpInstanceError, match="tenant_id"):
         McpInstance.from_descriptors(_descriptors(), expected_pin=pin)
 
 
-def test_expected_pin_backend_mismatch() -> None:
-    pin = McpPin(tenant_id="demo", ontology_version="0.1.0", backend="puppy")
-    with pytest.raises(McpInstanceError, match="backend"):
-        McpInstance.from_descriptors(_descriptors(), expected_pin=pin)
+def test_store_catalog_pin_match_ok() -> None:
+    raw = _descriptors(backend=None, stores=_two_stores())
+    catalogs = [
+        {
+            "store_id": "hydra",
+            "backend": "hydra",
+            "ontology_version": "0.1.0",
+        },
+        {
+            "store_id": "puppy",
+            "backend": "puppy",
+            "ontology_version": "0.1.0",
+        },
+    ]
+    inst = McpInstance.from_descriptors(raw, store_catalogs=catalogs)
+    assert inst.pin.ontology_version == "0.1.0"
 
 
-def test_as_is_store_id_falls_back_to_backend() -> None:
+def test_store_catalog_pin_mismatch_rejects_startup() -> None:
+    raw = _descriptors(backend=None, stores=_two_stores())
+    catalogs = [
+        {
+            "store_id": "hydra",
+            "backend": "hydra",
+            "ontology_version": "0.1.0",
+        },
+        {
+            "store_id": "puppy",
+            "backend": "puppy",
+            "ontology_version": "9.9.9",
+        },
+    ]
+    with pytest.raises(OntologyVersionMismatch) as excinfo:
+        McpInstance.from_descriptors(raw, store_catalogs=catalogs)
+    assert excinfo.value.error == "ontology_version_mismatch"
+
+
+def test_stores_entry_ontology_version_mismatch_rejects() -> None:
+    stores = _two_stores()
+    stores[1]["ontology_version"] = "9.9.9"
+    raw = _descriptors(backend=None, stores=stores)
+    with pytest.raises(OntologyVersionMismatch) as excinfo:
+        McpInstance.from_descriptors(raw)
+    assert excinfo.value.error == "ontology_version_mismatch"
+
+
+def test_as_is_store_id_falls_back_to_legacy_backend_store_id() -> None:
     inst = McpInstance.from_descriptors(_descriptors(backend="hydra"))
     assert as_is_store_id(inst) == "hydra"
 
 
 def test_as_is_store_id_prefers_single_stores_entry() -> None:
-    raw = _descriptors(backend="hydra")
+    raw = _descriptors(backend=None)
     raw["stores"] = [
         {
             "store_id": "hydra-primary",
@@ -164,3 +249,10 @@ def test_as_is_store_id_prefers_single_stores_entry() -> None:
     ]
     inst = McpInstance.from_descriptors(raw)
     assert as_is_store_id(inst) == "hydra-primary"
+
+
+def test_as_is_store_id_rejects_multi_store() -> None:
+    raw = _descriptors(backend=None, stores=_two_stores())
+    inst = McpInstance.from_descriptors(raw)
+    with pytest.raises(McpInstanceError, match="multi-store"):
+        as_is_store_id(inst)
