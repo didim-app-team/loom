@@ -93,3 +93,40 @@ def test_load_tenant_rejects_tenant_id_meta_mismatch(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="tenant_id"):
         load_tenant(tenant)
+
+
+def test_load_tenant_rejects_store_ontology_version_mismatch(tmp_path: Path) -> None:
+    tenant = tmp_path / "demo"
+    (tenant / "stores" / "hydra").mkdir(parents=True)
+    (tenant / "ontology.yaml").write_text(
+        "ontology_version: '0.1.0'\nentities: []\nrelationships: []\n",
+        encoding="utf-8",
+    )
+    (tenant / "stores" / "hydra" / "catalog.yaml").write_text(
+        "store_id: hydra\nbackend: hydra\nontology_version: '9.9.9'\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="ontology_version"):
+        load_tenant(tenant)
+
+
+def test_load_tenant_rejects_one_of_two_stores_version_mismatch(
+    tmp_path: Path,
+) -> None:
+    tenant = tmp_path / "dart"
+    (tenant / "stores" / "hydra").mkdir(parents=True)
+    (tenant / "stores" / "puppy").mkdir(parents=True)
+    (tenant / "ontology.yaml").write_text(
+        "ontology_version: '0.1.0'\nentities: []\nrelationships: []\n",
+        encoding="utf-8",
+    )
+    (tenant / "stores" / "hydra" / "catalog.yaml").write_text(
+        "store_id: hydra\nbackend: hydra\nontology_version: '0.1.0'\n",
+        encoding="utf-8",
+    )
+    (tenant / "stores" / "puppy" / "catalog.yaml").write_text(
+        "store_id: puppy\nbackend: puppy\nontology_version: '0.2.0'\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="ontology_version"):
+        load_tenant(tenant)
