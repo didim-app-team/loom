@@ -38,7 +38,7 @@ class FakeLoom(LoomIndexClient):
     def search_by_query(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         query: str,
         types: tuple[str, ...] | None,
         limit: int,
@@ -59,7 +59,7 @@ class FakeGraph(GraphExactClient):
     def search_exact(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         filters: dict[str, Any],
         entity_type: str | None,
         limit: int,

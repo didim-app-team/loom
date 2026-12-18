@@ -40,7 +40,7 @@ class TrackingLoom(LoomIndexClient):
     def search_by_query(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         query: str,
         types: tuple[str, ...] | None,
         limit: int,
@@ -48,7 +48,7 @@ class TrackingLoom(LoomIndexClient):
     ) -> list[SearchEntityHit]:
         self.calls.append(
             {
-                "tenant_id": tenant_id,
+                "store_id": store_id,
                 "query": query,
                 "types": types,
                 "limit": limit,
@@ -73,14 +73,14 @@ class TrackingGraph(GraphExactClient):
     def search_exact(
         self,
         *,
-        tenant_id: str,
+        store_id: str,
         filters: dict[str, Any],
         entity_type: str | None,
         limit: int,
     ) -> list[SearchEntityHit]:
         self.calls.append(
             {
-                "tenant_id": tenant_id,
+                "store_id": store_id,
                 "filters": filters,
                 "entity_type": entity_type,
                 "limit": limit,
@@ -137,6 +137,7 @@ def test_puppy_exact_filters_use_graph_only() -> None:
 
     assert loom.calls == []
     assert len(graph.calls) == 1
+    assert graph.calls[0]["store_id"] == "puppy"
     assert result["entities"][0]["id"] == "g1"
     assert "route" not in result
 

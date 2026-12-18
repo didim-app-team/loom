@@ -11,10 +11,10 @@ descriptors 산출: [compiler/DESIGN.md](../compiler/DESIGN.md) (M6).
 | 시점 | 내용 |
 |------|------|
 | **M5** | 본 문서 = **To-Be 정본**. 실행 엔진 미구현 |
-| **M6–M7** | compiler·pipeline이 멀티 스토어·`store_id`를 따름. MCP 런타임은 단일 백엔드 **As-Is**일 수 있음 |
+| **M6–M7** | compiler·pipeline이 멀티 스토어·`store_id`를 따름. MCP `search_entities` loom/exact 스코프 = **`store_id`** (As-Is 단일 스토어). `run_cypher` Hydra 주입은 아직 `tenant_id`(→ M8) |
 | **M8** | `mcp/engine` 구현. 도구 진입점은 엔진만 호출 |
 
-**As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version, backend)` · 단일 `GraphCypherClient` · Hydra 가드 속성명 `tenant_id`. To-Be로 교체 대상이다.
+**As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version, backend)` · 단일 `GraphCypherClient` · `run_cypher` Hydra 가드 속성명 `tenant_id`. `search_entities`는 `as_is_store_id`로 loom/exact에 `store_id` 전달. To-Be(M8)에서 cypher 주입·멀티 스토어 라우팅 교체.
 
 ---
 

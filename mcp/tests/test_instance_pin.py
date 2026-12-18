@@ -9,6 +9,7 @@ from mcp.instance import (
     McpInstanceError,
     McpPin,
     OntologyVersionMismatch,
+    as_is_store_id,
 )
 
 
@@ -145,3 +146,21 @@ def test_expected_pin_backend_mismatch() -> None:
     pin = McpPin(tenant_id="demo", ontology_version="0.1.0", backend="puppy")
     with pytest.raises(McpInstanceError, match="backend"):
         McpInstance.from_descriptors(_descriptors(), expected_pin=pin)
+
+
+def test_as_is_store_id_falls_back_to_backend() -> None:
+    inst = McpInstance.from_descriptors(_descriptors(backend="hydra"))
+    assert as_is_store_id(inst) == "hydra"
+
+
+def test_as_is_store_id_prefers_single_stores_entry() -> None:
+    raw = _descriptors(backend="hydra")
+    raw["stores"] = [
+        {
+            "store_id": "hydra-primary",
+            "backend": "hydra",
+            "hosts": {"entities": ["Person"], "relationships": []},
+        }
+    ]
+    inst = McpInstance.from_descriptors(raw)
+    assert as_is_store_id(inst) == "hydra-primary"
