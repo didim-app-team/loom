@@ -17,6 +17,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-14 | Hydra 보조 PG: **`aura` NS 우선** → 없으면 aura 동일 major/CNPG. 객체는 전부 **스키마 `loom`** | ARCHITECTURE §1.13 |
 | 2026-12-14 | 작성·배치는 **skill**: `skills/ontology-authoring` · `skills/tenant-provisioning`. 정본=`skills/`, `.cursor/skills`→심볼릭. **설계 미착수** | skills/README.md |
 | 2026-12-18 | skill 이름 변경: `tenant-provisioning` → **`store-catalog-authoring`** (범위=store `catalog.yaml` 작성·매핑·`hosts` 배치. 테넌트 생성·배포 아님). 분석 skill `source-db-analysis` · `source-document-analysis` 초안 추가 | skills/README.md |
+| 2026-12-18 | dart 지분 변동 정본: **D002**(임원·주요주주 건별 거래) · **D001**(5% 합산 지분율·보유목적·특별관계자). I004·J005는 같은 변동이 D에 있으면 `related_rcept_no` 참조만(집계 제외), **D 매칭이 없으면(비상장 등) J005가 정본**. 매칭 키 = corp_code + 보고자 + 변동일 + 변동주식수. 보고서 단위 수치 = PG `major_stock`·`exec_stock`(D001·D002 API판, `rcept_no` 공유), 건별 거래·특별관계자 내역 = 문서 | tenants/dart/stores/puppy/docs/stake-filings.md |
 | 2026-12-14 | 런타임 코드 = **Python 모노레포** (`compiler/` · `pipeline/` · `mcp/`). 공유 `.venv` / 워크스페이스(패키징은 M1 착수 시). Argo 스텝도 Python 이미지 | ROADMAP 결정 |
 | 2026-12-14 | Stage2 MCP 최소 집합 = `list_*` + 통합 **`search_entities`** + **`run_cypher`**(가드·읽기). neighbors/traverse/subgraph **초기 제외**. 무가드 raw·Cypher 쓰기 없음 | ARCHITECTURE §1.6·§6 |
 | 2026-12-14 | ARCHITECTURE §1 계약 **합의**(사람 사인오프) | 착수 조건 |
