@@ -51,31 +51,27 @@ Open DART 정형 API
 
 ## Commands (문서 예시)
 
+`--sources` / `--ontology` / `--catalog` 생략 시 기본 =
+`tenants/<tenant_id>/stores/<store_id>/…` 및 `tenants/<tenant_id>/ontology.yaml`
+(`store_id` 기본 `puppy`).
+
 ```bash
 .venv/bin/python -m pipeline.opendart.pg \
   --tenant-id dart \
-  --sources tenants/dart/stores/puppy/sources.yaml \
   --from-fixtures pipeline/tests/fixtures/opendart \
   --apply-kubectl
 
 .venv/bin/python -m pipeline.opendart.pg \
   --tenant-id dart \
-  --sources tenants/dart/stores/puppy/sources.yaml \
   --corp-master --apply-kubectl
 
 .venv/bin/python -m pipeline.opendart.pg \
   --tenant-id dart \
-  --sources tenants/dart/stores/puppy/sources.yaml \
   --corp-profile --apply-kubectl
 
 .venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
 
 .venv/bin/python -m pipeline.opendart.stake --apply-kubectl
 
-.venv/bin/python -m pipeline.puppy_path \
-  --tenant-id dart \
-  --ontology tenants/dart/ontology.yaml \
-  --catalog tenants/dart/stores/puppy/catalog.yaml
+.venv/bin/python -m pipeline.puppy_path --tenant-id dart
 ```
-
-런타임 기본 경로 자동 해석은 M6–M7. As-Is는 `--sources` / `--ontology` / `--catalog`로 새 경로를 넘긴다.

@@ -16,8 +16,9 @@ from typing import Any, Callable, Mapping, Sequence
 
 from pipeline.fetch_source import HttpJsonGetter
 from pipeline.opendart.fetch import OPENDART_BASE, UrllibJsonGetter
+from pipeline.paths import tenant_store_path
 
-DEFAULT_SOURCES = Path("tenants/dart/stores/puppy/sources.yaml")
+DEFAULT_SOURCES = Path(tenant_store_path("dart", "puppy", "sources.yaml"))
 DEFAULT_DUMP_DIR = Path("data/opendart/raw/stake")
 DEFAULT_DAILY_LIMIT = 19000
 REQUEST_GAP_SEC = 0.1

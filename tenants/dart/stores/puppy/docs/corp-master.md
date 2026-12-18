@@ -66,7 +66,7 @@ Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 �
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-master --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --corp-master --apply-kubectl
 ```
 
 ZIP·XML은 `data/opendart/raw/corp_code/`에 둔다. `--from-corp-zip`이면 네트워크 없이 다시 적재한다.  

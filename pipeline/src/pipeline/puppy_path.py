@@ -14,7 +14,7 @@ from typing import Any, Mapping, Protocol, Sequence
 
 from compiler.compile import compile_artifacts
 from compiler.load import load_catalog, load_ontology
-from pipeline.paths import tenant_store_path
+from pipeline.paths import tenant_ontology_path, tenant_store_path
 from pipeline.types import BatchMeta
 
 
@@ -240,7 +240,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Deploy Puppy schema for a tenant catalog")
     parser.add_argument("--tenant-id", default="dart")
     parser.add_argument("--store-id", default="")
-    parser.add_argument("--ontology", default="tenants/dart/ontology.yaml")
+    parser.add_argument("--ontology", default="")
     parser.add_argument("--catalog", default="")
     parser.add_argument("--ontology-version", default="0.1.0")
     parser.add_argument("--run-id", default="")
@@ -259,8 +259,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     catalog_path = args.catalog or tenant_store_path(
         args.tenant_id, store_id_arg, "catalog.yaml"
     )
+    ontology_path = args.ontology or tenant_ontology_path(args.tenant_id)
     catalog = load_catalog(catalog_path)
-    compiled = compile_artifacts(load_ontology(args.ontology), catalog)
+    compiled = compile_artifacts(load_ontology(ontology_path), catalog)
     schema = compiled["puppy_schema"]
     store_id = str(catalog.get("store_id") or store_id_arg)
     meta = BatchMeta(

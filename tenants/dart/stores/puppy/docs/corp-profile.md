@@ -73,7 +73,7 @@ Open DART 기업개황을 schema `dart`의 개황 테이블에 넣는 계획.
 
 ```bash
 set -a && source .env && set +a
-.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --sources tenants/dart/stores/puppy/sources.yaml --corp-profile --apply-kubectl
+.venv/bin/python -m pipeline.opendart.pg --tenant-id dart --corp-profile --apply-kubectl
 ```
 
 남은 행이 있으면 다음 날 같은 명령을 다시 실행한다. `--daily-limit`으로 그날 상한을 바꿀 수 있다.  

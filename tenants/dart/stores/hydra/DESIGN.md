@@ -42,11 +42,10 @@ Open DART (`sources.yaml` `type: opendart`, `secret_ref: env:DART_CRTFC_KEY`).
 
 ## Commands (문서 예시)
 
+`--sources` 생략 시 기본 = `tenants/<tenant_id>/stores/<store_id>/sources.yaml` (`store_id` 기본 `hydra`).
+
 ```bash
 .venv/bin/python -m pipeline.fetch_source \
   --tenant-id dart \
-  --sources tenants/dart/stores/hydra/sources.yaml \
   --out-dir data/opendart
 ```
-
-런타임 기본 경로가 새 레이아웃을 자동으로 찾는 것은 M7.

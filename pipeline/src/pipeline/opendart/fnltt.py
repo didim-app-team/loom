@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from pipeline.paths import tenant_store_path
+
 MAIN_URL = "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do"
 LIST_URL = "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/list.do"
 ZIP_URL = "https://opendart.fss.or.kr/cmm/downloadFnlttZip.do?fl_nm="
@@ -26,7 +28,7 @@ BROWSER_UA = (
     "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 )
 DEFAULT_DUMP_DIR = Path("data/opendart/raw/fnltt")
-DEFAULT_ALIAS_CSV = Path("tenants/dart/stores/puppy/fnltt-corp-alias.csv")
+DEFAULT_ALIAS_CSV = Path(tenant_store_path("dart", "puppy", "fnltt-corp-alias.csv"))
 
 REPRT_CODES = {"FQ": "11013", "HY": "11012", "TQ": "11014", "FY": "11011"}
 TABLES = {"BS": "fs_bs", "PL": "fs_is", "CF": "fs_cf", "CE": "fs_sce"}
