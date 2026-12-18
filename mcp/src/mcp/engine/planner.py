@@ -61,32 +61,43 @@ def plan_cypher(ir: Query, descriptors: Mapping[str, Any]) -> Plan:
 
     fragments: list[Fragment] = []
     for gi, group in enumerate(groups):
-        store_id = _pick_store(group.stores)
-        store = coverage.stores[store_id]
+        store_ids = sorted(group.stores)
+        if not store_ids:
+            raise EngineError("empty store candidates", error="coverage_miss")
+
         produces: tuple[BindingSlot, ...] = ()
         consumes: tuple[BindingSlot, ...] = ()
         if gi < len(groups) - 1:
             produces = (_slot_for_node(group.hops[-1].node, id_keys),)
+        elif len(store_ids) > 1:
+            # Duplicate hosts on a terminal stage still need id_keys for merge/dedupe.
+            produces = (_slot_for_node(group.hops[0].node, id_keys),)
         if gi > 0:
             consumes = (_slot_for_node(group.hops[0].node, id_keys),)
 
+        # Single-store whole-query pushdown keeps original RETURN; multi-store
+        # rewrites so id_keys appear in row props for dedupe.
+        whole_query = len(groups) == 1 and len(store_ids) == 1
         frag_ir = _fragment_ir(
             ir=ir,
             hops=group.hops,
             produces=produces,
             consumes=consumes,
-            whole_query=len(groups) == 1,
+            whole_query=whole_query,
         )
-        fragments.append(
-            Fragment(
-                store=store,
-                kind="graph_cypher",
-                ir=frag_ir,
-                consumes=consumes,
-                produces=produces,
-                is_optional=any(h.optional for h in group.hops),
+        for store_id in store_ids:
+            store = coverage.stores[store_id]
+            fragments.append(
+                Fragment(
+                    store=store,
+                    kind="graph_cypher",
+                    ir=frag_ir,
+                    consumes=consumes,
+                    produces=produces,
+                    is_optional=any(h.optional for h in group.hops),
+                    stage=gi,
+                )
             )
-        )
 
     return Plan(fragments=tuple(fragments), output_slots=output_slots)
 
@@ -178,12 +189,6 @@ def _group_hops(hops: list[_Hop]) -> list[_Group]:
 
     groups.append(_Group(hops=tuple(cur), stores=cur_stores))
     return groups
-
-
-def _pick_store(candidates: frozenset[str]) -> str:
-    if not candidates:
-        raise EngineError("empty store candidates", error="coverage_miss")
-    return sorted(candidates)[0]
 
 
 def _slot_for_node(

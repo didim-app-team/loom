@@ -66,6 +66,7 @@ class Fragment:
     consumes: tuple[BindingSlot, ...] = ()
     produces: tuple[BindingSlot, ...] = ()
     is_optional: bool = False
+    stage: int = 0  # same stage = parallel duplicate-hosts fan-out
 
     def to_cypher(self) -> str:
         """Emit store Cypher from owned IR; bind consumers get ``UNWIND $bindings``."""

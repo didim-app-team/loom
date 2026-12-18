@@ -48,7 +48,7 @@ def hash_join(
 
 
 def dedupe_by_keys(rows: Sequence[BindingRow]) -> list[BindingRow]:
-    """Keep first non-empty props per id_keys tuple (duplicate hosts)."""
+    """Keep first non-empty props per id_keys tuple (duplicate hosts seed)."""
     seen: dict[tuple[Any, ...], BindingRow] = {}
     for row in rows:
         k = binding_key(row)
@@ -62,6 +62,33 @@ def dedupe_by_keys(rows: Sequence[BindingRow]) -> list[BindingRow]:
             if pk not in merged or merged[pk] in (None, ""):
                 merged[pk] = pv
         seen[k] = BindingRow(
+            type=prev.type,
+            keys=prev.keys,
+            props=merged,
+            store_id=prev.store_id,
+            score=prev.score,
+        )
+    return list(seen.values())
+
+
+def dedupe_by_keys_and_props(rows: Sequence[BindingRow]) -> list[BindingRow]:
+    """Duplicate-hosts bind merge: same join keys + same props → one row.
+
+    Distinct prop payloads (e.g. two Organizations for one Person) are kept.
+    """
+    seen: dict[tuple[Any, ...], BindingRow] = {}
+    for row in rows:
+        prop_sig = tuple(sorted((k, repr(v)) for k, v in row.props.items()))
+        sig: tuple[Any, ...] = (row.keys, prop_sig)
+        prev = seen.get(sig)
+        if prev is None:
+            seen[sig] = row
+            continue
+        merged = dict(prev.props)
+        for pk, pv in row.props.items():
+            if pk not in merged or merged[pk] in (None, ""):
+                merged[pk] = pv
+        seen[sig] = BindingRow(
             type=prev.type,
             keys=prev.keys,
             props=merged,
