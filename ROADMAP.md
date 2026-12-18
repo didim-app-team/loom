@@ -39,6 +39,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
 | 2026-12-18 | MCP 페더레이션 세부: 조인·시드 = `id_keys` 속성 맵(`search_entities.keys`; `id` 문자열 파싱 조인 금지) · 중간행 상한 초과 = `intermediate_limit_exceeded`(부분 결과 없음) · 예약 params(`store_id`/`bindings`/`tenant_id`) = `reserved_param` · filters+query → query 드롭, `eq` 외 = `unsupported_filter_operator` · OPTIONAL = left bind join · descriptors에 `id_keys`/properties/관계 endpoint 포함 | mcp/DESIGN §6–§9 · pipeline/DESIGN MCP 소비 계약 |
 | 2026-12-18 | MCP Cypher: **① loom Core IR** (MATCH/WHERE/WITH/RETURN 중심 + 명시적 reject)로 분할·병합·unparse 계약 먼저; ANTLR/Scala front-end 비기본. **②** DART·테넌트 쿼리셋에서 미지원 비율↑ 또는 파서 지연 병목 시 Rust 파서+PyO3. **③** MCP 전체 Rust는 M8 이후 안정화 단계에서만 검토 | mcp/DESIGN §2.1 · M8 |
+| 2026-12-18 | Core IR visitor: `LIMIT`>`MAX_LIMIT` → **캡**(reject 아님); bare `*` → `*1..MAX_DEPTH`; 쓰기/CALL은 parse `unsupported_cypher`; As-Is `cypher.py` 위임은 engine 착수 시 | mcp/DESIGN §5 · §14.1 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4 → M5 → M6 → M7 → M8**.
 
@@ -173,7 +174,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 - [x] Core IR 스키마: MATCH · OPTIONAL MATCH · WHERE · WITH · RETURN · UNWIND(최소) · 비교/논리식 · `$param`/리터럴; 노드마다 `to_cypher()`
 - [x] 파서: 좁은 렉서+재귀하강(또는 동등) → Core IR; 미지원 구문 → `unsupported_cypher` **명시적 reject** (부분 파싱으로 조용히 통과 금지)
-- [ ] 온톨로지 가드 = Core IR visitor (라벨·관계·속성 ⊆ 온톨로지; 쓰기/CALL 등 reject; LIMIT/depth 주입)
+- [x] 온톨로지 가드 = Core IR visitor (라벨·관계·속성 ⊆ 온톨로지; 쓰기/CALL 등 reject; LIMIT/depth 주입)
 - [ ] `mcp/engine`: Core IR 위 동일 스토어 푸시다운 · 경계 bind join · `id_keys` 해시 조인·다홉; 조각별 `to_cypher()` 후 스토어 실행
 - [ ] UNION-only 교차 결과 금지; 도구 진입점은 엔진만 호출
 - [ ] 중복 `hosts` → 양쪽 조회 후 `id_keys` 병합·중복 제거; 중간 결과 limit/배치

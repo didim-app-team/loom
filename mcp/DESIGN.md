@@ -92,7 +92,7 @@ As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
 |------|------|------|
 | 원자 | `Param` · `StringLit` · `NumberLit` · `BoolLit` · `NullLit` · `Var` · `Prop` | `$name` / 리터럴 / `n.prop` |
 | 식 | `Compare` (`=` `<>` `<` `>` `<=` `>=`) · `And` · `Or` · `Not` | |
-| 패턴 | `NodePattern` · `RelPattern` (`out`/`in`/`both`, 타입 유니온 `A\|B`) · `PathPattern` | |
+| 패턴 | `NodePattern` · `RelPattern` (`out`/`in`/`both`, 타입 유니온 `A\|B`, 선택 `var_length` `*`/`*N`/`*a..b`) · `PathPattern` | |
 | 절 | `Match(optional=)` · `Where` · `Unwind` · `With` · `Return` · `Proj` · `Query` | `Return.limit` · `With.where` 지원 |
 
 `Query.clauses`를 공백 join한 문자열이 스토어 실행 입력 후보(가드·플래너 이후).
@@ -480,7 +480,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 ## 14. M8 구현·테스트 체크리스트
 
 - [x] `cypher_ir`: Core IR + `to_cypher` · 좁은 파서(`parse.py`) + `unsupported_cypher` reject (§14.1 픽스처)
-- [ ] IR visitor 가드 (온톨로지·쓰기 차단·LIMIT/depth); As-Is `cypher.py` 경로 제거/위임
+- [x] IR visitor 가드 (`guard.py`: 온톨로지·무가드 raw·`reserved_param`·LIMIT/depth; 쓰기/CALL은 parse reject); As-Is `cypher.py` 위임은 engine 착수 시
 - [ ] `engine` 골격 + `StoreClient` fake
 - [ ] planner: IR → Fragment + `output_slots`; 단일 스토어 = 1조각; 경계에서만 분할
 - [ ] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)`
@@ -501,7 +501,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 | 2 | `OPTIONAL MATCH` | IR 보존 · optional fragment 플래그 |
 | 3 | 복합 `id_keys` 패턴/필터 | BindingTuple 순서 유지 |
 | 4 | `LIMIT` 미지정 | 가드 후 `DEFAULT_LIMIT` 주입 |
-| 5 | `LIMIT` > `MAX_LIMIT` | 캡 또는 reject (구현 시 하나로 고정) |
+| 5 | `LIMIT` > `MAX_LIMIT` | **캡** (`MAX_LIMIT=100`, As-Is와 동일; reject 아님) |
 | 6 | params에 `store_id`/`bindings` | `reserved_param` |
 | 7 | 쓰기/`CALL` | `write_or_procedure_rejected` / `unsupported_cypher` |
 | 8 | Core 밖 구문 | `unsupported_cypher` (부분 통과 없음) |
