@@ -489,7 +489,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)` (무별칭 RETURN 유일화 · Frag0 props 보존 회귀 `test_engine_projection.py`)
 - [x] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음; 회귀 `test_engine_intermediate_limit.py`)
 - [x] `reserved_param`(executor 진입 거부 완료) · 중복 hosts 병합(`stage` 평행 Fragment · `dedupe_by_keys` / `dedupe_by_keys_and_props`) · bind batch/`max_intermediate_rows`
-- [ ] OPTIONAL 빈 키/미매칭 회귀 보강 (executor 기본 경로 있음)
+- [x] OPTIONAL 빈 키/미매칭 회귀 보강 (`test_engine_optional_left_bind.py`; continuation OPTIONAL이 seed를 오염시키지 않음 · batch-scoped left join)
 - [x] Hydra 조각 `store_id` 주입 (`Fragment.to_cypher`; As-Is `cypher.py` `tenant_id` 경로 잔존 → 도구 위임 시 제거)
 - [x] `tools.py`: `run_cypher`/`search_entities`/`list_*` → `engine.execute_cypher_query` / `execute_search`만; UNION 절 reject · 교차는 bind join(조각 Cypher에 UNION 없음)
 - [ ] Puppy loom 경로 거부 유지

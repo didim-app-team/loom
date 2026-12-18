@@ -8,6 +8,7 @@ from typing import Any
 from mcp.cypher_ir.ast import Query
 from mcp.engine.clients import StoreClient
 from mcp.engine.join import (
+    binding_key,
     chunked,
     dedupe_by_keys,
     dedupe_by_keys_and_props,
@@ -154,6 +155,12 @@ def _exec_bind_stage(
                 "intermediate row limit exceeded",
                 error="intermediate_limit_exceeded",
             )
+        # Join only left rows whose keys are in this batch — otherwise OPTIONAL
+        # would re-emit unmatched left rows on every batch (DESIGN §8.2.1).
+        batch_key_set = {
+            tuple(item[name] for name in slot.id_keys) for item in batch
+        }
+        left_batch = [r for r in left_rows if binding_key(r) in batch_key_set]
         all_bound: list[BindingRow] = []
         for frag in frags:
             client = _client(store_clients, frag)
@@ -169,7 +176,7 @@ def _exec_bind_stage(
                 )
         if len(frags) > 1:
             all_bound = dedupe_by_keys_and_props(all_bound)
-        joined = hash_join(left_rows, all_bound, optional=optional)
+        joined = hash_join(left_batch, all_bound, optional=optional)
         next_rows.extend(joined)
         if len(next_rows) > limits.max_intermediate_rows:
             raise EngineError(
