@@ -261,6 +261,8 @@ ExecLimits     = {
 
 **투영 계약:** bind join 후에도 각 `BindingRow.props`에 해당 조각이 산출한 별칭·속성을 남긴다. 최종 `records`는 `Plan.output_slots`만 본다 — Frag0이 `id_keys`만 넘겨도, 후속 조각·조인 행의 `props`에서 `person`/`org` 등을 채운다. 슬롯에 값이 없으면 해당 키는 `null`.
 
+**별칭 해석:** `AS`가 있으면 그 식별자. 없으면 `Var`→변수명, `Prop`→속성명(충돌 시 `{subject}_{name}` 등으로 유일화). 플래너 `output_slots`와 각 Fragment `RETURN … AS`가 **동일 별칭**을 쓰므로 `project`가 `props`에서 records를 채운다.
+
 ---
 
 ## 7. 엔진 — 플래너
@@ -484,7 +486,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] IR visitor 가드 (`guard.py`: 온톨로지·무가드 raw·`reserved_param`·LIMIT/depth; 쓰기/CALL은 parse reject); As-Is `cypher.py` 위임은 engine 착수 시
 - [x] `engine` 골격 + `StoreClient` protocol (테스트 Fake)
 - [x] planner: IR → Fragment + `output_slots`; 동일 스토어 푸시다운 1조각; 경계에서만 분할 (`produces`/`consumes`=`id_keys`)
-- [x] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)`
+- [x] executor: `to_cypher` · bind batch · hash join · props 병합 · `project(output_slots)` (무별칭 RETURN 유일화 · Frag0 props 보존 회귀 `test_engine_projection.py`)
 - [x] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음)
 - [x] `reserved_param`(executor 진입 거부 완료) · 중복 hosts 병합(`stage` 평행 Fragment · `dedupe_by_keys` / `dedupe_by_keys_and_props`) · bind batch/`max_intermediate_rows`
 - [ ] OPTIONAL 빈 키/미매칭 회귀 보강 (executor 기본 경로 있음)
