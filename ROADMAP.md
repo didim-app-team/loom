@@ -34,6 +34,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-18 | `ontology_version` SSOT=`tenants/<id>/ontology.yaml`; store catalog·MCP/Pipeline 핀은 완전 일치, 불일치=compile/기동 거부 | ARCHITECTURE §1.10·§7 |
 | 2026-12-18 | 교차 조인=`id_keys`(복합 허용); 중복 `hosts`=양쪽 조회 후 `id_keys` 병합; `hosts.priority` Defer | ARCHITECTURE §1.14 |
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
+| 2026-12-18 | MCP Cypher: **① loom Core IR** (MATCH/WHERE/WITH/RETURN 중심 + 명시적 reject)로 분할·병합·unparse 계약 먼저; ANTLR/Scala front-end 비기본. **②** DART·테넌트 쿼리셋에서 미지원 비율↑ 또는 파서 지연 병목 시 Rust 파서+PyO3. **③** MCP 전체 Rust는 M8 이후 안정화 단계에서만 검토 | mcp/DESIGN §2.1 · M8 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4 → M5 → M6 → M7 → M8**.
 
@@ -155,11 +156,17 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## M8 — MCP 페더레이션 엔진
 
-- [ ] `mcp/engine`: 동일 스토어 연속 홉 푸시다운; 경계에서 바인딩 주입·해시 조인·다홉
+**전제 (①):** openCypher **Core IR** + 명시적 reject 가드로 **분할·병합·unparse 계약**을 먼저 고정한다. 정규식 가드/`cypher.py` As-Is는 Core IR로 교체. ANTLR·Scala front-end·전체 스펙 AST 직접 rewrite는 기본 경로 아님 — [mcp/DESIGN.md](mcp/DESIGN.md) §2.1.
+
+- [ ] Core IR 스키마: MATCH · OPTIONAL MATCH · WHERE · WITH · RETURN · UNWIND(최소) · 비교/논리식 · `$param`/리터럴; 노드마다 `to_cypher()`
+- [ ] 파서: 좁은 렉서+재귀하강(또는 동등) → Core IR; 미지원 구문 → `unsupported_cypher` **명시적 reject** (부분 파싱으로 조용히 통과 금지)
+- [ ] 온톨로지 가드 = Core IR visitor (라벨·관계·속성 ⊆ 온톨로지; 쓰기/CALL 등 reject; LIMIT/depth 주입)
+- [ ] `mcp/engine`: Core IR 위 동일 스토어 푸시다운 · 경계 bind join · `id_keys` 해시 조인·다홉; 조각별 `to_cypher()` 후 스토어 실행
 - [ ] UNION-only 교차 결과 금지; 도구 진입점은 엔진만 호출
 - [ ] 중복 `hosts` → 양쪽 조회 후 `id_keys` 병합·중복 제거; 중간 결과 limit/배치
 - [ ] MCP 핀 = tenant + ontology_version; store catalog 핀 불일치 시 기동 거부
-- [ ] 페더레이션·가드 테스트
+- [ ] 계약 테스트: 단일 스토어 round-trip · 2-store bind join · reject 목록 · dart fixture
+- [ ] (관측) DART/테넌트 쿼리셋 **미지원 비율·파서 지연** 기록 — ② 전환 트리거 입력
 
 ---
 
@@ -176,6 +183,8 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - [~] Puppy 원천 옆 외부 벡터 시드 (Stage1 밖, 필요 시)
 - [~] 온톨로지 기반 Action 레이어 — API 단일화 (테넌트 ontology에 논리 액션, store/테넌트 바인딩에 엔드포인트·`secret_ref`, `compiler`→`mcp_tool_descriptors`, `mcp/` 가드 실행; 읽기 전용 `run_cypher`와 분리)
 - [~] 속성 타입: `date` / `datetime` / `string[]` — 테넌트 ontology에 필요해질 때 ontology 스키마·compiler 동시 확장 (파일럿 `string` only)
+- [~] **MCP 파서 ②:** Core IR 유지 + Rust openCypher(또는 동등) 파서 → IR 하향, PyO3 바인딩 — 트리거: 실 DART/테넌트 쿼리셋에서 미지원 비율이 높거나 파서 지연이 병목일 때 ([mcp/DESIGN.md](mcp/DESIGN.md) §2.1)
+- [~] **MCP ③:** engine/MCP 런타임 **전체 Rust** 재작성 — M8 안정화 **이후**에만 검토 (①·②로 계약이 굳은 뒤)
 
 ---
 
@@ -189,8 +198,10 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - 추출 LLM 운영 수치(temperature·배치 크기·타임아웃) · 전용 NER 전처리 추가 여부(초기 제외)
 - ~~임베딩 모델·차원~~ → 결정 로그 (`embeddinggemma-2:270m-mxfp8-text` / 768)
 - ~~멀티 스토어·`store_id`·ontology SSOT·교차 조인~~ → 결정 로그 (2026-12-18)
+- ~~MCP Cypher 파서 전략 (Core IR ① → Rust/PyO3 ② → 전체 Rust ③)~~ → 결정 로그 (2026-12-18)
 - `skills/ontology-authoring` · `tenant-provisioning` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 - Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
+- ② 전환의 수치 임계(미지원 % · p95 파서 ms) — 쿼리셋 확보 후 결정 로그로 옮김
 
 ---
 

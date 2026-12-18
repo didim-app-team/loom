@@ -35,27 +35,54 @@ descriptors 산출: [compiler/DESIGN.md](../compiler/DESIGN.md) (M6).
 mcp/src/mcp/
   instance.py          # 핀·descriptors 로드·기동 검증
   tools.py             # MCP 도구 스키마·핸들러 (얇은 진입점)
-  search.py            # search_entities 신호 해석 → engine에 위임 (As-Is 라우터는 M8에서 흡수)
-  cypher.py            # 가드 문법·허용 목록 (단일 조각 검증; 페더레이션은 engine)
+  search.py            # search_entities 신호 해석 → engine에 위임
+  cypher_ir/           # ① Core IR (M8 기본)
+    ast.py             # IR 노드 + to_cypher()
+    parse.py           # 좁은 렉서+재귀하강 → IR; 미지원 → reject
+    guard.py           # IR visitor: 온톨로지·읽기전용·LIMIT/depth
   engine/
     __init__.py
     types.py           # Fragment, Plan, BindingRow, StoreRef, ExecLimits
     coverage.py        # hosts → 타입별 스토어 집합
-    planner.py         # Cypher/검색 → Fragment[] · 경계 분할
-    executor.py        # 푸시다운 실행 · bind join · 해시 조인 · limit
+    planner.py         # Core IR → Fragment[] · 경계 분할
+    executor.py        # 푸시다운 · bind join · 해시 조인 · limit
     join.py            # id_keys 튜플 키 · merge/dedupe
-    clients.py         # StoreClient 프로토콜 · HydraGraph · HydraLoom · PuppyGraph
+    clients.py         # StoreClient · HydraGraph · HydraLoom · PuppyGraph
 ```
 
 | 계층 | 책임 | 비책임 |
 |------|------|--------|
 | **tools** | MCP 프로토콜·인자 검증·응답 JSON | 계획·조인 |
-| **guard (cypher/instance)** | 허용 타입·읽기 전용·심볼 추출 | 스토어 선택 |
-| **engine.planner** | 패턴을 스토어 조각으로 분할·푸시다운 묶음 | I/O |
-| **engine.executor** | 조각 실행·바인딩 주입·조인·상한 | 온톨로지 편집 |
+| **cypher_ir** | Core 파스·`to_cypher`·온톨로지 가드 | 스토어 I/O |
+| **engine.planner** | IR을 스토어 조각으로 분할·푸시다운 묶음 | 원문 정규식 파싱 |
+| **engine.executor** | 조각 `to_cypher` 실행·바인딩·조인·상한 | 온톨로지 편집 |
 | **clients** | 스토어별 드라이버 | 페더레이션 정책 |
 
-도구 ↔ 엔진 경계: `tools`는 `engine.execute_search(...)` / `engine.execute_cypher(...)`만 호출한다.
+도구 ↔ 엔진 경계: `tools`는 `engine.execute_search(...)` / `engine.execute_cypher(...)`만 호출한다.  
+As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
+
+### 2.1 Cypher 파서·IR 전략 (확정)
+
+에이전트 표면 = **openCypher core 읽기** (MATCH · OPTIONAL MATCH · WHERE · WITH · RETURN · 최소 UNWIND · 비교/논리 · `$param`/리터럴).  
+가드·푸시다운·역직렬화는 **문자열/정규식이 아니라 Core IR** 위에서만 한다.
+
+| 단계 | 내용 | 언제 |
+|------|------|------|
+| **① 지금 (M8 기본)** | loom **Core IR** + 좁은 파서(렉서+재귀하강 등) + **미지원 구문 명시적 reject** (`unsupported_cypher`). 노드마다 `to_cypher()`. 분할·병합·bind join **엔드투엔드 계약을 IR로 먼저 고정** | M8 착수 |
+| **② 전환** | Core IR **유지** · 프론트만 Rust openCypher(또는 동등) 파서 → IR 하향 · **PyO3** | DART/테넌트 **실 쿼리셋**에서 미지원 비율이 높거나 파서 지연이 병목일 때 |
+| **③ 이후** | MCP/engine **전체 Rust** 재작성 | M8 **안정화 이후**에만 검토 |
+
+**비기본(won't as default):** Scala `opencypher/front-end`, 거대 ANTLR 파스 트리에 직접 rewrite 붙이기, 전체 스펙 AST를 loom 내부 IR 없이 쓰는 것.
+
+**①에서 고정할 계약 (테스트로 고정):**
+
+1. `parse(src) → CoreIR | reject` — 부분 성공으로 미지원을 삼키지 않음.
+2. `guard(ir, ontology) → ok | reject` — 라벨·관계·속성·쓰기 차단·LIMIT/depth.
+3. `plan(ir, hosts) → Fragment[]` — 동일 스토어 연속 홉 묶음; 경계에서만 분할; `produces`/`consumes` = `id_keys`.
+4. `fragment.to_cypher()` + bind `UNWIND $bindings` — 스토어 실행 입력.
+5. `merge(rows, id_keys)` — 중복 hosts·교차 조인 결과.
+
+임계(미지원 % · p95 ms)는 쿼리셋 확보 후 ROADMAP 결정 로그로 옮긴다.
 
 ---
 
@@ -145,18 +172,18 @@ flowchart TD
 
 ---
 
-## 5. 가드 (공통)
+## 5. 가드 (공통) — Core IR visitor
 
-적용 순서 (거부 시 즉시 반환):
+적용 순서 (거부 시 즉시 반환). **M8:** 원문 정규식이 아니라 **Core IR** 순회.
 
-1. 쓰기/DDL/프로시저 키워드 (`CREATE`/`MERGE`/`DELETE`/`SET`/`CALL`/…) → `write_or_procedure_rejected`
-2. 무타입 관계 shorthand / 라벨 없는 노드 패턴 → `unguarded_raw_rejected`
-3. 등장 라벨·관계 타입 ⊈ `allowed_*` → `ontology_guard_rejected` (+ 허용 목록 힌트)
-4. Hydra 조각: 모든 라벨 노드에 `store_id: $store_id` 강제(기존 값 덮어쓰기). params의 `store_id`는 핀 값으로 고정
-5. 가변 길이 `*` → `*1..MAX_DEPTH` (기본 depth 상한 3)
-6. `LIMIT` 없으면 `DEFAULT_LIMIT`(50), 있으면 `MAX_LIMIT`(100)으로 캡
+1. 파스 실패·Core 밖 구문 → `unsupported_cypher` (**명시적 reject**, 부분 통과 금지)
+2. 쓰기/DDL/프로시저 노드 (`CREATE`/`MERGE`/`DELETE`/`SET`/`CALL`/…) → `write_or_procedure_rejected`
+3. 무타입 관계·라벨 없는 노드(가드 정책상 금지) → `unguarded_raw_rejected`
+4. 등장 라벨·관계·(정책상) 속성 ⊈ 온톨로지/`allowed_*` → `ontology_guard_rejected` (+ 허용 목록 힌트)
+5. Hydra 조각 emit 시: 라벨 노드에 `store_id: $store_id` 주입. params의 `store_id` 고정
+6. 가변 길이 `*` → depth 상한 `MAX_DEPTH`(기본 3); `LIMIT` 없으면 `DEFAULT_LIMIT`(50), 있으면 `MAX_LIMIT`(100) 캡
 
-As-Is는 단계 4의 속성명이 `tenant_id`이다 → M8에서 `store_id`로 교체.
+As-Is `cypher.py`는 단계 5가 `tenant_id` 문자열 주입이다 → M8에서 폐기.
 
 가드 실패 예:
 
@@ -217,17 +244,18 @@ relationship_type → set[store_id]
 
 ### 7.2 `run_cypher` 분할 규칙
 
-입력: 가드 통과한 읽기 Cypher + 테넌트 온톨로지 + coverage.
+입력: **가드 통과 Core IR** + 테넌트 온톨로지 + coverage. (원문 문자열을 직접 쪼개지 않음.)
 
-1. MATCH 경로를 **노드·관계 단위 hop**으로 나열한다.
+1. IR의 MATCH 경로를 **노드·관계 단위 hop**으로 나열한다.
 2. 각 hop에 커버리지로 **후보 store 집합**을 붙인다.
 3. **연속 hop의 후보 교집합이 비어 있지 않고 동일 store로 고정 가능**하면 한 `Fragment`(푸시다운 묶음)로 합친다.  
    → 스토어 경계가 바뀔 때만 분할한다. (홉마다 쪼개지 않음.)
 4. 경계에서 `produces`/`consumes` = 경계 노드의 entity `id_keys`.
 5. 한 hop의 후보가 여러 store(중복 hosts)이고 이전 바인딩이 없으면: **평행 Fragment** → 결과 `id_keys` 병합 후 다음 단계.
 6. 이전 바인딩이 있으면: 바인딩을 **각 후보 store에 bind join**으로 주입하고 결과 병합.
+7. 각 Fragment는 소유 IR 부분트리에 대해 **`to_cypher()`** 로만 백엔드 문자열을 만든다.
 
-단일 스토어로 전 패턴이 끝나면 Fragment 1개 = As-Is와 동일한 단일 쿼리 푸시다운.
+단일 스토어로 전 패턴이 끝나면 Fragment 1개 = 단일 푸시다운.
 
 ### 7.3 `search_entities` 계획
 
@@ -366,6 +394,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 |-------|------|
 | `ontology_version_mismatch` | 기동·핀 불일치 |
 | `invalid_instance_pin` | 빈 스토어·잘못된 backend |
+| `unsupported_cypher` | Core IR 밖 구문·파스 실패 (명시적 reject) |
 | `ontology_guard_rejected` | 허용 밖 타입 |
 | `unguarded_raw_rejected` | 무타입 패턴 |
 | `write_or_procedure_rejected` | 쓰기/프로시저 |
@@ -383,21 +412,25 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - 한 프로세스 다중 `ontology_version`
 - `get_neighbors` / `traverse` / `get_subgraph` 단축 도구
 - Action 도구
-- loom 재순위·cross-store cost-based 플랜 선택(지연·탄소 등) — 필요 시 이후
+- loom 재순위·cross-store cost-based 플랜 선택 — 필요 시 이후
 - 결과 provenance(`store_id` 주석) — 필요 시 이후
+- **M8 기본 경로에서:** ANTLR/Scala front-end를 파서 기본으로 쓰기; 전체 스펙 AST에 직접 rewrite
+- **②·③:** ROADMAP Defer (Rust/PyO3 파서, MCP 전체 Rust) — §2.1 트리거
 
 ---
 
 ## 14. M8 구현·테스트 체크리스트
 
-- [ ] `engine` 패키지 골격 + `StoreClient` fake
-- [ ] planner: 단일 스토어 = Fragment 1; 경계에서만 분할
-- [ ] executor: bind batch · hash join · `id_keys` dedupe
+- [ ] `cypher_ir`: Core IR + `to_cypher` + 좁은 파서 + `unsupported_cypher` reject
+- [ ] IR visitor 가드 (온톨로지·쓰기 차단·LIMIT/depth); As-Is `cypher.py` 경로 제거/위임
+- [ ] `engine` 골격 + `StoreClient` fake
+- [ ] planner: IR → Fragment; 단일 스토어 = 1조각; 경계에서만 분할
+- [ ] executor: `to_cypher` · bind batch · hash join · `id_keys` dedupe
 - [ ] 중복 hosts 평행 조회 + 병합
 - [ ] Hydra `store_id` 주입 (As-Is `tenant_id` 제거)
 - [ ] Puppy loom 경로 거부 유지
-- [ ] 가드 거부 경로 회귀 (`test_unguarded_raw_write_reject`)
-- [ ] dart 2-store 페더레이션 fixture 테스트
+- [ ] 가드/reject 회귀 + dart 2-store fixture
+- [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
 
 ---
 
