@@ -46,7 +46,15 @@ class _FakeLoom:
                 "status": status,
             }
         )
-        return [SearchEntityHit(id="n1", type="Person", name="Ada", score=0.9)]
+        return [
+            SearchEntityHit(
+                id="n1",
+                type="Person",
+                name="Ada",
+                keys={"ext_id": "p-1"},
+                score=0.9,
+            )
+        ]
 
 
 class _FakeGraphExact:
@@ -69,7 +77,14 @@ class _FakeGraphExact:
                 "limit": limit,
             }
         )
-        return [SearchEntityHit(id="g1", type="Organization", name="Acme")]
+        return [
+            SearchEntityHit(
+                id="g1",
+                type="Organization",
+                name="Acme",
+                keys={"ext_id": "o-1"},
+            )
+        ]
 
 
 class _FakeGraphCypher:

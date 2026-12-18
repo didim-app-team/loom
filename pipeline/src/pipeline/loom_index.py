@@ -29,6 +29,30 @@ class IndexRecord:
     write_intent: dict[str, Any] = field(default_factory=dict)
 
 
+def entity_id_keys_map(
+    label: str,
+    properties: Mapping[str, Any],
+    *,
+    schema: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Ontology ``id_keys`` property map for ``loom.nodes.id_keys`` / MCP ``keys``.
+
+    Declaration order is preserved. Values are taken from ``properties`` as-is
+    (not stringified) so jsonb round-trips match Active MERGE ``row.keys``.
+    """
+    entities = schema.get("entities") or {}
+    spec = entities.get(label) or {}
+    id_keys = list(spec.get("id_keys") or ())
+    if not id_keys:
+        raise ValueError(f"entities[{label!r}] missing id_keys")
+    out: dict[str, Any] = {}
+    for key in id_keys:
+        if key not in properties or properties[key] is None or properties[key] == "":
+            raise ValueError(f"missing id_keys value {key!r} for {label}")
+        out[key] = properties[key]
+    return out
+
+
 def entity_stable_id(
     label: str,
     properties: Mapping[str, Any],
@@ -36,16 +60,8 @@ def entity_stable_id(
     schema: Mapping[str, Any],
 ) -> str:
     """Stable graph/index id from label + ``id_keys`` values."""
-    entities = schema.get("entities") or {}
-    spec = entities.get(label) or {}
-    id_keys = list(spec.get("id_keys") or ())
-    if not id_keys:
-        raise ValueError(f"entities[{label!r}] missing id_keys")
-    parts: list[str] = []
-    for key in id_keys:
-        if key not in properties or properties[key] is None or properties[key] == "":
-            raise ValueError(f"missing id_keys value {key!r} for {label}")
-        parts.append(str(properties[key]))
+    keys = entity_id_keys_map(label, properties, schema=schema)
+    parts = [str(v) for v in keys.values()]
     return f"{label}:{':'.join(parts)}"
 
 
@@ -239,10 +255,12 @@ def index_entities_with_embeddings(
             schema=schema,
         )
         embedding = embed_text(context, embedder=embedder)
+        id_keys = entity_id_keys_map(label, props, schema=schema)
         row = {
             "store_id": meta.store_id,
             "id": entity_id,
             "label": label,
+            "id_keys": id_keys,
             "name": props.get("name"),
             "status": status,
             "embedding": embedding,

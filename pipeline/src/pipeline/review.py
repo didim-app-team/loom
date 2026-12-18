@@ -311,6 +311,8 @@ def records_from_snapshot(
                 source_id=str(row["source_id"]),
                 candidate_scores=list(row.get("candidate_scores") or ()),
                 created_at=str(row["created_at"]) if row.get("created_at") else None,
+                schema=schema,
+                id_keys=dict(row["id_keys"]) if isinstance(row.get("id_keys"), Mapping) else None,
             )
         )
     return pending_reviews, er_pending, meta, schema

@@ -235,6 +235,7 @@ def run_pilot_batch_once(
                     policy=schema.get("pending_review_policy")
                     if isinstance(schema.get("pending_review_policy"), Mapping)
                     else None,
+                    schema=schema,
                 )
             )
         elif decision.outcome == "rejected":

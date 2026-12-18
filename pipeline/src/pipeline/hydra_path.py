@@ -89,6 +89,7 @@ def run_hydra_pre_er(
                 source_id=str(item.get("source_id") or ""),
                 candidate_scores=list(item.get("candidate_scores") or []),
                 policy=policy if isinstance(policy, Mapping) else None,
+                schema=schema,
             )
         )
     return out
