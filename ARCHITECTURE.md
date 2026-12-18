@@ -158,7 +158,7 @@ mappings:
 compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스팅, 전 타입 최소 1 스토어)를 검증하고 위반 시 실패한다. Puppy schema의 라벨·속성명은 온톨로지 이름 그대로다.  
 스토어별 산출물에는 `ontology_version`, `store_id`, `backend`(및 선택 메타 `tenant_id`)를 포함한다. 테넌트 MCP descriptors에는 스토어 목록과 커버리지가 들어간다. 상세: [compiler/DESIGN.md](compiler/DESIGN.md).
 
-**As-Is (M5):** 레이아웃·계약만. 런타임 compiler가 새 입력을 읽는 것은 **M6**.
+**로드 (M6 입력):** `compiler.load.load_tenant`가 `ontology.yaml` + `stores/*/catalog.yaml`을 읽는다. **Compile 산출물·`store_id` 스코프**는 후속 M6 체크리스트.
 
 **열린 질문:** 문서 원천의 결정적 매핑(서식·의미 코드 → 속성)은 아직 어느 산출물에도 없다(catalog `mappings`는 Puppy용). 위치는 [ROADMAP.md](ROADMAP.md) 미결정.
 

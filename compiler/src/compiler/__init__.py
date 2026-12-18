@@ -17,18 +17,20 @@ from compiler.id_keys import (
     pending_review_merge_template,
     relationship_merge_template,
 )
-from compiler.load import load_catalog, load_ontology
+from compiler.load import TenantInputs, load_catalog, load_ontology, load_tenant
 
 __version__ = "0.0.0"
 
 __all__ = [
     "__version__",
+    "TenantInputs",
     "artifact_root",
     "compile_artifacts",
     "extract_schema",
     "hydra_load_templates",
     "load_catalog",
     "load_ontology",
+    "load_tenant",
     "mcp_tool_descriptors",
     "merge_map_props",
     "node_merge_template",

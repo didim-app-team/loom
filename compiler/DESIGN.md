@@ -9,6 +9,7 @@
 |------|------|
 | **M5** | 입력·산출물 **계약만** 이 문서에 고정. 런타임 일부는 아직 단일 catalog 경로 As-Is일 수 있음 |
 | **M6** | 새 레이아웃 로드·`store_id`·버전 핀 검증·테넌트 MCP descriptors 구현 |
+| **M6 (입력)** | `compiler.load.load_tenant` — `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` 일괄 로드 (`TenantInputs`) |
 
 ## 역할
 
@@ -92,16 +93,26 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 3. 테넌트 단위 mcp_tool_descriptors 발행
 4. 실패 시 부분 발행 금지
 
-## As-Is API (M5~; M6에서 교체)
+## 로드 API (M6 입력)
 
-현행 `compiler.load` / `compile_artifacts` / `id_keys.merge_*` / `artifact_root`는 **`tenant_id` + 단일 catalog** 모델. Commands·pytest는 구 경로를 가리킬 수 있다.
+| 함수 | 역할 |
+|------|------|
+| `load_ontology(path)` | 단일 ontology YAML |
+| `load_catalog(path)` | 단일 store `catalog.yaml` |
+| `load_tenant(tenant_dir)` | `ontology.yaml` + `stores/*/catalog.yaml` → `TenantInputs` |
+
+`load_tenant` 구조 검증: `ontology.yaml`·`stores/<store_id>/catalog.yaml` 존재, catalog `store_id` == 디렉터리명, 선택 `tenant_id` 메타 == `tenants/<id>`. 버전 핀·`hosts`·산출물 발행은 후속 M6 체크리스트.
+
+## As-Is API (compile; M6 후속 교체)
+
+현행 `compile_artifacts` / `id_keys.merge_*` / `artifact_root`는 아직 **단일 catalog** 호출 모델. 입력 로드는 위 `load_tenant`로 전환됨.
 
 | 영역 | As-Is | To-Be (M6) |
 |------|-------|------------|
 | 스코프 키 | `tenant_id` in MERGE | `store_id` |
 | `artifact_root` | `tenant_id` 필수 | `store_id` 필수 (`tenant_id` 선택 메타) |
 | `hosts` 검증 | 없음 | 위 「검증」 |
-| 입력 | 단일 `tenants/<id>/catalog.yaml` (구) | `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` |
+| 입력 | 단일 catalog 경로 수동 조합 | `load_tenant` → ontology + stores |
 | MCP descriptors | 단일 `backend` | `stores[]` + `hosts` |
 
 ## Commands
@@ -110,5 +121,5 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 uv venv .venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
-pytest                           # compiler/tests (As-Is until M6)
+pytest compiler/tests
 ```
