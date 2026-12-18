@@ -26,6 +26,7 @@ BROWSER_UA = (
     "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 )
 DEFAULT_DUMP_DIR = Path("data/opendart/raw/fnltt")
+DEFAULT_ALIAS_CSV = Path("tenants/dart/stores/puppy/fnltt-corp-alias.csv")
 
 REPRT_CODES = {"FQ": "11013", "HY": "11012", "TQ": "11014", "FY": "11011"}
 TABLES = {"BS": "fs_bs", "PL": "fs_is", "CF": "fs_cf", "CE": "fs_sce"}
@@ -331,6 +332,35 @@ def corp_code_fill_sql() -> str:
     return "\n".join(parts) + "\n"
 
 
+def load_corp_aliases(path: Path | str) -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    with open(path, encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            name, code = row["corp_name"].strip(), row["corp_code"].strip()
+            if not re.fullmatch(r"\d{8}", code):
+                raise FnlttError(f"{path}: bad corp_code {code!r} for {name}")
+            if name in aliases:
+                raise FnlttError(f"{path}: duplicate corp_name {name}")
+            aliases[name] = code
+    return aliases
+
+
+def alias_fill_sql(aliases: Mapping[str, str]) -> str:
+    if not aliases:
+        return ""
+    values = ", ".join(
+        f"('{n.replace(chr(39), chr(39) * 2)}', '{c}')" for n, c in sorted(aliases.items())
+    )
+    parts = ["BEGIN;"]
+    for table in AMOUNT_COLUMNS:
+        parts.append(
+            f"UPDATE dart.{table} f SET corp_code = a.corp_code FROM (VALUES {values}) AS a(corp_name, corp_code) "
+            "WHERE f.stock_code = '' AND f.corp_code = '' AND f.corp_name = a.corp_name;"
+        )
+    parts.append("COMMIT;")
+    return "\n".join(parts) + "\n"
+
+
 class FnlttSession:
     def __init__(self, timeout: float = 300.0) -> None:
         self._timeout = timeout
@@ -399,6 +429,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--years", default="2015-2026")
     parser.add_argument("--roles", default="BS,PL,CF,CE")
     parser.add_argument("--dump-dir", type=Path, default=DEFAULT_DUMP_DIR)
+    parser.add_argument("--corp-alias", type=Path, default=DEFAULT_ALIAS_CSV)
     parser.add_argument("--apply-kubectl", action="store_true")
     args = parser.parse_args(argv)
 
@@ -427,6 +458,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.apply_kubectl:
         apply_sql_kubectl(corp_code_fill_sql())
         print("corp_code filled from entity prefixes", flush=True)
+        if args.corp_alias.exists():
+            aliases = load_corp_aliases(args.corp_alias)
+            apply_sql_kubectl(alias_fill_sql(aliases))
+            print(f"corp_code filled from {len(aliases)} aliases", flush=True)
     return 0
 
 

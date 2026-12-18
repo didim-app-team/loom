@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import io
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from pipeline.opendart.fnltt import (
     FnlttError,
     FnlttLink,
+    alias_fill_sql,
     amount_column,
+    load_corp_aliases,
     corp_code_fill_sql,
     fnltt_schema_sql,
     parse_list_html,
@@ -22,6 +25,7 @@ from pipeline.opendart.fnltt import (
 HEAD = "재무제표종류\t종목코드\t회사명\t시장구분\t업종\t업종명\t결산월\t결산기준일\t보고서종류\t통화\t항목코드\t항목명"
 META_A = "재무상태표, 유동/비유동법 - 별도\t[060310]\t3S\t코스닥시장상장법인\t272\t정밀기기\t03\t2026-06-30\t1분기보고서\tKRW"
 CODES = {"060310": "00123456"}
+ALIAS_CSV = Path(__file__).resolve().parents[2] / "tenants/dart/stores/puppy/fnltt-corp-alias.csv"
 
 
 def _link(role: str = "BS", docu: str = "FQ") -> FnlttLink:
@@ -232,6 +236,38 @@ def test_corp_code_fill_sql_uses_entity_prefix_for_unlisted_rows() -> None:
     assert "JOIN dart.corp_master" in sql
     assert "HAVING count(DISTINCT corp_code) = 1" in sql
     assert sql.count("f.stock_code = '' AND f.corp_code = ''") == 8
+
+
+def test_load_corp_aliases_reads_csv(tmp_path: Path) -> None:
+    path = tmp_path / "alias.csv"
+    path.write_text("corp_name,corp_code,evidence\n야나두,01157545,\"동명 중 정기보고서 제출, 2026\"\n", encoding="utf-8")
+    assert load_corp_aliases(path) == {"야나두": "01157545"}
+
+
+def test_load_corp_aliases_rejects_bad_code_and_duplicates(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.csv"
+    bad.write_text("corp_name,corp_code,evidence\n가,123,x\n", encoding="utf-8")
+    with pytest.raises(FnlttError):
+        load_corp_aliases(bad)
+    dup = tmp_path / "dup.csv"
+    dup.write_text("corp_name,corp_code,evidence\n가,00000001,x\n가,00000002,y\n", encoding="utf-8")
+    with pytest.raises(FnlttError):
+        load_corp_aliases(dup)
+
+
+def test_repo_alias_table_is_well_formed() -> None:
+    aliases = load_corp_aliases(ALIAS_CSV)
+    assert len(aliases) >= 36
+    assert aliases["오스템카디오"] == aliases["오스템바스큘라"]
+
+
+def test_alias_fill_sql_updates_only_unresolved_rows() -> None:
+    sql = alias_fill_sql({"야나두": "01157545", "O'Neil": "00000001"})
+    assert "'야나두'" in sql and "'O''Neil'" in sql
+    assert sql.count("f.stock_code = '' AND f.corp_code = ''") == 4
+    for table in ("fs_bs", "fs_is", "fs_cf", "fs_sce"):
+        assert f"UPDATE dart.{table} f SET corp_code = a.corp_code FROM (VALUES" in sql
+    assert alias_fill_sql({}) == ""
 
 
 def test_slice_script_replaces_slice_with_copy() -> None:

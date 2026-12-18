@@ -9,6 +9,7 @@ Pipeline: [pipeline/DESIGN.md](../../../../pipeline/DESIGN.md). 계약: [ARCHITE
 |------|------|
 | `catalog.yaml` | `store_id: puppy`, `backend: puppy`, schema `dart` mappings · `hosts` |
 | `sources.yaml` | Open DART 정형 수집 범위. compiler는 읽지 않음 |
+| `fnltt-corp-alias.csv` | 재무제표 일괄의 비상장사 `corp_name` → `corp_code` 수동 매핑 ([docs/fnltt-bulk.md](docs/fnltt-bulk.md)) |
 | `PLAN.md` | 범위·순서·검증 |
 | `docs/` | 세부 계획. 목록은 [docs/README.md](docs/README.md) |
 | `tenants/dart/ontology.yaml` | 테넌트 논리 정본 (SSOT) |
