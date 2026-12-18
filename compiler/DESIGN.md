@@ -56,8 +56,10 @@
 ```text
 UNWIND $rows AS row
 MERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})
-SET n += row.properties, n.store_id = $store_id
+SET n += row.keys, n += row.properties, n.store_id = $store_id
 ```
+
+`row.keys`(온톨로지 `id_keys`)와 `row.properties`(적재 props)를 **그래프 속성**으로 기록한다. MCP exact/bind 전제.
 
 `PendingReview`: `MERGE (p:PendingReview {fingerprint, store_id})`.
 

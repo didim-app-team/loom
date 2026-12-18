@@ -53,6 +53,37 @@ def entity_id_keys_map(
     return out
 
 
+def entity_graph_props(
+    label: str,
+    properties: Mapping[str, Any],
+    *,
+    schema: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Ontology-declared load props for Active Hydra graph ``SET`` (MCP exact/bind).
+
+    Projects only schema ``properties`` (declaration order), always including
+    ``id_keys``. Extra / meta keys are dropped so they never become graph attrs.
+    """
+    entities = schema.get("entities") or {}
+    spec = entities.get(label) or {}
+    declared = spec.get("properties") or {}
+    if not isinstance(declared, Mapping):
+        raise ValueError(f"entities[{label!r}].properties must be a mapping")
+    keys = entity_id_keys_map(label, properties, schema=schema)
+    out: dict[str, Any] = {}
+    for name in declared:
+        if name in keys:
+            out[name] = keys[name]
+            continue
+        if name not in properties or properties[name] is None or properties[name] == "":
+            continue
+        out[name] = properties[name]
+    # id_keys may be absent from declared map only if schema is broken; still force.
+    for key, value in keys.items():
+        out[key] = value
+    return out
+
+
 def entity_stable_id(
     label: str,
     properties: Mapping[str, Any],

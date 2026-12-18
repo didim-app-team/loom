@@ -27,12 +27,16 @@ def merge_map_props(
 
 
 def node_merge_template(label: str, id_keys: Sequence[str]) -> str:
-    """UNWIND/MERGE/SET template for one entity label with arbitrary id_keys."""
+    """UNWIND/MERGE/SET template for one entity label with arbitrary id_keys.
+
+    ``SET`` writes ``row.keys`` (id_keys) and ``row.properties`` (load props) as
+    graph attributes so MCP exact/bind can filter without reading ``loom.nodes``.
+    """
     props = merge_map_props(id_keys, keys_path="row.keys")
     return (
         f"UNWIND $rows AS row\n"
         f"MERGE (n:{label} {{{props}}})\n"
-        f"SET n += row.properties, n.store_id = $store_id"
+        f"SET n += row.keys, n += row.properties, n.store_id = $store_id"
     )
 
 
