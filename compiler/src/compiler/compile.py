@@ -14,7 +14,11 @@ from compiler.artifacts import (
     puppy_schema,
 )
 from compiler.load import TenantInputs
-from compiler.validate import validate_ontology
+from compiler.validate import (
+    validate_hosts_coverage,
+    validate_ontology,
+    validate_store_hosts,
+)
 
 
 def _require_str(data: dict[str, Any], key: str) -> str:
@@ -104,6 +108,7 @@ def compile_artifacts(
         raise ValueError("backend must be 'hydra' or 'puppy'")
 
     validate_ontology(ontology)
+    validate_store_hosts(ontology, catalog)
     entity_index = _entity_index(ontology)
     relationships_raw = ontology.get("relationships")
     if not isinstance(relationships_raw, list):
@@ -201,6 +206,9 @@ def compile_tenant(inputs: TenantInputs) -> dict[str, Any]:
     """Multi-store compile: per-store artifacts + one tenant ``mcp_tool_descriptors``."""
     ontology_version = _require_str(inputs.ontology, "ontology_version")
     validate_ontology(inputs.ontology)
+    for catalog in inputs.stores.values():
+        validate_store_hosts(inputs.ontology, catalog)
+    validate_hosts_coverage(inputs.ontology, inputs.stores)
     entity_index = _entity_index(inputs.ontology)
     relationships_raw = inputs.ontology.get("relationships")
     if not isinstance(relationships_raw, list):

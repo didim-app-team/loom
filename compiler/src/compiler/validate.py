@@ -172,3 +172,219 @@ def validate_ontology(ontology: Mapping[str, Any]) -> None:
             raise ValueError(f"{path} to={to!r} is unknown entity")
 
         _property_index(mapping.get("properties"), path=path)
+
+
+def _ontology_type_names(
+    ontology: Mapping[str, Any],
+) -> tuple[set[str], set[str], dict[str, Mapping[str, Any]], dict[str, Mapping[str, Any]]]:
+    entities = _require_list(ontology.get("entities"), path="ontology.entities")
+    relationships = _require_list(
+        ontology.get("relationships"), path="ontology.relationships"
+    )
+    entity_index: dict[str, Mapping[str, Any]] = {}
+    for i, ent in enumerate(entities):
+        path = f"ontology.entities[{i}]"
+        mapping = _require_mapping(ent, path=path)
+        name = mapping.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{path}.name must be a non-empty string")
+        entity_index[name] = mapping
+    relationship_index: dict[str, Mapping[str, Any]] = {}
+    for i, rel in enumerate(relationships):
+        path = f"ontology.relationships[{i}]"
+        mapping = _require_mapping(rel, path=path)
+        name = mapping.get("name")
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{path}.name must be a non-empty string")
+        relationship_index[name] = mapping
+    return (
+        set(entity_index),
+        set(relationship_index),
+        entity_index,
+        relationship_index,
+    )
+
+
+def _hosts_name_list(hosts: Mapping[str, Any], key: str) -> list[str]:
+    raw = hosts.get(key) or []
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        raise ValueError(f"hosts.{key} must be a sequence of strings")
+    out: list[str] = []
+    for name in raw:
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"hosts.{key} entries must be non-empty strings")
+        out.append(name)
+    return out
+
+
+def _mapping_fields(spec: Mapping[str, Any], *, path: str) -> Mapping[str, Any]:
+    fields = spec.get("fields")
+    if not isinstance(fields, Mapping):
+        raise ValueError(f"{path}.fields must be a mapping")
+    return fields
+
+
+def _validate_puppy_hosted_mappings(
+    catalog: Mapping[str, Any],
+    *,
+    hosted_entities: Sequence[str],
+    hosted_relationships: Sequence[str],
+    entity_index: Mapping[str, Mapping[str, Any]],
+    relationship_index: Mapping[str, Mapping[str, Any]],
+) -> None:
+    mappings = catalog.get("mappings")
+    if not isinstance(mappings, Mapping):
+        raise ValueError("catalog.mappings must be a mapping for backend puppy")
+    entity_mappings = mappings.get("entities") or {}
+    relationship_mappings = mappings.get("relationships") or {}
+    if not isinstance(entity_mappings, Mapping):
+        raise ValueError("catalog.mappings.entities must be a mapping")
+    if not isinstance(relationship_mappings, Mapping):
+        raise ValueError("catalog.mappings.relationships must be a mapping")
+
+    for name in hosted_entities:
+        if name not in entity_mappings:
+            raise ValueError(
+                f"hosts entity {name!r} missing from puppy catalog.mappings.entities"
+            )
+        spec = _require_mapping(
+            entity_mappings[name], path=f"mappings.entities[{name!r}]"
+        )
+        fields = _mapping_fields(spec, path=f"mappings.entities[{name!r}]")
+        prop_index = _property_index(
+            entity_index[name].get("properties"),
+            path=f"ontology.entities[{name!r}]",
+        )
+        for key in fields:
+            if not isinstance(key, str) or not key:
+                raise ValueError(
+                    f"mappings.entities[{name!r}].fields keys must be non-empty strings"
+                )
+            if key not in prop_index:
+                raise ValueError(
+                    f"mappings.entities[{name!r}].fields key {key!r} "
+                    f"must be an ontology property"
+                )
+        id_keys = entity_index[name].get("id_keys") or []
+        for key in id_keys:
+            if key not in fields:
+                raise ValueError(
+                    f"mappings.entities[{name!r}].fields missing id_keys entry {key!r}"
+                )
+
+    for name in hosted_relationships:
+        if name not in relationship_mappings:
+            raise ValueError(
+                f"hosts relationship {name!r} missing from "
+                f"puppy catalog.mappings.relationships"
+            )
+        spec = _require_mapping(
+            relationship_mappings[name],
+            path=f"mappings.relationships[{name!r}]",
+        )
+        rel = relationship_index[name]
+        from_label = rel["from"]
+        to_label = rel["to"]
+        from_id_keys = list(entity_index[from_label].get("id_keys") or [])
+        to_id_keys = list(entity_index[to_label].get("id_keys") or [])
+        from_fields = spec.get("from_fields")
+        to_fields = spec.get("to_fields")
+        if not isinstance(from_fields, Mapping):
+            raise ValueError(
+                f"mappings.relationships[{name!r}].from_fields must be a mapping"
+            )
+        if not isinstance(to_fields, Mapping):
+            raise ValueError(
+                f"mappings.relationships[{name!r}].to_fields must be a mapping"
+            )
+        for key in from_id_keys:
+            if key not in from_fields:
+                raise ValueError(
+                    f"mappings.relationships[{name!r}].from_fields missing "
+                    f"id_keys entry {key!r}"
+                )
+        for key in to_id_keys:
+            if key not in to_fields:
+                raise ValueError(
+                    f"mappings.relationships[{name!r}].to_fields missing "
+                    f"id_keys entry {key!r}"
+                )
+
+
+def validate_store_hosts(
+    ontology: Mapping[str, Any],
+    catalog: Mapping[str, Any],
+) -> None:
+    """Per-store ``hosts`` checks (⊆ ontology · relationship endpoints · puppy mappings)."""
+    entity_names, relationship_names, entity_index, relationship_index = (
+        _ontology_type_names(ontology)
+    )
+    hosts_raw = catalog.get("hosts")
+    if hosts_raw is None:
+        hosts: Mapping[str, Any] = {}
+    else:
+        hosts = _require_mapping(hosts_raw, path="hosts")
+
+    hosted_entities = _hosts_name_list(hosts, "entities")
+    hosted_relationships = _hosts_name_list(hosts, "relationships")
+    hosted_entity_set = set(hosted_entities)
+
+    for name in hosted_entities:
+        if name not in entity_names:
+            raise ValueError(
+                f"hosts.entities entry {name!r} is not in ontology entities"
+            )
+    for name in hosted_relationships:
+        if name not in relationship_names:
+            raise ValueError(
+                f"hosts.relationships entry {name!r} is not in ontology relationships"
+            )
+        rel = relationship_index[name]
+        frm = rel.get("from")
+        to = rel.get("to")
+        missing = [ep for ep in (frm, to) if ep not in hosted_entity_set]
+        if missing:
+            raise ValueError(
+                f"hosts relationship {name!r} requires endpoint entities "
+                f"{frm!r}/{to!r} also in hosts.entities (missing {missing!r})"
+            )
+
+    if catalog.get("backend") == "puppy":
+        _validate_puppy_hosted_mappings(
+            catalog,
+            hosted_entities=hosted_entities,
+            hosted_relationships=hosted_relationships,
+            entity_index=entity_index,
+            relationship_index=relationship_index,
+        )
+
+
+def validate_hosts_coverage(
+    ontology: Mapping[str, Any],
+    stores: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Tenant-wide: every ontology entity/relationship hosted by ≥1 store."""
+    entity_names, relationship_names, _, _ = _ontology_type_names(ontology)
+    covered_entities: set[str] = set()
+    covered_relationships: set[str] = set()
+    for store_id, catalog in stores.items():
+        hosts_raw = catalog.get("hosts")
+        if hosts_raw is None:
+            hosts: Mapping[str, Any] = {}
+        else:
+            hosts = _require_mapping(hosts_raw, path=f"stores[{store_id!r}].hosts")
+        covered_entities.update(_hosts_name_list(hosts, "entities"))
+        covered_relationships.update(_hosts_name_list(hosts, "relationships"))
+
+    missing_entities = sorted(entity_names - covered_entities)
+    missing_relationships = sorted(relationship_names - covered_relationships)
+    if missing_entities or missing_relationships:
+        parts: list[str] = []
+        if missing_entities:
+            parts.append(f"entities {missing_entities}")
+        if missing_relationships:
+            parts.append(f"relationships {missing_relationships}")
+        raise ValueError(
+            "hosts coverage incomplete — ontology types with no hosting store: "
+            + "; ".join(parts)
+        )
