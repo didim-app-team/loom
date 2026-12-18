@@ -4,6 +4,7 @@ from mcp.engine.coverage import Coverage, build_coverage
 from mcp.engine.executor import execute_cypher
 from mcp.engine.join import dedupe_by_keys, hash_join, project_rows
 from mcp.engine.planner import plan_cypher
+from mcp.engine.query import execute_cypher_query, execute_search
 from mcp.engine.types import (
     BindingRow,
     BindingSlot,
@@ -28,6 +29,8 @@ __all__ = [
     "build_coverage",
     "dedupe_by_keys",
     "execute_cypher",
+    "execute_cypher_query",
+    "execute_search",
     "hash_join",
     "plan_cypher",
     "project_rows",

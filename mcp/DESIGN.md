@@ -12,9 +12,9 @@ descriptors 산출: [compiler/DESIGN.md](../compiler/DESIGN.md) (M6).
 |------|------|
 | **M5** | 본 문서 = **To-Be 정본**. 실행 엔진 미구현 |
 | **M6–M7** | compiler·pipeline이 멀티 스토어·`store_id`를 따름. MCP `search_entities` loom/exact 스코프 = **`store_id`** (As-Is 단일 스토어). `run_cypher` Hydra 주입은 아직 `tenant_id`(→ M8) |
-| **M8** | `mcp/engine` 골격·플래너·bind join 실행기 착수. 도구 진입점 전면 위임·As-Is `cypher.py` 폐기는 후속 |
+| **M8** | `mcp/engine` 골격·플래너·bind join + **`tools.py` → `engine.execute_*`만**. As-Is `cypher.py`는 레거시 단위·smoke용 잔존(도구 SoR 아님) |
 
-**As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version, backend)` · 단일 `GraphCypherClient` · `run_cypher` Hydra 가드 속성명 `tenant_id`. `search_entities`는 `as_is_store_id`로 loom/exact에 `store_id` 전달. To-Be(M8)에서 cypher 주입·멀티 스토어 라우팅 교체.
+**As-Is 코드 (참고):** `McpPin(tenant_id, ontology_version, backend)` · 단일 `GraphCypherClient` · 레거시 `cypher.run_cypher` Hydra 가드 속성명 `tenant_id`. 도구 SoR는 `tools.run_cypher` → `engine.execute_cypher_query`(Core IR·`store_id` 주입·bind join). `search_entities` 도구는 `engine.execute_search`.
 
 ---
 
@@ -46,6 +46,7 @@ mcp/src/mcp/
     coverage.py        # hosts → 타입별 스토어 집합
     planner.py         # Core IR → Fragment[] · 경계 분할
     executor.py        # 푸시다운 · bind join · 해시 조인 · limit
+    query.py           # 문자열 → parse/guard → execute_cypher · execute_search
     join.py            # id_keys 튜플 키 · merge/dedupe
     clients.py         # StoreClient · HydraGraph · HydraLoom · PuppyGraph
 ```
@@ -58,7 +59,7 @@ mcp/src/mcp/
 | **engine.executor** | 조각 `to_cypher` 실행·바인딩·조인·상한 | 온톨로지 편집 |
 | **clients** | 스토어별 드라이버 | 페더레이션 정책 |
 
-도구 ↔ 엔진 경계: `tools`는 `engine.execute_search(...)` / `engine.execute_cypher(...)`만 호출한다.  
+도구 ↔ 엔진 경계: `tools`는 `engine.execute_search(...)` / `engine.execute_cypher_query(...)`만 호출한다 (내부에서 parse·guard 후 `execute_cypher`).  
 As-Is `cypher.py` 정규식 가드는 M8에서 **`cypher_ir`로 대체**한다.
 
 ### 2.1 Cypher 파서·IR 전략 (확정)
@@ -487,6 +488,7 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 - [x] `max_intermediate_rows` → `intermediate_limit_exceeded` (부분 결과 없음)
 - [ ] `reserved_param`(executor 진입 거부 완료) · OPTIONAL 빈 키/미매칭 · 중복 hosts 병합
 - [x] Hydra 조각 `store_id` 주입 (`Fragment.to_cypher`; As-Is `cypher.py` `tenant_id` 경로 잔존 → 도구 위임 시 제거)
+- [x] `tools.py`: `run_cypher`/`search_entities`/`list_*` → `engine.execute_cypher_query` / `execute_search`만; UNION 절 reject · 교차는 bind join(조각 Cypher에 UNION 없음)
 - [ ] Puppy loom 경로 거부 유지
 - [ ] 가드/reject 회귀 + dart 2-store fixture
 - [ ] 쿼리셋 관측 훅(미지원 비율·파서 지연) — ② 트리거 입력
