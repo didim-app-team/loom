@@ -165,8 +165,8 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## 이후 (Defer)
 
-- [~] `skills/ontology-authoring/` — 논리 온톨로지 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
-- [~] `skills/tenant-provisioning/` — catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/` + stores)
+- [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안 (설계 미착수 — [skills/README.md](skills/README.md))
+- [~] `skills/tenant-provisioning/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
 - [~] `hosts.priority` / 스토어 우선순위 강제 (기본은 중복 hosts 병합)
 - [-] 구 모델 `backend: both` / 테넌트당 단일 백엔드·교차 다홉 초기 제외 — won't-do (M5–M8로 대체)
 - [~] `search_entities` exact filters의 부분 일치·범위 (`query`/`loom` 경로와 별개)
