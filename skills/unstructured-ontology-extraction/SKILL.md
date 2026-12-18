@@ -105,7 +105,7 @@ skill은 결정·측정만 한다. 확정된 결과는 아래로 넘기고 skill
 | 결과 | 넘기는 곳 |
 |------|-----------|
 | 타입·관계·키·`extract_hints`(정의·별칭·예시) | `ontology-authoring` → `ontology.yaml` → compiler `extract_schema` |
-| 결정적 매핑(코드·표 열 → 속성) | 위치 미결정 — [ROADMAP.md](../../ROADMAP.md) 미결정 「문서 소스 매핑」 |
+| 결정적 매핑(코드·표 열 → 속성) | Hydra 스토어 `tenants/<id>/stores/<store_id>/catalog.yaml` `mappings` (결정 2026-12-18) — `store-catalog-authoring`. 키 구조·compiler 산출물은 ROADMAP 미결정 「문서 매핑의 모양」 |
 | 프롬프트 틀(2단계·JSON·인용 필수) | Pipeline `LlmExtractor` 어댑터 코드. 도메인 내용은 틀에 넣지 않고 `extract_schema`에서 채운다 |
 | 게이트 규칙 | Pipeline normalize/가드 코드(도메인 무관). 인용 게이트는 근거 필드 결정 후 — ROADMAP 미결정 「추출 근거 필드」 |
 | ER 밴드 임계값 | gold로 다른 값이 필요하면 ROADMAP 결정 로그 → `pipeline.er` 상수 |

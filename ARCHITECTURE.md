@@ -160,7 +160,7 @@ compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스
 
 **로드 (M6 입력):** `compiler.load.load_tenant`가 `ontology.yaml` + `stores/*/catalog.yaml`을 읽는다. **Compile 산출물·`store_id` 스코프**는 후속 M6 체크리스트.
 
-**열린 질문:** 문서 원천의 결정적 매핑(서식·의미 코드 → 속성)은 아직 어느 산출물에도 없다(catalog `mappings`는 Puppy용). 위치는 [ROADMAP.md](ROADMAP.md) 미결정.
+**결정(2026-12-18):** 문서 원천의 결정적 매핑(서식·의미 코드·표 열 → 속성)은 Hydra 스토어 `catalog.yaml`의 `mappings`에 둔다(Puppy `mappings`는 테이블 매핑으로 그대로). **열린 질문:** `mappings` 아래 키 구조와 compiler 산출물(`extract_schema` 포함 여부)은 [ROADMAP.md](ROADMAP.md) 미결정.
 
 ## 5. Stage1 Pipeline 인터페이스
 
