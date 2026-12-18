@@ -116,7 +116,7 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 |------|------|---------|
 | `artifact_root` | `store_id` 필수 · `backend` · 선택 `tenant_id` | — |
 | MCP descriptors | `stores[]`+`hosts` + `entities`/`relationships` detail | — |
-| 온톨로지 검증 | `validate_ontology` (정규식·예약어·id_keys·filterable⊆) | hosts 검증 |
+| 온톨로지 검증 | `validate_ontology` (정규식·예약어·id_keys·filterable⊆) — `compile_*` 진입 | — |
 | Cypher MERGE 스코프 | 아직 `$tenant_id` | `$store_id` |
 | `hosts` 검증 | `compile_tenant`에서 존재·정렬만 | ⊆ 온톨로지·엔드포인트·커버리지 |
 | extract 범위 | 온톨로지 전체 | 스토어 `hosts`만 |
