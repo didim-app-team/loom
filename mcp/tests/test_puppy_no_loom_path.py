@@ -55,7 +55,15 @@ class TrackingLoom(LoomIndexClient):
                 "status": status,
             }
         )
-        return [SearchEntityHit(id="n1", type="Person", name="Alice", score=0.9)]
+        return [
+            SearchEntityHit(
+                id="n1",
+                type="Person",
+                name="Alice",
+                keys={"ext_id": "p-1"},
+                score=0.9,
+            )
+        ]
 
 
 class TrackingGraph(GraphExactClient):
@@ -78,7 +86,15 @@ class TrackingGraph(GraphExactClient):
                 "limit": limit,
             }
         )
-        return [SearchEntityHit(id="g1", type="Organization", name="Acme", score=None)]
+        return [
+            SearchEntityHit(
+                id="g1",
+                type="Organization",
+                name="Acme",
+                keys={"ext_id": "o-1"},
+                score=None,
+            )
+        ]
 
 
 def test_puppy_instance_does_not_support_loom_index() -> None:

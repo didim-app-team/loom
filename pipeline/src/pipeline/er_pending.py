@@ -39,16 +39,26 @@ def make_er_pending(
     candidate_scores: Sequence[Mapping[str, Any]] | None = None,
     policy: Mapping[str, str | bool] | None = None,
     created_at: str | None = None,
+    schema: Mapping[str, Any] | None = None,
+    id_keys: Mapping[str, Any] | None = None,
 ) -> ErPendingRecord:
     """Build Postgres upsert intents for ``loom.nodes`` + ``loom.er_pending``.
 
     Never emits Hydra ``:PendingReview`` Cypher.
+    ``loom.nodes.id_keys`` is required when ``schema`` or ``id_keys`` is supplied.
     """
     require_storage(reason, STORAGE_ER_PENDING, policy=policy)
     created = created_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     props = dict(properties)
     scores = [dict(s) for s in (candidate_scores or ())]
-    nodes_row = {
+    keys_map: dict[str, Any] | None = None
+    if id_keys is not None:
+        keys_map = dict(id_keys)
+    elif schema is not None:
+        from pipeline.loom_index import entity_id_keys_map
+
+        keys_map = entity_id_keys_map(label, props, schema=schema)
+    nodes_row: dict[str, Any] = {
         "store_id": meta.store_id,
         "id": entity_id,
         "label": label,
@@ -62,6 +72,9 @@ def make_er_pending(
         "properties": props,
         "source_id": source_id,
     }
+    if keys_map is not None:
+        nodes_row["id_keys"] = keys_map
+
     er_row = {
         "store_id": meta.store_id,
         "id": entity_id,

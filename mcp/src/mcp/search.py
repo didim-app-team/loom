@@ -26,10 +26,33 @@ class SearchEntityHit:
     id: str
     type: str
     name: str
+    keys: dict[str, Any]
     score: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def search_entity_hit_from_loom_row(row: Mapping[str, Any]) -> SearchEntityHit:
+    """Map a ``loom.nodes`` row to a hit — ``keys`` from ``id_keys`` jsonb only.
+
+    Never parse ``id`` for join keys (values may contain ``:``).
+    """
+    raw_keys = row.get("id_keys")
+    if not isinstance(raw_keys, Mapping) or not raw_keys:
+        raise SearchEntitiesError(
+            "loom.nodes row missing non-empty id_keys jsonb",
+            error="invalid_loom_row",
+        )
+    score = row.get("score")
+    name = row.get("name")
+    return SearchEntityHit(
+        id=str(row["id"]),
+        type=str(row["label"]),
+        name="" if name is None else str(name),
+        keys=dict(raw_keys),
+        score=float(score) if score is not None else None,
+    )
 
 
 class LoomIndexClient(Protocol):

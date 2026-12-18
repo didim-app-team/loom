@@ -78,12 +78,12 @@ def _keys_from_properties(
     *,
     schema: Mapping[str, Any],
 ) -> dict[str, Any]:
-    keys: dict[str, Any] = {}
-    for name in _entity_id_keys(label, schema):
-        if name not in properties or properties[name] is None or properties[name] == "":
-            raise ActiveLoadError(f"missing id_keys value {name!r} for {label}")
-        keys[name] = properties[name]
-    return keys
+    from pipeline.loom_index import entity_id_keys_map
+
+    try:
+        return entity_id_keys_map(label, properties, schema=schema)
+    except ValueError as exc:
+        raise ActiveLoadError(str(exc)) from exc
 
 
 def confirm_from_er(

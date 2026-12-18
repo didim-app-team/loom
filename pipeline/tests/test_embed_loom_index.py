@@ -222,6 +222,7 @@ def test_index_entities_writes_loom_nodes_upsert_with_embedding() -> None:
     assert row["embed_model_key"] == EMBED_MODEL_KEY
     assert row["source_version"] == "src-v1"
     assert row["status"] == "Active"
+    assert row["id_keys"] == {"ext_id": "p-1"}
     assert "cypher" not in person_rec.write_intent
 
     org_rec = by_id["Organization:o-1"]

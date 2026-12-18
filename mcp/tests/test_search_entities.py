@@ -57,7 +57,13 @@ class FakeLoom(LoomIndexClient):
             }
         )
         return [
-            SearchEntityHit(id="n1", type="Person", name="Alice", score=0.91),
+            SearchEntityHit(
+                id="n1",
+                type="Person",
+                name="Alice",
+                keys={"ext_id": "p-1"},
+                score=0.91,
+            ),
         ]
 
 
@@ -82,7 +88,13 @@ class FakeGraph(GraphExactClient):
             }
         )
         return [
-            SearchEntityHit(id="g1", type="Organization", name="Acme", score=None),
+            SearchEntityHit(
+                id="g1",
+                type="Organization",
+                name="Acme",
+                keys={"ext_id": "o-1"},
+                score=None,
+            ),
         ]
 
 
@@ -130,7 +142,13 @@ def test_query_routes_to_loom_unified_schema() -> None:
     assert loom.calls[0]["status"] == "Active"
     assert result == {
         "entities": [
-            {"id": "n1", "type": "Person", "name": "Alice", "score": 0.91},
+            {
+                "id": "n1",
+                "type": "Person",
+                "name": "Alice",
+                "keys": {"ext_id": "p-1"},
+                "score": 0.91,
+            },
         ]
     }
     assert "route" not in result
@@ -157,7 +175,13 @@ def test_filters_exact_routes_to_graph_unified_schema() -> None:
     assert graph.calls[0]["entity_type"] == "Organization"
     assert result == {
         "entities": [
-            {"id": "g1", "type": "Organization", "name": "Acme", "score": None},
+            {
+                "id": "g1",
+                "type": "Organization",
+                "name": "Acme",
+                "keys": {"ext_id": "o-1"},
+                "score": None,
+            },
         ]
     }
     assert "route" not in result

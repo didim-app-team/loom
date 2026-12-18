@@ -160,7 +160,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 - [x] 배치 메타·MERGE·`:PendingReview`·`loom` PK/스코프 = `store_id` (2026-12-18)
 - [x] `IndexSyncCursor` 스코프 = `store_id` (2026-12-18)
-- [ ] `loom.nodes.id_keys` (jsonb) — MCP `search_entities.keys` 원천
+- [x] `loom.nodes.id_keys` (jsonb) — MCP `search_entities.keys` 원천 (2026-12-18)
 - [ ] Active 노드에 `id_keys`·적재 props를 그래프 속성으로 기록 (MCP exact/bind 전제)
 - [ ] dart 교차 스토어 키 정합: Hydra `opendart.fetch` ↔ Puppy `opendart.pg` 동일 `ext_id` 규칙 테스트
 - [ ] Argo WorkflowTemplate/Cron 파라미터(`store_id` 추가)·문서 경로 `tenants/<id>/stores/<store_id>/`
