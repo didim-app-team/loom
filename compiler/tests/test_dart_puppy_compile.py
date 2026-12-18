@@ -14,6 +14,7 @@ CATALOG = ROOT / "tenants" / "dart" / "stores" / "puppy" / "catalog.yaml"
 
 def test_dart_puppy_schema_points_at_dart_tables() -> None:
     schema = compile_artifacts(load_ontology(PILOT), load_catalog(CATALOG))["puppy_schema"]
+    assert schema["store_id"] == "puppy"
     assert schema["tenant_id"] == "dart"
     assert schema["backend"] == "puppy"
     org = next(n for n in schema["node"] if n["label"] == "Organization")

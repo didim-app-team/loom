@@ -7,10 +7,11 @@ from compiler.artifacts import (
     extract_schema,
     hydra_load_templates,
     mcp_tool_descriptors,
+    normalize_hosts,
     pending_review_policy,
     puppy_schema,
 )
-from compiler.compile import compile_artifacts
+from compiler.compile import compile_artifacts, compile_tenant
 from compiler.id_keys import (
     merge_map_props,
     node_merge_template,
@@ -26,6 +27,7 @@ __all__ = [
     "TenantInputs",
     "artifact_root",
     "compile_artifacts",
+    "compile_tenant",
     "extract_schema",
     "hydra_load_templates",
     "load_catalog",
@@ -34,6 +36,7 @@ __all__ = [
     "mcp_tool_descriptors",
     "merge_map_props",
     "node_merge_template",
+    "normalize_hosts",
     "pending_review_merge_template",
     "pending_review_policy",
     "puppy_schema",

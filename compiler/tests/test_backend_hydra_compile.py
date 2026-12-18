@@ -29,10 +29,16 @@ def test_compile_hydra_emits_three_artifacts() -> None:
         "hydra_load_templates",
         "mcp_tool_descriptors",
     }
-    for name, artifact in out.items():
+    for name in ("extract_schema", "hydra_load_templates"):
+        artifact = out[name]
         assert artifact["ontology_version"] == "0.1.0", name
-        assert artifact["tenant_id"] == "demo", name
+        assert artifact["store_id"] == "hydra", name
         assert artifact["backend"] == "hydra", name
+        assert artifact["tenant_id"] == "demo", name
+    mcp = out["mcp_tool_descriptors"]
+    assert mcp["tenant_id"] == "demo"
+    assert "backend" not in mcp
+    assert mcp["stores"][0]["store_id"] == "hydra"
 
 
 def test_extract_schema_matches_pilot_contract() -> None:
@@ -68,6 +74,7 @@ def test_hydra_templates_and_mcp_from_pilot() -> None:
     mcp = out["mcp_tool_descriptors"]
     assert mcp["allowed_entity_types"] == ["Organization", "Person"]
     assert mcp["allowed_relationship_types"] == ["WORKS_AT"]
+    assert mcp["stores"][0]["hosts"]["entities"] == ["Organization", "Person"]
     assert mcp["filter_operators"] == ["eq"]
     assert "search_entities" in mcp["tools"]
     assert "run_cypher" in mcp["tools"]
@@ -105,6 +112,7 @@ def test_required_properties_include_explicit_required_and_id_keys() -> None:
         "relationships": [],
     }
     catalog = {
+        "store_id": "hydra",
         "tenant_id": "t1",
         "ontology_version": "0.1.0",
         "backend": "hydra",

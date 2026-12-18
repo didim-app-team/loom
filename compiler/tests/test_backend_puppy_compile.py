@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PILOT = ROOT / "tenants" / "demo" / "ontology.yaml"
 
 PUPPY_CATALOG = {
+    "store_id": "puppy",
     "tenant_id": "demo",
     "ontology_version": "0.1.0",
     "backend": "puppy",
@@ -63,10 +64,16 @@ def test_compile_puppy_emits_schema_and_mcp_only() -> None:
     assert set(out) == {"puppy_schema", "mcp_tool_descriptors"}
     assert "extract_schema" not in out
     assert "hydra_load_templates" not in out
-    for name, artifact in out.items():
-        assert artifact["ontology_version"] == "0.1.0", name
-        assert artifact["tenant_id"] == "demo", name
-        assert artifact["backend"] == "puppy", name
+    schema = out["puppy_schema"]
+    assert schema["ontology_version"] == "0.1.0"
+    assert schema["store_id"] == "puppy"
+    assert schema["backend"] == "puppy"
+    assert schema["tenant_id"] == "demo"
+    mcp = out["mcp_tool_descriptors"]
+    assert mcp["ontology_version"] == "0.1.0"
+    assert mcp["tenant_id"] == "demo"
+    assert "backend" not in mcp
+    assert mcp["stores"][0]["store_id"] == "puppy"
 
 
 def test_puppy_schema_catalog_nodes_edges() -> None:

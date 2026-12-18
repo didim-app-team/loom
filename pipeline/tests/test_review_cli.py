@@ -28,6 +28,7 @@ from pipeline.types import BatchMeta
 def _schema() -> dict[str, Any]:
     return extract_schema(
         ontology_version="0.1.0",
+        store_id="hydra",
         tenant_id="demo",
         entities=[
             {

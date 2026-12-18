@@ -63,6 +63,31 @@ def test_from_descriptors_accepts_puppy_backend() -> None:
     assert inst.pin.backend == "puppy"
 
 
+def test_from_descriptors_derives_backend_from_single_store() -> None:
+    raw = _descriptors()
+    del raw["backend"]
+    raw["stores"] = [
+        {
+            "store_id": "hydra",
+            "backend": "hydra",
+            "hosts": {"entities": ["Person"], "relationships": []},
+        }
+    ]
+    inst = McpInstance.from_descriptors(raw)
+    assert inst.pin.backend == "hydra"
+
+
+def test_from_descriptors_rejects_multi_store_without_top_level_backend() -> None:
+    raw = _descriptors()
+    del raw["backend"]
+    raw["stores"] = [
+        {"store_id": "hydra", "backend": "hydra", "hosts": {"entities": [], "relationships": []}},
+        {"store_id": "puppy", "backend": "puppy", "hosts": {"entities": [], "relationships": []}},
+    ]
+    with pytest.raises(McpInstanceError, match="multi-store|single store"):
+        McpInstance.from_descriptors(raw)
+
+
 @pytest.mark.parametrize(
     "field,value",
     [
