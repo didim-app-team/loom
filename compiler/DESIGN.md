@@ -12,6 +12,7 @@
 | **M6 (입력)** | `compiler.load.load_tenant` — `tenants/<id>/ontology.yaml` + `stores/*/catalog.yaml` 일괄 로드 (`TenantInputs`) |
 | **M6 (버전 핀)** | `load_tenant`: store `ontology_version` ≠ ontology SSOT → `ValueError` (부분 로드 없음) |
 | **M6 (산출물)** | `compile_tenant` / `artifact_root(store_id)` · tenant `mcp_tool_descriptors.stores[]`+`hosts` + ontology `entities`/`relationships` detail; Cypher `$tenant_id`는 후속 |
+| **M6 (extract hosts)** | hydra `extract_schema`/`hydra_load_templates` = store `hosts`; 출력 키 정렬 |
 | **M6 (hosts)** | `validate_store_hosts` (⊆ 온톨로지·엔드포인트·Puppy mappings) · `validate_hosts_coverage` (전 타입 ≥1 스토어) — `compile_*` 진입 |
 
 ## 역할
@@ -120,7 +121,7 @@ catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.
 | 온톨로지 검증 | `validate_ontology` (정규식·예약어·id_keys·filterable⊆) — `compile_*` 진입 | — |
 | Cypher MERGE 스코프 | 아직 `$tenant_id` | `$store_id` |
 | `hosts` 검증 | `validate_store_hosts` + `validate_hosts_coverage` — `compile_*` 진입 | — |
-| extract 범위 | 온톨로지 전체 | 스토어 `hosts`만 |
+| extract 범위 | 스토어 `hosts`만 · 타입/속성 키 정렬(결정적) | — |
 
 ## Commands
 

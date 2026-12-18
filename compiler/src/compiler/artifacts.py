@@ -44,7 +44,7 @@ def _property_map(properties: Sequence[Mapping[str, Any]] | None) -> dict[str, s
         if not isinstance(prop_type, str) or not prop_type:
             raise ValueError(f"property {name!r} needs a type string")
         out[name] = prop_type
-    return out
+    return dict(sorted(out.items()))
 
 
 def _required_properties(
@@ -73,7 +73,11 @@ def extract_schema(
     relationships: Sequence[Mapping[str, Any]],
     tenant_id: str | None = None,
 ) -> dict[str, Any]:
-    """Assemble ``extract_schema`` for ``backend: hydra`` (DESIGN §1)."""
+    """Assemble ``extract_schema`` for ``backend: hydra`` (DESIGN §1).
+
+    Caller scopes ``entities``/``relationships`` to the store ``hosts`` set.
+    Output maps are sorted by type/property name for deterministic goldens.
+    """
     root = artifact_root(
         ontology_version=ontology_version,
         store_id=store_id,
@@ -114,8 +118,8 @@ def extract_schema(
 
     return {
         **root,
-        "entities": entity_out,
-        "relationships": rel_out,
+        "entities": dict(sorted(entity_out.items())),
+        "relationships": dict(sorted(rel_out.items())),
         "pending_review_policy": pending_review_policy(),
     }
 
@@ -192,14 +196,16 @@ def hydra_load_templates(
         tenant_id=tenant_id,
     )
     entity_templates: dict[str, str] = {}
-    for label, spec in entities.items():
+    for label in sorted(entities):
+        spec = entities[label]
         id_keys = spec["id_keys"]
         if not isinstance(id_keys, Sequence) or isinstance(id_keys, (str, bytes)):
             raise ValueError(f"entities[{label!r}].id_keys must be a sequence")
         entity_templates[label] = node_merge_template(label, id_keys)
 
     rel_templates: dict[str, str] = {}
-    for rel_type, spec in relationships.items():
+    for rel_type in sorted(relationships):
+        spec = relationships[rel_type]
         rel_templates[rel_type] = relationship_merge_template(
             rel_type,
             from_label=spec["from"],
