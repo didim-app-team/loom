@@ -33,7 +33,11 @@ description: >-
 - [ ] 8. 기존 온톨로지와 gap → 보고서
 ```
 
-**2. 인벤토리 (PostgreSQL)**
+**0. 사용 목적** — 시작 전에 "이 데이터로 무엇을 답하려는가"를 사용자에게 묻거나 3~5줄로 정리한다. 이후 5단계 관련도 판정의 기준이 된다.
+
+**1. 범위** — 읽기 전용 계정을 확인하고 대상 스키마·제외 대상(시스템 카탈로그, 마이그레이션 이력 테이블, 임시/백업 테이블)을 정한다. 대용량 테이블 프로파일 시 읽기 보호(`statement_timeout` 등)를 건다.
+
+**2. 인벤토리 (PostgreSQL 기준; 타 RDB는 `information_schema.tables` 사용)**
 
 ```sql
 SELECT n.nspname, c.relname, c.reltuples::bigint AS est_rows,
@@ -44,11 +48,11 @@ WHERE c.relkind IN ('r','p','v','m') AND n.nspname = :schema
 ORDER BY pg_total_relation_size(c.oid) DESC;
 ```
 
-**3. 컬럼 프로파일** — `pg_stats`(`null_frac`, `n_distinct`, `most_common_vals`)를 먼저 보고, 부족하면 표본 쿼리. 패턴 표시: 코드형(고정 길이·선행 0), 식별자형, 날짜/기간, 금액/비율, 자유 텍스트, enum.
+**3. 컬럼 프로파일** — PostgreSQL이면 `pg_stats`(`null_frac`, `n_distinct`, `most_common_vals`)를 먼저 보고, 타 RDB이거나 통계가 부족하면 `LIMIT`/`TABLESAMPLE` 표본 쿼리로 확인한다. 패턴 표시: 코드형(고정 길이·선행 0), 식별자형, 날짜/기간, 금액/비율, 자유 텍스트, enum.
 
 **4. 키**
 - 선언: `information_schema.table_constraints` / `key_column_usage`.
-- 추정 유일키: `count(*) = count(DISTINCT cols)` (표본이 아니라 전체로 확정).
+- 추정 유일키: `count(*) = count(DISTINCT cols)` (표본이 아니라 전체로 확정). 단, 수백만 행 이상 대형 테이블이나 팩트·로그 후보는 5단계 역할 분류 후 **마스터·브리지 후보에 한해서만** 실행해 DB 부하를 피한다.
 - 추정 조인: 이름·타입이 같은 컬럼 쌍 → 포함률 `|A ∩ B| / |A|` 측정. 95% 미만은 원인(누락·이력·형식 차이)을 적는다.
 
 **5. 테이블 역할**
@@ -62,13 +66,17 @@ ORDER BY pg_total_relation_size(c.oid) DESC;
 | 코드/룩업 | 작은 code→name | 속성 값 도메인 |
 | 적재 상태·로그 | fetch 상태, 배치 이력 | 제외 |
 
-역할을 정한 뒤 테이블마다 `행 수 · 역할 · 목적 관련도(상/중/하 + 어떤 목적 문장 때문인지) · 순위`를 매긴다. 6단계 후보는 관련도 상 테이블부터 도출한다.
+역할을 정한 뒤 테이블마다 `행 수 · 역할 · 목적 관련도(상/중/하 + 어떤 목적 문장 때문인지) · 순위`를 매긴다.
+
+**6. 후보 도출** — 관련도 `상` 테이블부터 5단계 역할 매핑에 따라 [온톨로지 후보](../README.md#2-온톨로지-후보)(엔티티·관계·이벤트·그래프 밖에 둘 것)를 도출한다.
 
 **7. 식별 연결** — 엔티티 후보마다 "다른 테이블·원천에서 이 키로 찾을 수 있는 비율"을 잰다. 이름만으로 연결되는 경우는 별도 표시(ER 대상).
 
+**8. 기존 온톨로지와 gap** — 6단계 후보를 현재 온톨로지(`tenants/<id>/ontology.yaml` 등)와 비교해 추가/보류/제외 제안을 적는다.
+
 ## 보고서
 
-`data/<source>/reports/<source>-db.md`. 형식: [원천 프로파일](../README.md#1-원천-프로파일)(단위 = 테이블) + [온톨로지 후보](../README.md#2-온톨로지-후보). 추가로 DB 전용 섹션:
+`data/<source>/reports/<source>-db.md`. 형식: [원천 프로파일](../README.md#1-원천-프로파일)(단위 = 테이블; `구조`는 PK/FK·컬럼 수, `추출 경로`는 테이블 역할·SQL/그래프) + [온톨로지 후보](../README.md#2-온톨로지-후보). 추가로 DB 전용 섹션:
 
 - 인벤토리 표 (table · 행 수 · 역할 · 비고)
 - 키·조인 표 (from.col → to.col · 포함률 · 선언/추정)
