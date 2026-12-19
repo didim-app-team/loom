@@ -105,6 +105,13 @@ def test_gate_role_must_be_listed():
     assert gate(bad, ENT, SCHEMA, TEXT) == "role"
 
 
+def test_relation_prompt_asks_for_every_entity_and_row():
+    from schema_extract import relation_prompt
+
+    p = relation_prompt(SCHEMA)
+    assert "빠짐없이" in p and "행" in p
+
+
 def test_relation_format_closes_vocabulary_and_names():
     f = relation_format(SCHEMA, list(ENT))
     item = f["properties"]["relations"]["items"]["properties"]

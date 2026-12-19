@@ -73,6 +73,7 @@ def relation_prompt(schema: Mapping[str, Any]) -> str:
         props = f" 속성 {list((r.get('props') or {}))}(근거에 없으면 빈 문자열)" if r.get("props") else ""
         lines.append(f"- {n}: {'|'.join(r['from'])} → {'|'.join(r['to'])}{role}{props}. {r['def']}")
     return ("본문과 개체 목록을 보고 개체 사이의 관계를 뽑는다. 아래 관계만 쓰고, 맞는 관계가 없으면 relations를 빈 배열로 둔다. "
+            "개체 목록의 각 개체마다 해당하는 관계를 빠짐없이 모두 뽑는다. 표의 행·경력 목록의 항목마다 관계를 하나씩 따로 쓴다. "
             "quote는 본문에서 한 글자도 바꾸지 말고 복사하며, subject와 object의 이름이 둘 다 quote 안에 들어 있어야 한다. "
             "role이 정의된 관계는 role을 채우고 아니면 빈 문자열이다. JSON으로만 답한다.\n" + "\n".join(lines))
 
