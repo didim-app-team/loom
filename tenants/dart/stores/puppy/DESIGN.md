@@ -45,7 +45,7 @@ Open DART 정형 API
 | `dart.stake_fetch` | 지분공시 호출 진행표 | `corp_code` · `api` |
 | `dart.organizations` | `Organization` | `ext_id` = `corp_code` (text) |
 | `dart.persons` | `Person` | `ext_id` = `{corp_code}:{nm}:{birth_ym}` (text) |
-| `dart.works_at` | `WORKS_AT` | person_ext_id · org_ext_id |
+| `dart.officer_of` | `OFFICER_OF` | person_ext_id · org_ext_id |
 
 공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. 원문은 Hydra `stores/hydra` ingest — [docs/today-filings.md](docs/today-filings.md).
 

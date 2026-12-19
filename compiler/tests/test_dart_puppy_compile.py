@@ -24,9 +24,9 @@ def test_dart_puppy_schema_points_at_dart_tables() -> None:
     person = next(n for n in schema["node"] if n["label"] == "Person")
     assert person["dataSourceGroup"]["externalDataSource"]["table"] == "persons"
     edge = schema["edge"][0]
-    assert edge["label"] == "WORKS_AT"
+    assert edge["label"] == "OFFICER_OF"
     eeds = edge["dataSourceGroup"]["externalDataSource"]
     assert eeds["schema"] == "dart"
-    assert eeds["table"] == "works_at"
+    assert eeds["table"] == "officer_of"
     assert edge["fromKey"] == [{"name": "person_ext_id", "type": "STRING"}]
     assert edge["toKey"] == [{"name": "org_ext_id", "type": "STRING"}]

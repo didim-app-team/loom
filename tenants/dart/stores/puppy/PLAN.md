@@ -20,7 +20,7 @@
 
 포함:
 
-- schema `dart` DDL (`organizations` · `persons` · `works_at` · `corp_master` · `corp_profile` · `fs_*`)
+- schema `dart` DDL (`organizations` · `persons` · `officer_of` · `corp_master` · `corp_profile` · `fs_*`)
 - 정형 `company` · `exctvSttus` 적재 (`corp_code` 문자열, 샘플만)
 - 기업마스터 `corpCode.xml` 파일 → `dart.corp_master` ([docs/corp-master.md](docs/corp-master.md))
 - 기업개황 `company.json` → `dart.corp_profile` ([docs/corp-profile.md](docs/corp-profile.md))
@@ -39,6 +39,6 @@
 
 1. `puppy-postgres`에 schema `dart` 생성
 2. `corpCode.xml` ZIP → `dart.corp_master` upsert
-3. 샘플 `company` · `exctvSttus` → organizations/persons/works_at
+3. 샘플 `company` · `exctvSttus` → organizations/persons/officer_of
 4. compiler puppy_schema + schema 배포
 5. MCP exact / run_cypher (테넌트 핀; 페더레이션은 M8)

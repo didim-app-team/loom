@@ -117,7 +117,9 @@ M8 Core IR 파서는 백틱 식별자를 지원하지 않는다.
 
 논리 액션만 ontology에 선언. URL·`secret_ref`는 store/테넌트 바인딩.
 
-## 파일럿 최소 세트
+## 파일럿 최소 세트 (`demo`)
+
+`tenants/demo/ontology.yaml`과 ARCHITECTURE §3 예제가 이 세트다. `dart`는 0.2.0에서 확장했다(엔티티 6·관계 15, `WORKS_AT` → `OFFICER_OF`) — [dart/ontology.yaml](dart/ontology.yaml).
 
 | 종류 | name | 비고 |
 |------|------|------|
@@ -129,5 +131,5 @@ M8 Core IR 파서는 백틱 식별자를 지원하지 않는다.
 
 ```bash
 python3 tenants/check_ontology_alignment.py
-# ARCHITECTURE §3 예제 == tenants/dart/ontology.yaml == tenants/demo/ontology.yaml
+# ARCHITECTURE §3 예제 == tenants/demo/ontology.yaml · dart는 0.2.0(OFFICER_OF) 규칙만 검사
 ```

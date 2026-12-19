@@ -47,24 +47,31 @@ def main() -> int:
     arch = arch_section3_example()
 
     errors: list[str] = []
-    if dart != demo:
-        errors.append("tenants/dart/ontology.yaml != tenants/demo/ontology.yaml")
-    if arch != dart:
-        errors.append("ARCHITECTURE §3 example != tenants/dart/ontology.yaml")
+    # ARCHITECTURE §3 예제 = 최소 파일럿(demo). dart는 확장 온톨로지(0.2.0)라 예제와 같지 않다.
+    if arch != demo:
+        errors.append("ARCHITECTURE §3 example != tenants/demo/ontology.yaml")
 
-    version = dart.get("ontology_version")
-    entities = sorted(e["name"] for e in dart.get("entities") or [])
-    rels = sorted(
-        (r["name"], r["from"], r["to"]) for r in dart.get("relationships") or []
+    demo_version = demo.get("ontology_version")
+    demo_entities = sorted(e["name"] for e in demo.get("entities") or [])
+    demo_rels = sorted(
+        (r["name"], r["from"], r["to"]) for r in demo.get("relationships") or []
     )
-    expected_entities = ["Organization", "Person"]
-    expected_rels = [("WORKS_AT", "Person", "Organization")]
-    if version != "0.1.0":
-        errors.append(f"ontology_version want 0.1.0 got {version!r}")
-    if entities != expected_entities:
-        errors.append(f"entities want {expected_entities} got {entities}")
-    if rels != expected_rels:
-        errors.append(f"relationships want {expected_rels} got {rels}")
+    if demo_version != "0.1.0":
+        errors.append(f"demo ontology_version want 0.1.0 got {demo_version!r}")
+    if demo_entities != ["Organization", "Person"]:
+        errors.append(f"demo entities want ['Organization', 'Person'] got {demo_entities}")
+    if demo_rels != [("WORKS_AT", "Person", "Organization")]:
+        errors.append(f"demo relationships want WORKS_AT only got {demo_rels}")
+
+    dart_version = dart.get("ontology_version")
+    dart_entities = {e["name"] for e in dart.get("entities") or []}
+    dart_rels = {r["name"] for r in dart.get("relationships") or []}
+    if dart_version != "0.2.0":
+        errors.append(f"dart ontology_version want 0.2.0 got {dart_version!r}")
+    if not {"Person", "Organization"} <= dart_entities:
+        errors.append(f"dart entities must include Person, Organization: {sorted(dart_entities)}")
+    if "OFFICER_OF" not in dart_rels or "WORKS_AT" in dart_rels:
+        errors.append("dart must use OFFICER_OF (not WORKS_AT)")
 
     if errors:
         for e in errors:
@@ -72,8 +79,9 @@ def main() -> int:
         return 1
 
     print(
-        "OK: ARCHITECTURE §3 == tenants/dart|demo/ontology.yaml "
-        f"(ontology_version={version}, entities={entities}, relationships={rels})"
+        "OK: ARCHITECTURE §3 == tenants/demo/ontology.yaml "
+        f"(demo {demo_version}); dart {dart_version} "
+        f"(entities={len(dart_entities)}, relationships={len(dart_rels)})"
     )
     return 0
 

@@ -68,7 +68,7 @@ class DartPgQuotaError(DartPgError):
 class DartTables:
     organizations: list[dict[str, str]]
     persons: list[dict[str, str]]
-    works_at: list[dict[str, str]]
+    officer_of: list[dict[str, str]]
 
 
 def dart_schema_sql() -> str:
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS dart.persons (
   ext_id text PRIMARY KEY,
   name text NOT NULL
 );
-CREATE TABLE IF NOT EXISTS dart.works_at (
+CREATE TABLE IF NOT EXISTS dart.officer_of (
   person_ext_id text NOT NULL REFERENCES dart.persons(ext_id),
   org_ext_id text NOT NULL REFERENCES dart.organizations(ext_id),
   PRIMARY KEY (person_ext_id, org_ext_id)
@@ -279,7 +279,7 @@ def tables_from_opendart(
 ) -> DartTables:
     organizations: list[dict[str, str]] = []
     persons: list[dict[str, str]] = []
-    works_at: list[dict[str, str]] = []
+    officer_of: list[dict[str, str]] = []
     corp_code = ""
     org_name = ""
     if company:
@@ -318,13 +318,13 @@ def tables_from_opendart(
             continue
         ext_id = person_ext_id(corp_code, nm, birth)
         persons.append({"ext_id": ext_id, "name": nm})
-        works_at.append(
+        officer_of.append(
             {
                 "person_ext_id": ext_id,
                 "org_ext_id": organization_ext_id(corp_code),
             }
         )
-    return DartTables(organizations=organizations, persons=persons, works_at=works_at)
+    return DartTables(organizations=organizations, persons=persons, officer_of=officer_of)
 
 
 def load_sql(tables: DartTables) -> str:
@@ -341,9 +341,9 @@ def load_sql(tables: DartTables) -> str:
             f"{_sql_literal(row['ext_id'])}, {_sql_literal(row['name'])}) "
             "ON CONFLICT (ext_id) DO UPDATE SET name = EXCLUDED.name;"
         )
-    for row in tables.works_at:
+    for row in tables.officer_of:
         lines.append(
-            "INSERT INTO dart.works_at (person_ext_id, org_ext_id) VALUES ("
+            "INSERT INTO dart.officer_of (person_ext_id, org_ext_id) VALUES ("
             f"{_sql_literal(row['person_ext_id'])}, {_sql_literal(row['org_ext_id'])}) "
             "ON CONFLICT (person_ext_id, org_ext_id) DO NOTHING;"
         )
@@ -376,7 +376,7 @@ def tables_from_sources(sources_path: Path | str) -> DartTables:
     codes = list(sample.get("corp_codes") or [])
     orgs: list[dict[str, str]] = []
     persons: list[dict[str, str]] = []
-    works: list[dict[str, str]] = []
+    officers: list[dict[str, str]] = []
     year = str(sample.get("bsns_year") or "")
     reprt = str(sample.get("reprt_code") or "")
     for code in codes:
@@ -406,8 +406,8 @@ def tables_from_sources(sources_path: Path | str) -> DartTables:
         part = tables_from_opendart(company=company_ok, executives=exec_ok)
         orgs.extend(part.organizations)
         persons.extend(part.persons)
-        works.extend(part.works_at)
-    return DartTables(organizations=orgs, persons=persons, works_at=works)
+        officers.extend(part.officer_of)
+    return DartTables(organizations=orgs, persons=persons, officer_of=officers)
 
 
 def corp_profile_schema_sql() -> str:

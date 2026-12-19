@@ -6,10 +6,25 @@
 store_id: hydra
 tenant_id: dart   # 소속 메타(디렉터리와 일치). Hydra/PG 격리 키 아님 — 격리는 store_id
 backend: hydra
-ontology_version: "0.1.0"
+ontology_version: "0.2.0"
 hosts:
-  entities: [Person, Organization]
-  relationships: [WORKS_AT]
+  entities: [Person, Organization, Security, CorporateEvent, Filing, BusinessGroup]
+  relationships:
+    - OFFICER_OF
+    - RELATED_PERSON
+    - HOLDS_STAKE
+    - PERSON_HOLDS_STAKE
+    - SUBSIDIARY_OF
+    - ABSORBED_BY
+    - MEMBER_OF_GROUP
+    - AUDITED_BY
+    - ISSUED
+    - ORG_PARTICIPATES_IN
+    - PERSON_PARTICIPATES_IN
+    - CONCERNS_SECURITY
+    - AMENDS
+    - FILED_BY
+    - DISCLOSES
 sources: []
 mappings:
   entities: {}

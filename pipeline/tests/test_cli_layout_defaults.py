@@ -93,7 +93,7 @@ def test_hydra_path_cli_defaults_ontology_and_catalog(tmp_path: Path) -> None:
             "--store-id",
             "hydra",
             "--ontology-version",
-            "0.1.0",
+            "0.2.0",
             "--source-version",
             "opendart:test",
             "--backend",

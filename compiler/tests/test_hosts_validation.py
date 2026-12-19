@@ -145,8 +145,8 @@ def test_puppy_hosted_entity_requires_mapping() -> None:
 
 def test_puppy_hosted_relationship_requires_mapping() -> None:
     catalog = _puppy_catalog()
-    del catalog["mappings"]["relationships"]["WORKS_AT"]
-    with pytest.raises(ValueError, match=r"WORKS_AT|mappings|hosts"):
+    del catalog["mappings"]["relationships"]["OFFICER_OF"]
+    with pytest.raises(ValueError, match=r"OFFICER_OF|mappings|hosts"):
         validate_store_hosts(load_ontology(DART / "ontology.yaml"), catalog)
 
 

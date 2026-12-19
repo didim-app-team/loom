@@ -58,7 +58,7 @@ data:
       ext_id text PRIMARY KEY,
       name text NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS dart.works_at (
+    CREATE TABLE IF NOT EXISTS dart.officer_of (
       person_ext_id text NOT NULL REFERENCES dart.persons(ext_id),
       org_ext_id text NOT NULL REFERENCES dart.organizations(ext_id),
       PRIMARY KEY (person_ext_id, org_ext_id)

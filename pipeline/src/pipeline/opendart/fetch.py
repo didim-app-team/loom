@@ -102,10 +102,10 @@ def documents_from_opendart(
         )
         docs.append(
             {
-                "source_id": f"opendart:works_at:{ext_id}",
+                "source_id": f"opendart:officer_of:{ext_id}",
                 "text": f"{nm} works at {org_name}".strip(),
                 "fields": {
-                    "rel_type": "WORKS_AT",
+                    "rel_type": "OFFICER_OF",
                     "from_type": "Person",
                     "to_type": "Organization",
                     "from_keys": {"ext_id": ext_id},

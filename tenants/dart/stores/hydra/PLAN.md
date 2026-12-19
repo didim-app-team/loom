@@ -11,7 +11,7 @@
 |------|------|
 | 테넌트 | `dart` (`tenants/dart/ontology.yaml` SSOT) |
 | 스토어 | `store_id: hydra`, `backend: hydra` |
-| 온톨로지 | `tenants/dart/ontology.yaml` `0.1.0` (`Person` · `Organization` · `WORKS_AT`) |
+| 온톨로지 | `tenants/dart/ontology.yaml` `0.2.0` (엔티티 6 · 관계 15, 임원=`OFFICER_OF`) |
 | 데이터 | Open DART 정형 JSON + 공시 원문. Hydra Pipeline |
 | Puppy | 동일 테넌트 `stores/puppy` (교차 조인·다홉은 MCP M8) |
 | `demo` | 단일 hydra store 스모크 테넌트. DART 원천은 `dart` |
@@ -35,7 +35,7 @@
 
 ## 순서
 
-1. 정형 샘플 유지 — `company` · `exctvSttus` → `Person`/`Organization`/`WORKS_AT` (`fields`)
+1. 정형 샘플 유지 — `company` · `exctvSttus` → `Person`/`Organization`/`OFFICER_OF` (`fields`)
 2. 비정형 추가 — 오늘 `list.json`으로 `rcept_no`를 고르고 `document.xml` 원문을 `text`에 넣기. 상세: [../puppy/docs/today-filings.md](../puppy/docs/today-filings.md)
 3. 추출 경로 C 확인 — 규칙은 `fields` 우선, 원문만 LLM, 실패는 `:PendingReview`
 4. ER·Active·관측 — `store_id=hydra` 스코프 (런타임 이전은 M7; As-Is는 구 `tenant_id` 가능)

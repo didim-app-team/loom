@@ -1,42 +1,192 @@
 # 테넌트 dart Canonical Ontology (SSOT). backend/hosts/source_mapping 없음.
 # 스토어 배치는 stores/<store_id>/catalog.yaml.
-# 세트: Person · Organization · WORKS_AT (ROADMAP 2026-12-15).
+# 0.2.0 (2026-12-19): CQ 24개·추출 어휘(schema-v2)·gold 평가 기반 확장. WORKS_AT → OFFICER_OF 대체.
+# 관계 from/to 는 엔티티 하나라 사람·법인 둘 다 주체인 관계는 PERSON_*/ORG_* 접두어로 나누고 extract_hints.aliases 에 추출 어휘 이름을 둔다.
+# 근거와 결정: skills/ontology-authoring/SKILL.md · 로컬 보고서 data/opendart/reports/opendart-extraction.md (3C·3H).
 
-ontology_version: "0.1.0"
+ontology_version: "0.2.0"
 
 entities:
   - name: Person
-    id_keys: [ext_id]
+    id_keys: [ext_id]            # ext_id = "이름|생년월(yyyymm)", 생년월 없으면 "이름|corp_code"
     properties:
-      - name: ext_id
-        type: string
-        required: true
-      - name: name
-        type: string
-    extract_hints:
-      aliases: [person, employee]
-    search_hints:
-      filterable: [name]
+      - {name: ext_id, type: string, required: true}
+      - {name: name, type: string}
+      - {name: birth_ym, type: string}
+      - {name: sex, type: string}
+    extract_hints: {aliases: [person, 임원, 주주]}
+    search_hints: {filterable: [name]}
 
   - name: Organization
-    id_keys: [ext_id]
+    id_keys: [ext_id]            # ext_id = corp_code > 법인등록번호 > 정규화 이름
     properties:
-      - name: ext_id
-        type: string
-        required: true
-      - name: name
-        type: string
-    extract_hints:
-      aliases: [org, company]
-    search_hints:
-      filterable: [name]
+      - {name: ext_id, type: string, required: true}
+      - {name: name, type: string}
+      - {name: org_kind, type: string}
+      - {name: address, type: string}
+      - {name: established, type: string}
+    extract_hints: {aliases: [org, company, 법인, 회사]}
+    search_hints: {filterable: [name, org_kind]}
+
+  - name: Security
+    id_keys: [ext_id]            # ext_id = ISIN > "발행인|종류|회차"
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: name, type: string}
+      - {name: kind, type: string}
+      - {name: series, type: string}
+      - {name: issue_date, type: string}
+      - {name: maturity, type: string}
+    extract_hints: {aliases: [security, 증권, 주식, 사채]}
+    search_hints: {filterable: [name, kind]}
+
+  - name: CorporateEvent
+    id_keys: [ext_id]            # ext_id = "kind|주관 corp_code|event_date" (여러 공시에 걸친 같은 사건은 9단계 판정 후 하나로)
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: name, type: string}
+      - {name: kind, type: string}
+      - {name: event_date, type: string}
+      - {name: status, type: string}
+      - {name: amount, type: float}
+    extract_hints: {aliases: [event, 사건, 결정]}
+    search_hints: {filterable: [kind, event_date]}
+
+  - name: Filing
+    id_keys: [ext_id]            # ext_id = rcept_no
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: form, type: string}
+      - {name: filed_at, type: string}
+      - {name: is_correction, type: bool}
+    extract_hints: {aliases: [filing, 공시]}
+    search_hints: {filterable: [form, filed_at]}
+
+  - name: BusinessGroup
+    id_keys: [ext_id]            # ext_id = 정규화 기업집단명
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: name, type: string}
+    extract_hints: {aliases: [group, 기업집단]}
+    search_hints: {filterable: [name]}
 
 relationships:
-  - name: WORKS_AT
+  - name: OFFICER_OF
     from: Person
     to: Organization
-    properties: []
+    properties:
+      - {name: position, type: string}
+      - {name: registered, type: bool}
+      - {name: full_time, type: bool}
+      - {name: appointed_at, type: string}
+      - {name: term_end, type: string}
+      - {name: resigned_at, type: string}
+      - {name: reason, type: string}
+      - {name: status, type: string}
+      - {name: source, type: string}
     extract_hints:
-      aliases: [works at, employed by]
-    search_hints:
-      default_direction: out
+      aliases: [OFFICER_OF]
+      status_values: [현직, 전직]
+    search_hints: {default_direction: out}
+
+  - name: RELATED_PERSON
+    from: Person
+    to: Person
+    properties:
+      - {name: relation, type: string}
+
+  - name: HOLDS_STAKE
+    from: Organization
+    to: Organization
+    properties: &stake_props
+      - {name: class, type: string}
+      - {name: ratio, type: float}
+      - {name: as_of, type: string}
+      - {name: canonical_source, type: string}
+      - {name: holder_role, type: string}   # 최대주주 | 특별관계자 | 주요주주 (CQ-14)
+      - {name: reason, type: string}        # 보고 사유 (CQ-14)
+    extract_hints: {aliases: [HOLDS_STAKE]}
+
+  - name: PERSON_HOLDS_STAKE
+    from: Person
+    to: Organization
+    properties: *stake_props
+    extract_hints: {aliases: [HOLDS_STAKE]}
+
+  - name: SUBSIDIARY_OF
+    from: Organization
+    to: Organization
+    properties:
+      - {name: basis, type: string}
+      - {name: ratio, type: float}
+
+  - name: ABSORBED_BY
+    from: Organization
+    to: Organization
+    properties:
+      - {name: effective_date, type: string}
+
+  - name: MEMBER_OF_GROUP
+    from: Organization
+    to: BusinessGroup
+    properties:
+      - {name: as_of, type: string}
+
+  - name: AUDITED_BY
+    from: Organization
+    to: Organization
+    properties:
+      - {name: fiscal_year, type: string}
+      - {name: opinion, type: string}
+
+  - name: ISSUED
+    from: Organization
+    to: Security
+    properties:
+      - {name: issue_date, type: string}
+
+  - name: ORG_PARTICIPATES_IN
+    from: Organization
+    to: CorporateEvent
+    properties: &role_props
+      - {name: role, type: string}
+      - {name: ratio, type: float}
+    extract_hints:
+      aliases: [PARTICIPATES_IN]
+      role_values: [존속, 소멸, 계약당사자, 양도, 양수, 보증인, 피보증인, 채권자, 채무자, 원고, 피고, 신청인, 결의기관, 안건대상, 수탁, 위탁]
+
+  - name: PERSON_PARTICIPATES_IN
+    from: Person
+    to: CorporateEvent
+    properties: *role_props
+    extract_hints:
+      aliases: [PARTICIPATES_IN]
+      role_values: [존속, 소멸, 계약당사자, 양도, 양수, 보증인, 피보증인, 채권자, 채무자, 원고, 피고, 신청인, 결의기관, 안건대상, 수탁, 위탁]
+
+  - name: CONCERNS_SECURITY
+    from: CorporateEvent
+    to: Security
+    properties:
+      - {name: qty, type: float}
+      - {name: price, type: float}
+
+  - name: AMENDS
+    from: Filing
+    to: Filing
+    properties:
+      - {name: item, type: string}
+      - {name: before, type: string}
+      - {name: after, type: string}
+      - {name: reason, type: string}
+      - {name: inferred, type: bool}
+
+  - name: FILED_BY
+    from: Filing
+    to: Organization
+    properties:
+      - {name: form, type: string}
+
+  - name: DISCLOSES
+    from: Filing
+    to: CorporateEvent
+    properties: []

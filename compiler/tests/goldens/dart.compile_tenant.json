@@ -1,14 +1,32 @@
 {
   "mcp_tool_descriptors": {
     "allowed_entity_types": [
+      "BusinessGroup",
+      "CorporateEvent",
+      "Filing",
       "Organization",
-      "Person"
+      "Person",
+      "Security"
     ],
     "allowed_relationship_types": [
-      "WORKS_AT"
+      "ABSORBED_BY",
+      "AMENDS",
+      "AUDITED_BY",
+      "CONCERNS_SECURITY",
+      "DISCLOSES",
+      "FILED_BY",
+      "HOLDS_STAKE",
+      "ISSUED",
+      "MEMBER_OF_GROUP",
+      "OFFICER_OF",
+      "ORG_PARTICIPATES_IN",
+      "PERSON_HOLDS_STAKE",
+      "PERSON_PARTICIPATES_IN",
+      "RELATED_PERSON",
+      "SUBSIDIARY_OF"
     ],
     "entities": {
-      "Organization": {
+      "BusinessGroup": {
         "filterable": [
           "name"
         ],
@@ -20,6 +38,54 @@
           "name"
         ]
       },
+      "CorporateEvent": {
+        "filterable": [
+          "kind",
+          "event_date"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "name",
+          "kind",
+          "event_date",
+          "status",
+          "amount"
+        ]
+      },
+      "Filing": {
+        "filterable": [
+          "form",
+          "filed_at"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "form",
+          "filed_at",
+          "is_correction"
+        ]
+      },
+      "Organization": {
+        "filterable": [
+          "name",
+          "org_kind"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "name",
+          "org_kind",
+          "address",
+          "established"
+        ]
+      },
       "Person": {
         "filterable": [
           "name"
@@ -29,19 +95,177 @@
         ],
         "properties": [
           "ext_id",
-          "name"
+          "name",
+          "birth_ym",
+          "sex"
+        ]
+      },
+      "Security": {
+        "filterable": [
+          "name",
+          "kind"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "name",
+          "kind",
+          "series",
+          "issue_date",
+          "maturity"
         ]
       }
     },
     "filter_operators": [
       "eq"
     ],
-    "ontology_version": "0.1.0",
+    "ontology_version": "0.2.0",
     "relationships": {
-      "WORKS_AT": {
+      "ABSORBED_BY": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "effective_date"
+        ],
+        "to": "Organization"
+      },
+      "AMENDS": {
+        "default_direction": "out",
+        "from": "Filing",
+        "properties": [
+          "item",
+          "before",
+          "after",
+          "reason",
+          "inferred"
+        ],
+        "to": "Filing"
+      },
+      "AUDITED_BY": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "fiscal_year",
+          "opinion"
+        ],
+        "to": "Organization"
+      },
+      "CONCERNS_SECURITY": {
+        "default_direction": "out",
+        "from": "CorporateEvent",
+        "properties": [
+          "qty",
+          "price"
+        ],
+        "to": "Security"
+      },
+      "DISCLOSES": {
+        "default_direction": "out",
+        "from": "Filing",
+        "properties": [],
+        "to": "CorporateEvent"
+      },
+      "FILED_BY": {
+        "default_direction": "out",
+        "from": "Filing",
+        "properties": [
+          "form"
+        ],
+        "to": "Organization"
+      },
+      "HOLDS_STAKE": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "class",
+          "ratio",
+          "as_of",
+          "canonical_source",
+          "holder_role",
+          "reason"
+        ],
+        "to": "Organization"
+      },
+      "ISSUED": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "issue_date"
+        ],
+        "to": "Security"
+      },
+      "MEMBER_OF_GROUP": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "as_of"
+        ],
+        "to": "BusinessGroup"
+      },
+      "OFFICER_OF": {
         "default_direction": "out",
         "from": "Person",
-        "properties": [],
+        "properties": [
+          "position",
+          "registered",
+          "full_time",
+          "appointed_at",
+          "term_end",
+          "resigned_at",
+          "reason",
+          "status",
+          "source"
+        ],
+        "to": "Organization"
+      },
+      "ORG_PARTICIPATES_IN": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "role",
+          "ratio"
+        ],
+        "to": "CorporateEvent"
+      },
+      "PERSON_HOLDS_STAKE": {
+        "default_direction": "out",
+        "from": "Person",
+        "properties": [
+          "class",
+          "ratio",
+          "as_of",
+          "canonical_source",
+          "holder_role",
+          "reason"
+        ],
+        "to": "Organization"
+      },
+      "PERSON_PARTICIPATES_IN": {
+        "default_direction": "out",
+        "from": "Person",
+        "properties": [
+          "role",
+          "ratio"
+        ],
+        "to": "CorporateEvent"
+      },
+      "RELATED_PERSON": {
+        "default_direction": "out",
+        "from": "Person",
+        "properties": [
+          "relation"
+        ],
+        "to": "Person"
+      },
+      "SUBSIDIARY_OF": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [
+          "basis",
+          "ratio"
+        ],
         "to": "Organization"
       }
     },
@@ -50,11 +274,29 @@
         "backend": "hydra",
         "hosts": {
           "entities": [
+            "BusinessGroup",
+            "CorporateEvent",
+            "Filing",
             "Organization",
-            "Person"
+            "Person",
+            "Security"
           ],
           "relationships": [
-            "WORKS_AT"
+            "ABSORBED_BY",
+            "AMENDS",
+            "AUDITED_BY",
+            "CONCERNS_SECURITY",
+            "DISCLOSES",
+            "FILED_BY",
+            "HOLDS_STAKE",
+            "ISSUED",
+            "MEMBER_OF_GROUP",
+            "OFFICER_OF",
+            "ORG_PARTICIPATES_IN",
+            "PERSON_HOLDS_STAKE",
+            "PERSON_PARTICIPATES_IN",
+            "RELATED_PERSON",
+            "SUBSIDIARY_OF"
           ]
         },
         "store_id": "hydra"
@@ -67,7 +309,7 @@
             "Person"
           ],
           "relationships": [
-            "WORKS_AT"
+            "OFFICER_OF"
           ]
         },
         "store_id": "puppy"
@@ -86,11 +328,11 @@
       "extract_schema": {
         "backend": "hydra",
         "entities": {
-          "Organization": {
+          "BusinessGroup": {
             "extract_hints": {
               "aliases": [
-                "org",
-                "company"
+                "group",
+                "기업집단"
               ]
             },
             "id_keys": [
@@ -99,6 +341,72 @@
             "properties": {
               "ext_id": "string",
               "name": "string"
+            },
+            "required_properties": [
+              "ext_id"
+            ]
+          },
+          "CorporateEvent": {
+            "extract_hints": {
+              "aliases": [
+                "event",
+                "사건",
+                "결정"
+              ]
+            },
+            "id_keys": [
+              "ext_id"
+            ],
+            "properties": {
+              "amount": "float",
+              "event_date": "string",
+              "ext_id": "string",
+              "kind": "string",
+              "name": "string",
+              "status": "string"
+            },
+            "required_properties": [
+              "ext_id"
+            ]
+          },
+          "Filing": {
+            "extract_hints": {
+              "aliases": [
+                "filing",
+                "공시"
+              ]
+            },
+            "id_keys": [
+              "ext_id"
+            ],
+            "properties": {
+              "ext_id": "string",
+              "filed_at": "string",
+              "form": "string",
+              "is_correction": "bool"
+            },
+            "required_properties": [
+              "ext_id"
+            ]
+          },
+          "Organization": {
+            "extract_hints": {
+              "aliases": [
+                "org",
+                "company",
+                "법인",
+                "회사"
+              ]
+            },
+            "id_keys": [
+              "ext_id"
+            ],
+            "properties": {
+              "address": "string",
+              "established": "string",
+              "ext_id": "string",
+              "name": "string",
+              "org_kind": "string"
             },
             "required_properties": [
               "ext_id"
@@ -108,7 +416,30 @@
             "extract_hints": {
               "aliases": [
                 "person",
-                "employee"
+                "임원",
+                "주주"
+              ]
+            },
+            "id_keys": [
+              "ext_id"
+            ],
+            "properties": {
+              "birth_ym": "string",
+              "ext_id": "string",
+              "name": "string",
+              "sex": "string"
+            },
+            "required_properties": [
+              "ext_id"
+            ]
+          },
+          "Security": {
+            "extract_hints": {
+              "aliases": [
+                "security",
+                "증권",
+                "주식",
+                "사채"
               ]
             },
             "id_keys": [
@@ -116,14 +447,18 @@
             ],
             "properties": {
               "ext_id": "string",
-              "name": "string"
+              "issue_date": "string",
+              "kind": "string",
+              "maturity": "string",
+              "name": "string",
+              "series": "string"
             },
             "required_properties": [
               "ext_id"
             ]
           }
         },
-        "ontology_version": "0.1.0",
+        "ontology_version": "0.2.0",
         "pending_review_policy": {
           "discard": false,
           "identity_ambiguous": "er_pending",
@@ -132,15 +467,209 @@
           "validation_failure": "pending_review"
         },
         "relationships": {
-          "WORKS_AT": {
+          "ABSORBED_BY": {
+            "extract_hints": {},
+            "from": "Organization",
+            "properties": {
+              "effective_date": "string"
+            },
+            "to": "Organization"
+          },
+          "AMENDS": {
+            "extract_hints": {},
+            "from": "Filing",
+            "properties": {
+              "after": "string",
+              "before": "string",
+              "inferred": "bool",
+              "item": "string",
+              "reason": "string"
+            },
+            "to": "Filing"
+          },
+          "AUDITED_BY": {
+            "extract_hints": {},
+            "from": "Organization",
+            "properties": {
+              "fiscal_year": "string",
+              "opinion": "string"
+            },
+            "to": "Organization"
+          },
+          "CONCERNS_SECURITY": {
+            "extract_hints": {},
+            "from": "CorporateEvent",
+            "properties": {
+              "price": "float",
+              "qty": "float"
+            },
+            "to": "Security"
+          },
+          "DISCLOSES": {
+            "extract_hints": {},
+            "from": "Filing",
+            "properties": {},
+            "to": "CorporateEvent"
+          },
+          "FILED_BY": {
+            "extract_hints": {},
+            "from": "Filing",
+            "properties": {
+              "form": "string"
+            },
+            "to": "Organization"
+          },
+          "HOLDS_STAKE": {
             "extract_hints": {
               "aliases": [
-                "works at",
-                "employed by"
+                "HOLDS_STAKE"
+              ]
+            },
+            "from": "Organization",
+            "properties": {
+              "as_of": "string",
+              "canonical_source": "string",
+              "class": "string",
+              "holder_role": "string",
+              "ratio": "float",
+              "reason": "string"
+            },
+            "to": "Organization"
+          },
+          "ISSUED": {
+            "extract_hints": {},
+            "from": "Organization",
+            "properties": {
+              "issue_date": "string"
+            },
+            "to": "Security"
+          },
+          "MEMBER_OF_GROUP": {
+            "extract_hints": {},
+            "from": "Organization",
+            "properties": {
+              "as_of": "string"
+            },
+            "to": "BusinessGroup"
+          },
+          "OFFICER_OF": {
+            "extract_hints": {
+              "aliases": [
+                "OFFICER_OF"
+              ],
+              "status_values": [
+                "현직",
+                "전직"
               ]
             },
             "from": "Person",
-            "properties": {},
+            "properties": {
+              "appointed_at": "string",
+              "full_time": "bool",
+              "position": "string",
+              "reason": "string",
+              "registered": "bool",
+              "resigned_at": "string",
+              "source": "string",
+              "status": "string",
+              "term_end": "string"
+            },
+            "to": "Organization"
+          },
+          "ORG_PARTICIPATES_IN": {
+            "extract_hints": {
+              "aliases": [
+                "PARTICIPATES_IN"
+              ],
+              "role_values": [
+                "존속",
+                "소멸",
+                "계약당사자",
+                "양도",
+                "양수",
+                "보증인",
+                "피보증인",
+                "채권자",
+                "채무자",
+                "원고",
+                "피고",
+                "신청인",
+                "결의기관",
+                "안건대상",
+                "수탁",
+                "위탁"
+              ]
+            },
+            "from": "Organization",
+            "properties": {
+              "ratio": "float",
+              "role": "string"
+            },
+            "to": "CorporateEvent"
+          },
+          "PERSON_HOLDS_STAKE": {
+            "extract_hints": {
+              "aliases": [
+                "HOLDS_STAKE"
+              ]
+            },
+            "from": "Person",
+            "properties": {
+              "as_of": "string",
+              "canonical_source": "string",
+              "class": "string",
+              "holder_role": "string",
+              "ratio": "float",
+              "reason": "string"
+            },
+            "to": "Organization"
+          },
+          "PERSON_PARTICIPATES_IN": {
+            "extract_hints": {
+              "aliases": [
+                "PARTICIPATES_IN"
+              ],
+              "role_values": [
+                "존속",
+                "소멸",
+                "계약당사자",
+                "양도",
+                "양수",
+                "보증인",
+                "피보증인",
+                "채권자",
+                "채무자",
+                "원고",
+                "피고",
+                "신청인",
+                "결의기관",
+                "안건대상",
+                "수탁",
+                "위탁"
+              ]
+            },
+            "from": "Person",
+            "properties": {
+              "ratio": "float",
+              "role": "string"
+            },
+            "to": "CorporateEvent"
+          },
+          "RELATED_PERSON": {
+            "extract_hints": {},
+            "from": "Person",
+            "properties": {
+              "relation": "string"
+            },
+            "to": "Person"
+          },
+          "SUBSIDIARY_OF": {
+            "extract_hints": {},
+            "from": "Organization",
+            "properties": {
+              "basis": "string",
+              "ratio": "float"
+            },
             "to": "Organization"
           }
         },
@@ -149,16 +678,34 @@
       },
       "hydra_load_templates": {
         "backend": "hydra",
-        "ontology_version": "0.1.0",
+        "ontology_version": "0.2.0",
         "store_id": "hydra",
         "templates": {
           "entities": {
+            "BusinessGroup": "UNWIND $rows AS row\nMERGE (n:BusinessGroup {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
+            "CorporateEvent": "UNWIND $rows AS row\nMERGE (n:CorporateEvent {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
+            "Filing": "UNWIND $rows AS row\nMERGE (n:Filing {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
             "Organization": "UNWIND $rows AS row\nMERGE (n:Organization {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "Person": "UNWIND $rows AS row\nMERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id"
+            "Person": "UNWIND $rows AS row\nMERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
+            "Security": "UNWIND $rows AS row\nMERGE (n:Security {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id"
           },
           "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
           "relationships": {
-            "WORKS_AT": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:WORKS_AT]->(b)\nSET r += row.properties, r.store_id = $store_id"
+            "ABSORBED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:ABSORBED_BY]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "AMENDS": "UNWIND $rows AS row\nMATCH (a:Filing {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Filing {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:AMENDS]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "AUDITED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:AUDITED_BY]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "CONCERNS_SECURITY": "UNWIND $rows AS row\nMATCH (a:CorporateEvent {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Security {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:CONCERNS_SECURITY]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "DISCLOSES": "UNWIND $rows AS row\nMATCH (a:Filing {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:CorporateEvent {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:DISCLOSES]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "FILED_BY": "UNWIND $rows AS row\nMATCH (a:Filing {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:FILED_BY]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "HOLDS_STAKE": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:HOLDS_STAKE]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "ISSUED": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Security {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:ISSUED]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "MEMBER_OF_GROUP": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:BusinessGroup {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:MEMBER_OF_GROUP]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "OFFICER_OF": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:OFFICER_OF]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "ORG_PARTICIPATES_IN": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:CorporateEvent {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:ORG_PARTICIPATES_IN]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "PERSON_HOLDS_STAKE": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:PERSON_HOLDS_STAKE]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "PERSON_PARTICIPATES_IN": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:CorporateEvent {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:PERSON_PARTICIPATES_IN]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "RELATED_PERSON": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Person {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:RELATED_PERSON]->(b)\nSET r += row.properties, r.store_id = $store_id",
+            "SUBSIDIARY_OF": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:SUBSIDIARY_OF]->(b)\nSET r += row.properties, r.store_id = $store_id"
           }
         },
         "tenant_id": "dart"
@@ -192,7 +739,7 @@
                   }
                 ],
                 "schema": "dart",
-                "table": "works_at"
+                "table": "officer_of"
               }
             },
             "fromKey": [
@@ -202,7 +749,7 @@
               }
             ],
             "fromNodeLabel": "Person",
-            "label": "WORKS_AT",
+            "label": "OFFICER_OF",
             "toKey": [
               {
                 "name": "org_ext_id",
@@ -288,7 +835,7 @@
             "label": "Person"
           }
         ],
-        "ontology_version": "0.1.0",
+        "ontology_version": "0.2.0",
         "store_id": "puppy",
         "tenant_id": "dart"
       }

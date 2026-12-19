@@ -7,10 +7,10 @@
 store_id: puppy
 tenant_id: dart   # 소속 메타(디렉터리와 일치). Hydra/PG 격리 키 아님 — 격리는 store_id
 backend: puppy
-ontology_version: "0.1.0"
+ontology_version: "0.2.0"
 hosts:
   entities: [Person, Organization]
-  relationships: [WORKS_AT]
+  relationships: [OFFICER_OF]
 sources:
   - name: primary
     type: postgresql
@@ -32,10 +32,10 @@ mappings:
         ext_id: ext_id
         name: name
   relationships:
-    WORKS_AT:
+    OFFICER_OF:
       catalog: primary
       schema: dart
-      table: works_at
+      table: officer_of
       from_fields:
         ext_id: person_ext_id
       to_fields:

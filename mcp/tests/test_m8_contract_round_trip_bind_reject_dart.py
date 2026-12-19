@@ -100,8 +100,8 @@ def _demo_single_store_descriptors() -> dict[str, Any]:
 def _dart_bind_join_descriptors() -> dict[str, Any]:
     """dart ontology SSOT + DESIGN §11 boundary hosts (bind join, not fan-out).
 
-    Catalog YAML hosts both stores for Person/Organization/WORKS_AT (duplicate-host
-    fan-out). Contract bind join uses the §11 split: Person on hydra; WORKS_AT +
+    Catalog YAML hosts both stores for Person/Organization/OFFICER_OF (duplicate-host
+    fan-out). Contract bind join uses the §11 split: Person on hydra; OFFICER_OF +
     Organization on puppy.
     """
     desc = _dart_descriptors()
@@ -116,7 +116,7 @@ def _dart_bind_join_descriptors() -> dict[str, Any]:
             "backend": "puppy",
             "hosts": {
                 "entities": ["Organization"],
-                "relationships": ["WORKS_AT"],
+                "relationships": ["OFFICER_OF"],
             },
         },
     ]
@@ -129,18 +129,19 @@ def _dart_bind_join_descriptors() -> dict[str, Any]:
 def test_dart_fixture_compiles_two_store_pin() -> None:
     desc = _dart_descriptors()
     assert desc["tenant_id"] == "dart"
-    assert desc["ontology_version"] == "0.1.0"
+    assert desc["ontology_version"] == "0.2.0"
     assert [s["store_id"] for s in desc["stores"]] == ["hydra", "puppy"]
     assert {s["backend"] for s in desc["stores"]} == {"hydra", "puppy"}
 
     inst = McpInstance.from_descriptors(
         desc,
-        expected_pin=McpPin(tenant_id="dart", ontology_version="0.1.0"),
+        expected_pin=McpPin(tenant_id="dart", ontology_version="0.2.0"),
     )
     assert inst.pin.tenant_id == "dart"
     assert inst.supports_loom_index is True  # hydra present
-    assert set(inst.allowed_entity_types) == {"Person", "Organization"}
-    assert set(inst.allowed_relationship_types) == {"WORKS_AT"}
+    assert {"Person", "Organization", "CorporateEvent"} <= set(inst.allowed_entity_types)
+    assert "WORKS_AT" not in inst.allowed_relationship_types
+    assert "OFFICER_OF" in set(inst.allowed_relationship_types)
 
 
 # --- single-store round-trip ------------------------------------------------
@@ -187,7 +188,7 @@ def test_single_store_execute_round_trip_via_tools() -> None:
 def test_dart_two_store_bind_join_plan_and_execute() -> None:
     desc = _dart_bind_join_descriptors()
     query = (
-        "MATCH (p:Person {ext_id: $ext_id})-[:WORKS_AT]->(o:Organization) "
+        "MATCH (p:Person {ext_id: $ext_id})-[:OFFICER_OF]->(o:Organization) "
         "RETURN p.name AS person, o.name AS org"
     )
     ir = guard(parse(query), OntologyView.from_descriptors(desc))

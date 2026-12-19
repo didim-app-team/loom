@@ -31,7 +31,7 @@ def test_schema_sql_creates_dart_tables_with_text_keys() -> None:
     assert "CREATE SCHEMA IF NOT EXISTS dart" in sql
     assert "dart.organizations" in sql
     assert "dart.persons" in sql
-    assert "dart.works_at" in sql
+    assert "dart.officer_of" in sql
     assert "ext_id text" in sql
     assert "loom." not in sql
 
@@ -46,7 +46,7 @@ def test_tables_from_opendart_fixtures_keep_string_codes() -> None:
     assert tables.persons == [
         {"ext_id": "00100000:홍길동:1970년 01월", "name": "홍길동"},
     ]
-    assert tables.works_at == [
+    assert tables.officer_of == [
         {
             "person_ext_id": "00100000:홍길동:1970년 01월",
             "org_ext_id": "00100000",

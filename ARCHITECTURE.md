@@ -53,7 +53,7 @@ flowchart LR
 
 정본은 **`tenants/<tenant_id>/ontology.yaml`** — **논리 스키마만**. `ontology_version` 필드의 **단일 정본(SSOT)** 이다.
 
-**파일럿 최소 세트 (확정 2026-12-15):** entities `Person`·`Organization`; relationship `WORKS_AT` (`Person`→`Organization`). 예: [tenants/dart/ontology.yaml](tenants/dart/ontology.yaml), [tenants/demo/ontology.yaml](tenants/demo/ontology.yaml) (`ontology_version: "0.1.0"`).
+**파일럿 최소 세트 (확정 2026-12-15):** entities `Person`·`Organization`; relationship `WORKS_AT` (`Person`→`Organization`). 예: [tenants/demo/ontology.yaml](tenants/demo/ontology.yaml) (`ontology_version: "0.1.0"`). `dart`는 0.2.0으로 확장했다(엔티티 6·관계 15, `WORKS_AT` → `OFFICER_OF`): [tenants/dart/ontology.yaml](tenants/dart/ontology.yaml).
 
 ```yaml
 ontology_version: "0.1.0"

@@ -36,6 +36,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-18 | **멀티 스토어 테넌트:** tenant=스토어 묶음+온톨로지 SSOT(`tenants/<id>/ontology.yaml`); Hydra/PG 격리=`store_id`(`tenant_id` 컬럼/속성 폐기; catalog `tenant_id`는 선택 메타); MCP=테넌트 핀+교차 조인·다홉 엔진(UNION-only 금지); dart=hydra+puppy 2-store; demo=hydra 1-store | ARCHITECTURE §1 |
 | 2026-12-18 | `ontology_version` SSOT=`tenants/<id>/ontology.yaml`; store catalog·MCP/Pipeline 핀은 완전 일치, 불일치=compile/기동 거부 | ARCHITECTURE §1.10·§7 |
 | 2026-12-18 | 교차 조인=`id_keys`(복합 허용); 중복 `hosts`=양쪽 조회 후 `id_keys` 병합; `hosts.priority` Defer | ARCHITECTURE §1.14 |
+| 2026-12-19 | **dart 온톨로지 0.2.0 채택**: 엔티티 6(`Person`·`Organization`·`Security`·`CorporateEvent`·`Filing`·`BusinessGroup`) · 관계 15, `WORKS_AT` → `OFFICER_OF` 대체. 사람·법인 둘 다 주체인 관계는 `PERSON_*`/`ORG_*`로 분리(`from`/`to` 단일 엔티티 제약), 추출 어휘 이름은 `extract_hints.aliases`. puppy는 `OFFICER_OF`(`dart.officer_of`)만 호스팅, 나머지는 hydra. demo는 0.1.0 유지 | tenants/dart/ontology.yaml · skills/ontology-authoring |
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
 | 2026-12-18 | MCP 페더레이션 세부: 조인·시드 = `id_keys` 속성 맵(`search_entities.keys`; `id` 문자열 파싱 조인 금지) · 중간행 상한 초과 = `intermediate_limit_exceeded`(부분 결과 없음) · 예약 params(`store_id`/`bindings`/`tenant_id`) = `reserved_param` · filters+query → query 드롭, `eq` 외 = `unsupported_filter_operator` · OPTIONAL = left bind join · descriptors에 `id_keys`/properties/관계 endpoint 포함 | mcp/DESIGN §6–§9 · pipeline/DESIGN MCP 소비 계약 |
 | 2026-12-18 | MCP Cypher: **① loom Core IR** (MATCH/WHERE/WITH/RETURN 중심 + 명시적 reject)로 분할·병합·unparse 계약 먼저; ANTLR/Scala front-end 비기본. **②** DART·테넌트 쿼리셋에서 미지원 비율↑ 또는 파서 지연 병목 시 Rust 파서+PyO3. **③** MCP 전체 Rust는 M8 이후 안정화 단계에서만 검토 | mcp/DESIGN §2.1 · M8 |
@@ -191,7 +192,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## 이후 (Defer)
 
-- [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안. 초안 + `onto_check.py` (2026-12-19). 남음: dart 제안 채택 승인·SSOT 교체 ([skills/README.md](skills/README.md))
+- [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안. 초안 + `onto_check.py` (2026-12-19). dart 0.2.0 채택 완료 ([skills/README.md](skills/README.md))
 - [~] `skills/store-catalog-authoring/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
 - [ ] **분석·추출 skill 규모 확장** (착수 조건: 유형당 표본 ~100건 수집 시. 근거: 102건 측정 — 도구 2~3초·~170MB, LLM 후보 청크 2,274개 → 4,600건이면 ~10만 청크·입력 1.25억~2.5억 토큰)
   - [ ] 표본 **포화 기준**: 문서 추가 시 새 코드·라벨 수 곡선(`code_inventory`) — 0에 수렴하면 중단

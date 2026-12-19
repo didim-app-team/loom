@@ -1,3 +1,3 @@
 {"source_id": "opendart:company:00100000", "text": "예시전자 대표이사 홍길동", "fields": {"type": "Organization", "ext_id": "00100000", "name": "예시전자"}}
 {"source_id": "opendart:exctv:00100000:홍길동:1970년 01월", "text": "홍길동 works at 예시전자", "fields": {"type": "Person", "ext_id": "00100000:홍길동:1970년 01월", "name": "홍길동"}}
-{"source_id": "opendart:works_at:00100000:홍길동:1970년 01월", "text": "홍길동 works at 예시전자", "fields": {"rel_type": "WORKS_AT", "from_type": "Person", "to_type": "Organization", "from_keys": {"ext_id": "00100000:홍길동:1970년 01월"}, "to_keys": {"ext_id": "00100000"}}}
+{"source_id": "opendart:officer_of:00100000:홍길동:1970년 01월", "text": "홍길동 works at 예시전자", "fields": {"rel_type": "OFFICER_OF", "from_type": "Person", "to_type": "Organization", "from_keys": {"ext_id": "00100000:홍길동:1970년 01월"}, "to_keys": {"ext_id": "00100000"}}}

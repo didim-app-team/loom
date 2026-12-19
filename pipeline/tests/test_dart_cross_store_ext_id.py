@@ -41,7 +41,7 @@ def test_fetch_and_pg_emit_identical_ext_ids_from_same_opendart_payload() -> Non
 
     org_docs = [d for d in docs if d["fields"].get("type") == "Organization"]
     person_docs = [d for d in docs if d["fields"].get("type") == "Person"]
-    works_docs = [d for d in docs if d["fields"].get("rel_type") == "WORKS_AT"]
+    officer_docs = [d for d in docs if d["fields"].get("rel_type") == "OFFICER_OF"]
 
     assert [d["fields"]["ext_id"] for d in org_docs] == [
         row["ext_id"] for row in tables.organizations
@@ -51,8 +51,8 @@ def test_fetch_and_pg_emit_identical_ext_ids_from_same_opendart_payload() -> Non
     ]
     assert [
         (d["fields"]["from_keys"]["ext_id"], d["fields"]["to_keys"]["ext_id"])
-        for d in works_docs
-    ] == [(row["person_ext_id"], row["org_ext_id"]) for row in tables.works_at]
+        for d in officer_docs
+    ] == [(row["person_ext_id"], row["org_ext_id"]) for row in tables.officer_of]
 
     assert tables.organizations[0]["ext_id"] == organization_ext_id(corp_code)
     assert tables.persons[0]["ext_id"] == person_ext_id(

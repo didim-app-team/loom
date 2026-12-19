@@ -43,9 +43,10 @@ def test_compile_artifacts_mcp_includes_entity_and_relationship_detail() -> None
 
 def test_compile_tenant_dart_mcp_entities_cover_full_ontology() -> None:
     mcp = compile_tenant(load_tenant(DART))["mcp_tool_descriptors"]
-    assert set(mcp["entities"]) == {"Organization", "Person"}
+    assert set(mcp["entities"]) == {"BusinessGroup", "CorporateEvent", "Filing", "Organization", "Person", "Security"}
     assert mcp["entities"]["Person"]["filterable"] == ["name"]
-    assert mcp["relationships"]["WORKS_AT"]["default_direction"] == "out"
+    assert mcp["relationships"]["OFFICER_OF"]["default_direction"] == "out"
+    assert "WORKS_AT" not in mcp["relationships"]
     assert [s["store_id"] for s in mcp["stores"]] == ["hydra", "puppy"]
 
 
@@ -67,5 +68,5 @@ def test_puppy_single_store_still_emits_full_ontology_entity_detail() -> None:
         "mcp_tool_descriptors"
     ]
     assert mcp["allowed_entity_types"] == ["Organization"]
-    assert set(mcp["entities"]) == {"Organization", "Person"}
-    assert "WORKS_AT" in mcp["relationships"]
+    assert set(mcp["entities"]) == {"BusinessGroup", "CorporateEvent", "Filing", "Organization", "Person", "Security"}
+    assert "OFFICER_OF" in mcp["relationships"]

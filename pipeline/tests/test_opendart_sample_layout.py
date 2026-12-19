@@ -26,7 +26,7 @@ def test_dart_tenant_is_hydra_pilot_and_demo_pin_remains() -> None:
     assert dart["tenant_id"] == "dart"
     assert dart["store_id"] == "hydra"
     assert dart["backend"] == "hydra"
-    assert dart["ontology_version"] == "0.1.0"
+    assert dart["ontology_version"] == "0.2.0"
     demo = yaml.safe_load(DEMO_CATALOG.read_text(encoding="utf-8"))
     assert demo["tenant_id"] == "demo"
     assert demo["store_id"] == "hydra"
@@ -84,14 +84,14 @@ def test_opendart_ingest_fixture_loads_as_documents() -> None:
     assert [d.source_id for d in docs] == [
         "opendart:company:00100000",
         "opendart:exctv:00100000:홍길동:1970년 01월",
-        "opendart:works_at:00100000:홍길동:1970년 01월",
+        "opendart:officer_of:00100000:홍길동:1970년 01월",
     ]
     org, person, rel = docs
     assert org.fields["type"] == "Organization"
     assert org.fields["ext_id"] == "00100000"
     assert person.fields["type"] == "Person"
     assert person.fields["ext_id"] == "00100000:홍길동:1970년 01월"
-    assert rel.fields["rel_type"] == "WORKS_AT"
+    assert rel.fields["rel_type"] == "OFFICER_OF"
     assert rel.fields["from_keys"] == {"ext_id": "00100000:홍길동:1970년 01월"}
     assert rel.fields["to_keys"] == {"ext_id": "00100000"}
 
