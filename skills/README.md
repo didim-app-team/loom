@@ -6,7 +6,7 @@
 |------|------|------|
 | `source-db-analysis/` | 관계형 원천 읽기 전용 분석 → 온톨로지 후보 (도메인 무관) | 초안 |
 | `source-document-analysis/` | 문서 원천 프로파일링: 유형 체계·건수·층화 표본·형식/식별자 측정(`scripts/doc_profile.py`)·추출 경로 → 우선순위표 (도메인 무관) | 초안 |
-| `unstructured-ontology-extraction/` | 문서 프로파일 이후: CQ·결정적 층(`scripts/code_inventory.py`)·청킹(`scripts/chunk_plan.py`)·개방 추출(`scripts/open_extract.py`)·타입 통합·스키마 제약 추출+근거 게이트(`scripts/schema_extract.py`)·개체 통합·gold 평가로 추출 명세와 온톨로지 제안 작성 (도메인 무관) | 초안 |
+| `unstructured-ontology-extraction/` | 문서 프로파일 이후: CQ·결정적 층(`scripts/code_inventory.py`)·청킹(`scripts/chunk_plan.py`)·개방 추출(`scripts/open_extract.py`)·타입 통합·스키마 제약 추출+근거 게이트(`scripts/schema_extract.py`)·개체 통합(`scripts/er_resolve.py`)·gold 평가로 추출 명세와 온톨로지 제안 작성 (도메인 무관) | 초안 |
 | `ontology-authoring/` | 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안 | 예약 · 미설계 |
 | `store-catalog-authoring/` | store catalog·매핑·백엔드 배치 (`tenants/<id>/stores/<store_id>/`) | 예약 · 미설계 |
 
