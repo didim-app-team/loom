@@ -39,7 +39,7 @@ flowchart LR
 | 컴포넌트 | 책임 | 비책임 |
 |----------|------|--------|
 | `tenants/<id>/` | `ontology.yaml`(SSOT) + `stores/<store_id>/` + [tenants/DESIGN.md](tenants/DESIGN.md)(스키마·배치 규칙) | 결정적 compile·잡 실행 |
-| `skills/` | 에이전트 skill (`ontology-authoring` · `store-catalog-authoring`, 미설계). `.cursor/skills` → 여기 | 결정적 compile·잡 실행 |
+| `skills/` | 에이전트 skill (`ontology-authoring` 초안 · `store-catalog-authoring` 미설계). `.cursor/skills` → 여기 | 결정적 compile·잡 실행 |
 | `compiler/` | tenant ontology + store catalogs → 스토어별·테넌트 산출물 (Python) | 잡 실행·에이전트 I/O |
 | `pipeline/` | Stage1 (스토어 모드별; Hydra면 ER·임베딩 동기화) (Python) | 에이전트 검색·교차 스토어 조인 |
 | `mcp/` | Stage2 가드 도구 + **To-Be** `engine`(플래너·실행기) (Python) | 문서 추출·배치 적재 |

@@ -19,7 +19,7 @@ tenants/<tenant_id>/
     sources.yaml          # 선택
     PLAN.md / DESIGN.md   # 선택 (도메인 계획)
 skills/
-  ontology-authoring/     # 예약 — 미설계
+  ontology-authoring/     # 초안 (store-catalog-authoring 은 예약 — 미설계)
   store-catalog-authoring/    # 예약 — 미설계
 ```
 
