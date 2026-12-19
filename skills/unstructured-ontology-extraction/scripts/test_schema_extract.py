@@ -87,6 +87,16 @@ def test_regate_recomputes_from_stored_record():
     assert regate(rec, TEXT, SCHEMA)["relations"][0]["gate"] == "review"
 
 
+def test_gate_cooccurrence_ignores_legal_form_marks():
+    # 인용은 '진에어'·'㈜가나', 개체 이름은 '주식회사 진에어'·'(주)가나' → 같은 법인으로 본다
+    text = "진에어가 ㈜가나를 흡수합병한다."
+    ent = {"주식회사 진에어": "Organization", "(주)가나": "Organization"}
+    r = rel("(주)가나", "OFFICER_OF2", "주식회사 진에어", "진에어가 ㈜가나를 흡수합병한다.")
+    sch = {"entity_types": {"Organization": "x"},
+           "relations": {"OFFICER_OF2": {"from": ["Organization"], "to": ["Organization"], "def": "d"}}}
+    assert gate(r, ent, sch, text) == "pass"
+
+
 def test_gate_role_must_be_listed():
     q = "당사는 (주)가나와 주식매매계약을 체결했다."
     ok = rel("(주)가나", "PARTICIPATES_IN", "주식매매계약", q, role="양수")

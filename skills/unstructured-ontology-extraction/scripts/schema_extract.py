@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 import urllib.request
 from collections import Counter
@@ -89,14 +90,22 @@ def gate(rel: Mapping[str, Any], entities: Mapping[str, str], schema: Mapping[st
         return "schema"
     if spec.get("roles") and rel.get("role") not in spec["roles"]:
         return "role"
-    q, t = _squash(quote), _squash(text)
-    in_s, in_o = _squash(s) in q, _squash(o) in q
+    q, t = _name(quote), _name(text)
+    in_s, in_o = _name(s) in q, _name(o) in q
     if in_s and in_o:
         return "pass"
     # 한쪽이 인용에 없고 본문(행 머리 등)에만 있으면 자동 통과하지 않고 검수 대기로 보낸다
-    if (in_s or in_o) and _squash(s) in t and _squash(o) in t:
+    if (in_s or in_o) and _name(s) in t and _name(o) in t:
         return "review"
     return "cooccur"
+
+
+_LEGAL = re.compile(r"주식회사|유한회사|유한책임회사|\(주\)|\(유\)|\(재\)|㈜|㈔|\(사\)")
+
+
+def _name(s: str) -> str:
+    """Squashed name without legal-form marks, so '주식회사 진에어' and '진에어(주)' match '진에어'."""
+    return _squash(_LEGAL.sub("", s))
 
 
 def regate(rec: Mapping[str, Any], text: str, schema: Mapping[str, Any]) -> dict[str, Any]:

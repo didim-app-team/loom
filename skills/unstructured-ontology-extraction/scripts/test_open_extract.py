@@ -34,6 +34,12 @@ def test_quote_ok_ignores_whitespace_but_not_content():
     assert not quote_ok("", TEXT)
 
 
+def test_quote_ok_treats_typographic_and_straight_quotes_alike():
+    text = "에어서울 주식회사(“에어서울”)와 진에어(‘진에어’)는 합병한다."
+    assert quote_ok('에어서울 주식회사("에어서울")와 진에어(\'진에어\')는 합병한다.', text)
+    assert not quote_ok('에어서울 주식회사("에어부산")', text)
+
+
 def test_extract_chunk_marks_quote_gate_and_records_cost():
     reply = ("현대카드코스모스제1차유동화전문 유한회사 | 설립되었다 | 2026년 11월 09일 | 2026년 11월 09일에 설립된 특별목적법인입니다.\n"
              "회사 | 상장했다 | 코스닥 | 코스닥에 상장했습니다.")

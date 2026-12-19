@@ -40,8 +40,12 @@ def parse_lines(text: str) -> list[dict[str, str]]:
     return out
 
 
+_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "「": '"', "」": '"', "『": '"', "』": '"'})
+
+
 def _squash(s: str) -> str:
-    return re.sub(r"\s+", "", s)
+    """Whitespace-insensitive and typographic-quote-insensitive (models emit straight quotes for curly ones)."""
+    return re.sub(r"\s+", "", s.translate(_QUOTES))
 
 
 def quote_ok(quote: str, text: str) -> bool:
