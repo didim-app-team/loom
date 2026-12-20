@@ -90,7 +90,10 @@ class FakeClient:
         if cypher.startswith("MATCH"):
             self.reads.append(cypher)
             label = cypher.split("(n:")[1].split(")")[0]
-            rows = [r for r in self.existing.get(label, []) if r[1] in (parameters or {}).get("names", [])]
+            params = parameters or {}
+            rows = [r for r in self.existing.get(label, []) if r[1] in params.get("names", [])]
+            skip = int(params.get("skip", 0))
+            rows = rows[skip : skip + 1024]
             return {"columns": ["n.ext_id", "n.name"], "rows": [[_typed(v) for v in r] for r in rows]}
         self.writes.append((cypher, parameters or {}))
         return {"rows": []}
@@ -172,3 +175,29 @@ def test_er_name_match_false_label_is_not_name_conflict_checked() -> None:
     res = run_hydra_load(docs, schema=_schema({"er_name_match": False}), meta=_meta(), client=client)
     assert res.er_pending == [] and res.written["entities"] == 1
     assert client.reads == []
+
+
+def test_candidates_chunks_large_name_list() -> None:
+    docs = [_node(f"s{i}", "Person", f"p{i}", f"Name{i}") for i in range(1500)]
+    seen_chunks: list[int] = []
+
+    class _ChunkCheckClient(FakeClient):
+        def query(self, cypher: str, parameters: dict[str, Any] | None = None) -> Any:
+            if cypher.startswith("MATCH"):
+                seen_chunks.append(len((parameters or {})["names"]))
+            return super().query(cypher, parameters)
+
+    client = _ChunkCheckClient()
+    res = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=client, dry_run=True)
+    assert seen_chunks == [1000, 500]
+    assert res.planned["entities"] == 1500
+
+
+def test_candidates_paginates_when_hydra_caps_return_at_1024() -> None:
+    existing_people = [[f"p{i}", "김정호"] for i in range(1200)]
+    docs = [_node("s-last", "Person", "p1199", "김정호")]
+    client = FakeClient({"Person": existing_people})
+    res = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=client, dry_run=True)
+    assert res.er_pending == []
+    assert res.planned["entities"] == 1
+    assert len(client.reads) == 2

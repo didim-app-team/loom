@@ -78,6 +78,20 @@ def test_fetch_filing_list_paginates_and_dumps(tmp_path: Path) -> None:
     assert all(c["bgn_de"] == "20261217" and c["page_count"] == "100" for c in getter.calls)
     assert (tmp_path / "list_Y_D002_20261217_20261217_p1.json").is_file()
 
+    # 재실행 시 캐시된 list_*.json을 재사용하여 API 호출 없이 같은 행을 돌려준다.
+    again = _FakeList({})
+    rows2 = fetch_filing_list(
+        again,
+        secret=SECRET,
+        bgn_de="20261217",
+        end_de="20261217",
+        corp_cls=["Y"],
+        pblntf_detail_ty=["D002"],
+        dump_dir=tmp_path,
+    )
+    assert again.calls == []
+    assert [r["rcept_no"] for r in rows2] == ["20261217000001", "20261217000002"]
+
 
 def test_fetch_filing_list_dedups_and_treats_013_as_empty(tmp_path: Path) -> None:
     getter = _FakeList(

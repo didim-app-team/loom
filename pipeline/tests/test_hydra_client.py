@@ -74,3 +74,19 @@ def test_apply_plan_runs_entities_before_relationships_and_counts_rows() -> None
     queries = [json.loads(c[2])["query"] for c in poster.calls]
     assert queries == ["-- entity Person", "-- relationship R"]
     assert counts == {"entities": 2, "relationships": 1}
+
+
+def test_apply_plan_chunks_rows_under_hydra_1024_limit() -> None:
+    poster = _Poster()
+    rows = [{"id": i} for i in range(2500)]
+    plan = ActiveMergePlan(
+        entity_batches={"Filing": _batch("entity", "Filing", rows)},
+        relationship_batches={},
+        confirmed_ids=["Filing:0"],
+    )
+    counts = apply_plan(_client(poster), plan)
+    sizes = [len(json.loads(c[2])["parameters"]["rows"]) for c in poster.calls]
+    assert sizes == [1000, 1000, 500]
+    assert counts == {"entities": 2500, "relationships": 0}
+    with pytest.raises(ValueError, match="batch_size"):
+        apply_plan(_client(poster), plan, batch_size=1025)

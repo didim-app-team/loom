@@ -225,3 +225,118 @@ def test_elected_rows_emit_person_and_current_officer(artifacts: Mapping[str, An
     pp = [f for f in fields if f.get("rel_type") == "PERSON_PARTICIPATES_IN"]
     assert [p["role"] for p in pp] == ["선임", "선임"]
     assert pp[0]["to_keys"] == {"ext_id": "독립이사변경|00138792|20261207"}
+
+
+D002_ROW = {
+    "corp_code": "00410915",
+    "corp_name": "서울옥션",
+    "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+    "rcept_no": "20260921000024",
+    "rcept_dt": "20260921",
+}
+
+
+def test_parse_filing_tolerates_unquoted_korean_angle_brackets() -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/d002_00634.xml").read_text(encoding="utf-8")
+    filing = parse_filing(xml)
+    assert filing.acode == "00634"
+    assert filing.first("IFR_NM") == ("이호재", "이호재")
+
+
+def test_d002_person_officer_and_major_shareholder_mapping(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/d002_00634.xml").read_text(encoding="utf-8")
+    filing = parse_filing(xml)
+    spec = artifacts["document_mappings"]["documents"]["00634"]
+    rows = apply_document_mapping(spec, filing, D002_ROW, schema=artifacts["extract_schema"])
+    by_kind: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        f = r["fields"]
+        by_kind.setdefault(f.get("type") or f["rel_type"], []).append(f)
+
+    assert by_kind["Organization"] == [
+        {"type": "Organization", "ext_id": "00410915", "name": "서울옥션", "stock_code": "063170"}
+    ]
+    assert by_kind["Person"] == [
+        {"type": "Person", "ext_id": "00410915:이호재:195411", "name": "이호재", "birth_ym": "195411"}
+    ]
+    assert by_kind["OFFICER_OF"] == [
+        {
+            "rel_type": "OFFICER_OF",
+            "from_type": "Person",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": "00410915:이호재:195411"},
+            "to_keys": {"ext_id": "00410915"},
+            "position": "이사",
+            "registered": True,
+            "appointed_at": "20260330",
+            "source": "00634",
+        }
+    ]
+    # 수량·비율은 puppy 정본이므로 ratio 없이 관계만 생성
+    assert by_kind["PERSON_HOLDS_STAKE"] == [
+        {
+            "rel_type": "PERSON_HOLDS_STAKE",
+            "from_type": "Person",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": "00410915:이호재:195411"},
+            "to_keys": {"ext_id": "00410915"},
+            "holder_role": "사실상지배주주",
+            "as_of": "20260921",
+            "canonical_source": "D002",
+        }
+    ]
+    assert "HOLDS_STAKE" not in by_kind
+
+
+def test_d002_young_non_officer_shareholder_skips_officer_and_uses_20xx(artifacts: Mapping[str, Any]) -> None:
+    xml = (
+        (ROOT / "pipeline/tests/fixtures/opendart/d002_00634.xml")
+        .read_text(encoding="utf-8")
+        .replace(">541111<", ">000114<")
+        .replace('AUNIT="STF_RYN" AUNITVALUE="Y">등기임원', 'AUNIT="STF_RYN" AUNITVALUE="98">-')
+        .replace(">이사<", ">-<")
+    )
+    spec = artifacts["document_mappings"]["documents"]["00634"]
+    rows = apply_document_mapping(spec, parse_filing(xml), D002_ROW, schema=artifacts["extract_schema"])
+    fields = [r["fields"] for r in rows]
+    person = next(f for f in fields if f.get("type") == "Person")
+    assert person["birth_ym"] == "200001"
+    assert person["ext_id"] == "00410915:이호재:200001"
+    assert not any(f.get("rel_type") == "OFFICER_OF" for f in fields)
+    assert any(f.get("rel_type") == "PERSON_HOLDS_STAKE" for f in fields)
+
+
+def test_d002_corporate_reporter_emits_holds_stake_without_person(artifacts: Mapping[str, Any]) -> None:
+    xml = (
+        (ROOT / "pipeline/tests/fixtures/opendart/d002_00634.xml")
+        .read_text(encoding="utf-8")
+        .replace('AUNIT="IFR_TP" AUNITVALUE="D">개인(국내)', 'AUNIT="IFR_TP" AUNITVALUE="I">국내법인')
+        .replace(">이호재<", ">(주)비앤피주성<")
+        .replace(">541111<", ">104-86-46656<")
+        .replace('AUNIT="STF_RYN" AUNITVALUE="Y">등기임원', 'AUNIT="STF_RYN" AUNITVALUE="98">-')
+        .replace(">이사<", ">-<")
+    )
+    spec = artifacts["document_mappings"]["documents"]["00634"]
+    rows = apply_document_mapping(spec, parse_filing(xml), D002_ROW, schema=artifacts["extract_schema"])
+    fields = [r["fields"] for r in rows]
+    orgs = [f for f in fields if f.get("type") == "Organization"]
+    assert orgs[1] == {
+        "type": "Organization",
+        "ext_id": "I:104-86-46656",
+        "name": "(주)비앤피주성",
+        "bizr_no": "1048646656",
+    }
+    assert not any(f.get("type") == "Person" or f.get("rel_type") == "OFFICER_OF" for f in fields)
+    stake = [f for f in fields if f.get("rel_type") == "HOLDS_STAKE"]
+    assert stake == [
+        {
+            "rel_type": "HOLDS_STAKE",
+            "from_type": "Organization",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": "I:104-86-46656"},
+            "to_keys": {"ext_id": "00410915"},
+            "holder_role": "사실상지배주주",
+            "as_of": "20260921",
+            "canonical_source": "D002",
+        }
+    ]

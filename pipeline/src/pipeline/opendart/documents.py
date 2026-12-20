@@ -65,30 +65,37 @@ def fetch_filing_list(
         for detail in details:
             page, total = 1, 1
             while page <= total:
-                params = {
-                    "crtfc_key": secret,
-                    "bgn_de": bgn_de,
-                    "end_de": end_de,
-                    "last_reprt_at": "N",
-                    "page_no": str(page),
-                    "page_count": _PAGE_COUNT,
-                }
-                if cls:
-                    params["corp_cls"] = cls
-                if detail:
-                    params["pblntf_detail_ty"] = detail
-                payload = getter.get_json(f"{OPENDART_BASE}/list.json", params)
-                status = str(payload.get("status") or "")
-                if status == "013":
+                dump_path = dump_dir / f"list_{cls}_{detail}_{bgn_de}_{end_de}_p{page}.json"
+                if dump_path.is_file():
+                    payload = json.loads(dump_path.read_text(encoding="utf-8"))
+                else:
+                    params = {
+                        "crtfc_key": secret,
+                        "bgn_de": bgn_de,
+                        "end_de": end_de,
+                        "last_reprt_at": "N",
+                        "page_no": str(page),
+                        "page_count": _PAGE_COUNT,
+                    }
+                    if cls:
+                        params["corp_cls"] = cls
+                    if detail:
+                        params["pblntf_detail_ty"] = detail
+                    payload = getter.get_json(f"{OPENDART_BASE}/list.json", params)
+                    status = str(payload.get("status") or "")
+                    if status == "013":
+                        write_json(dump_path, payload)
+                        break
+                    if status == "020":
+                        raise OpenDartQuotaError("opendart list status 020")
+                    if status != "000":
+                        message = str(payload.get("message") or "")
+                        raise FetchSourceError(f"opendart list status {status}: {message}".strip())
+                    write_json(dump_path, payload)
+                    if gap_sec > 0:
+                        time.sleep(gap_sec)
+                if str(payload.get("status") or "") == "013":
                     break
-                if status == "020":
-                    raise OpenDartQuotaError("opendart list status 020")
-                if status != "000":
-                    message = str(payload.get("message") or "")
-                    raise FetchSourceError(f"opendart list status {status}: {message}".strip())
-                write_json(
-                    dump_dir / f"list_{cls}_{detail}_{bgn_de}_{end_de}_p{page}.json", payload
-                )
                 total = int(payload.get("total_page") or 1)
                 for item in payload.get("list") or []:
                     rcept_no = str(item.get("rcept_no") or "")
@@ -96,8 +103,6 @@ def fetch_filing_list(
                         seen.add(rcept_no)
                         rows.append({k: str(v) for k, v in item.items()})
                 page += 1
-                if gap_sec > 0:
-                    time.sleep(gap_sec)
     return rows
 
 

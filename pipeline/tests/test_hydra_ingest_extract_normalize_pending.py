@@ -267,6 +267,62 @@ def test_rule_extract_hints_helper_builds_alias_map() -> None:
     assert hints.resolve_relationship_type("employed by") == "WORKS_AT"
 
 
+def test_shared_relationship_alias_disambiguates_by_endpoints_and_keeps_canonical() -> None:
+    schema = extract_schema(
+        ontology_version="0.4.0",
+        store_id="hydra",
+        tenant_id="dart",
+        entities=[
+            {"name": "Organization", "id_keys": ["ext_id"], "properties": [{"name": "ext_id", "type": "string", "required": True}]},
+            {"name": "Person", "id_keys": ["ext_id"], "properties": [{"name": "ext_id", "type": "string", "required": True}]},
+        ],
+        relationships=[
+            {
+                "name": "HOLDS_STAKE",
+                "from": "Organization",
+                "to": "Organization",
+                "properties": [],
+                "extract_hints": {"aliases": ["HOLDS_STAKE"]},
+            },
+            {
+                "name": "PERSON_HOLDS_STAKE",
+                "from": "Person",
+                "to": "Organization",
+                "properties": [],
+                "extract_hints": {"aliases": ["HOLDS_STAKE"]},
+            },
+        ],
+    )
+    org_doc, person_doc = ingest_documents(
+        [
+            {
+                "source_id": "s-org",
+                "text": "",
+                "fields": {
+                    "rel_type": "HOLDS_STAKE",
+                    "from_type": "Organization",
+                    "to_type": "Organization",
+                    "from_keys": {"ext_id": "I:111"},
+                    "to_keys": {"ext_id": "00126380"},
+                },
+            },
+            {
+                "source_id": "s-person",
+                "text": "",
+                "fields": {
+                    "rel_type": "HOLDS_STAKE",
+                    "from_type": "Person",
+                    "to_type": "Organization",
+                    "from_keys": {"ext_id": "00126380:홍길동:197001"},
+                    "to_keys": {"ext_id": "00126380"},
+                },
+            },
+        ]
+    )
+    assert extract_from_document(org_doc, schema=schema, llm=None).relationships[0].type == "HOLDS_STAKE"
+    assert extract_from_document(person_doc, schema=schema, llm=None).relationships[0].type == "PERSON_HOLDS_STAKE"
+
+
 def _typed_schema() -> dict[str, Any]:
     return extract_schema(
         ontology_version="0.1.0",

@@ -173,6 +173,24 @@ def test_plan_active_merge_groups_rows_by_property_signature() -> None:
     assert "n.name" not in by_sig[("ext_id", "id", "store_id")].cypher
 
 
+def test_plan_active_merge_coalesces_duplicate_physical_id_rows() -> None:
+    schema = _schema()
+    sparse = confirm_manual({"type": "Person", "properties": {"ext_id": "p-1"}}, schema=schema)
+    rich = confirm_manual(
+        {"type": "Person", "properties": {"ext_id": "p-1", "name": "Ada"}}, schema=schema
+    )
+    plan = plan_active_merge(
+        [sparse, rich],
+        relationships=[],
+        templates=_templates(schema),
+        schema=schema,
+        meta=_meta(),
+    )
+    assert list(plan.entity_batches) == ["Person"]
+    rows = plan.entity_batches["Person"].params["rows"]
+    assert len(rows) == 1 and rows[0]["name"] == "Ada"
+
+
 def test_plan_active_merge_rejects_missing_id_keys_for_graph() -> None:
     schema = _schema()
     # Bypass confirm_* (which also requires keys) to assert MERGE row build fails.

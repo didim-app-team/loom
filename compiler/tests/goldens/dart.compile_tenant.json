@@ -544,6 +544,140 @@
       "document_mappings": {
         "backend": "hydra",
         "documents": {
+          "00634": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}",
+                  "stock_code": "${val.CRP_CD}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "reporter_person",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${ym.IFR_ID2}",
+                  "ext_id": "${doc.corp_code}:${val.IFR_NM}:${ym.IFR_ID2}",
+                  "name": "${val.IFR_NM}"
+                },
+                "when": {
+                  "IFR_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_person",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "appointed_at": "${val.STF_APT_DT}",
+                  "position": "${val.STF_PSM}",
+                  "registered": "${val.STF_RYN}",
+                  "resigned_at": "${val.STF_RET_DT}",
+                  "source": "00634"
+                },
+                "to": "org",
+                "when": {
+                  "IFR_TP": [
+                    "D",
+                    "F"
+                  ],
+                  "STF_RYN": [
+                    "Y",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_person",
+                "relationship": "PERSON_HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D002",
+                  "holder_role": "${text.MAIN_SH}"
+                },
+                "to": "org",
+                "when": {
+                  "IFR_TP": [
+                    "D",
+                    "F"
+                  ],
+                  "MAIN_SH": [
+                    "1",
+                    "2"
+                  ]
+                }
+              },
+              {
+                "as": "reporter_org",
+                "entity": "Organization",
+                "set": {
+                  "bizr_no": "${bizr.IFR_ID2}",
+                  "ext_id": "${val.IFR_TP}:${val.IFR_ID2}",
+                  "name": "${val.IFR_NM}"
+                },
+                "when": {
+                  "IFR_TP": [
+                    "I",
+                    "K",
+                    "Y",
+                    "N",
+                    "O"
+                  ],
+                  "MAIN_SH": [
+                    "1",
+                    "2"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D002",
+                  "holder_role": "${text.MAIN_SH}"
+                },
+                "to": "org",
+                "when": {
+                  "IFR_TP": [
+                    "I",
+                    "K",
+                    "Y",
+                    "N",
+                    "O"
+                  ],
+                  "MAIN_SH": [
+                    "1",
+                    "2"
+                  ]
+                }
+              }
+            ],
+            "title": "임원·주요주주 소유보고"
+          },
           "12020": {
             "emit": [
               {

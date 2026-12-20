@@ -239,7 +239,7 @@ CREATE TABLE loom.er_pending (
 ## Hydra 적재
 
 - 행에 `store_id`를 싣고 `id_keys`·적재 props를 그래프 속성으로 `SET` (`entity_graph_props`; MCP exact/bind 전제). 템플릿 형태는 compiler/DESIGN §2
-- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`. 물리 `id`는 `compiler.id_keys.physical_id`, 행은 속성 집합이 같은 것끼리 묶어 한 배치(batch 키 = 라벨, 여러 집합이면 `라벨#n`). HydraDB 제약은 ARCHITECTURE §4 「Hydra 물리 식별」. 실행기: `pipeline.hydra_client`(HTTP `/v1/graphs/<id>/query`)
+- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`. 물리 `id`는 `compiler.id_keys.physical_id`, 같은 배치 안 중복 `id`는 비-null 속성을 병합한 뒤 속성 집합이 같은 것끼리 묶어 한 배치(batch 키 = 라벨, 여러 집합이면 `라벨#n`). HydraDB 제약(`client_query_batch_items` ≤ 1,024 포함)은 ARCHITECTURE §4 「Hydra 물리 식별」. 실행기: `pipeline.hydra_client`(HTTP `/v1/graphs/<id>/query`, 기본 청크 1,000행)
 - **확정분만** MERGE: ER `allow_active_merge` → `confirm_from_er`; Pending → `confirm_manual`. 미확정·Rejected 거부
 - `merge_confirmed_then_sync`: MERGE writer 성공 후에만 `apply_index_sync`; MERGE 실패 시 인덱스 전진 없음
 - 인덱스 레코드 id는 확정 entity_id 집합의 부분집합이어야 함
@@ -262,7 +262,7 @@ CREATE TABLE loom.er_pending (
 | `opendart.stake` | 지분공시 `majorstock`·`elestock` → `dart.major_stock`·`dart.exec_stock`. 상장사 회사 1회 호출, 진행표 `dart.stake_fetch`로 이어받기, 응답 JSON dump 재사용 ([stake-filings.md](../tenants/dart/stores/puppy/docs/stake-filings.md)) |
 | `opendart.fnltt` | 재무정보 일괄다운로드 ZIP/TXT → `dart.fs_bs`·`fs_is`·`fs_cf`·`fs_sce`. 슬라이스 교체 `COPY`, 생성일자 같으면 건너뜀. 끝에 비상장 `corp_code`를 확장 계정 접두어 `entity{corp_code}_`와 수동 alias 표(`fnltt-corp-alias.csv`)로 채움. 1차 `--apply-kubectl`만 ([fnltt-bulk.md](../tenants/dart/stores/puppy/docs/fnltt-bulk.md)) |
 | `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
-| `extract` | 규칙(`extract_hints` 별칭·fields) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
+| `extract` | 규칙(`extract_hints` 별칭·fields, 공유 관계 별칭은 `(from, to)` 타입으로 구분·정본명 우선) 우선 + `LlmExtractor` 포트(실 Ollama는 후속) |
 | `normalize` | `unknown_type` / `unknown_relationship` / `validation_failure` → pending |
 | `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) — 스키마/`validation`만 |
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |

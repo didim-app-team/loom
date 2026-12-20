@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+  <DOCUMENT-NAME ACODE="00634">임원ㆍ주요주주특정증권등소유상황보고서</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00410915">(주)서울옥션</COMPANY-NAME>
+  <BODY>
+    <SECTION-1>
+      <TABLE><TBODY>
+        <TR><TU AUNIT="RPT_RSP_DT" AUNITVALUE="20260916">2026년 09월 16일</TU></TR>
+        <TR><TU AUNIT="RPT_REF_DT" AUNITVALUE="20260921">2026년 09월 21일</TU></TR>
+        <TR><TE ACODE="CRP_NM">(주)서울옥션</TE></TR>
+        <TR><TU AUNIT="CRP_DST" AUNITVALUE="2">코스닥상장법인</TU><TE ACODE="CRP_CD">063170</TE></TR>
+        <TR><TU AUNIT="RPT_DST" AUNITVALUE="2">변동</TU><TU AUNIT="IFR_TP" AUNITVALUE="D">개인(국내)</TU></TR>
+        <TR><TE ACODE="IFR_NM">이호재</TE><TE ACODE="IFR_NM_HJ">李皓宰</TE></TR>
+        <TR><TE ACODE="IFR_ID2">541111</TE></TR>
+        <TR><TU AUNIT="STF_RYN" AUNITVALUE="Y">등기임원</TU><TE ACODE="STF_PSM">이사</TE></TR>
+        <TR><TU AUNIT="STF_APT_DT" AUNITVALUE="20260330">2026년 03월 30일</TU><TU AUNIT="STF_RET_DT" AUNITVALUE="-">-</TU></TR>
+        <TR><TU AUNIT="MAIN_SH" AUNITVALUE="2">사실상지배주주</TU></TR>
+        <TR><TU AUNIT="AFR_PS_CPT_RT" AUNITVALUE="14.07">14.07</TU></TR>
+      </TBODY></TABLE>
+      <SPAN USERMARK="F-GL11"><세부내역 변동 정정표>주1) 테스트 주석</SPAN>
+    </SECTION-1>
+  </BODY>
+</DOCUMENT>

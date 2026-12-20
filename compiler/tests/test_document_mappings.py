@@ -131,6 +131,34 @@ def test_doc_corp_name_interpolation_is_valid() -> None:
     compile_artifacts(ontology, catalog)
 
 
+def test_when_and_ym_bizr_interpolations_are_valid() -> None:
+    ontology, catalog = _ctx()
+    catalog["mappings"]["documents"]["12020"]["emit"].extend(
+        [
+            {
+                "as": "holder_p",
+                "when": {"IFR_TP": ["D", "F"]},
+                "entity": "Person",
+                "set": {"ext_id": "${doc.corp_code}:${val.IFR_NM}:${ym.IFR_ID2}"},
+            },
+            {
+                "as": "holder_o",
+                "when": {"IFR_TP": "I"},
+                "entity": "Organization",
+                "set": {"ext_id": "I:${val.IFR_ID2}", "bizr_no": "${bizr.IFR_ID2}"},
+            },
+        ]
+    )
+    validate_document_mappings(ontology, catalog)
+
+
+def test_invalid_when_clause_is_rejected() -> None:
+    assert "when" in _bad(lambda d: d["emit"][0].update({"when": "bad"}))
+    assert "when" in _bad(lambda d: d["emit"][0].update({"when": {"lower": "D"}}))
+    assert "when" in _bad(lambda d: d["emit"][0].update({"when": {"IFR_TP": []}}))
+    assert "when" in _bad(lambda d: d["emit"][0].update({"when": {"IFR_TP": [1]}}))
+
+
 def test_compile_hydra_emits_sorted_document_mappings() -> None:
     ontology, catalog = _ctx()
     catalog["mappings"]["documents"]["00634"] = {

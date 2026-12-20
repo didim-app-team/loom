@@ -198,6 +198,18 @@ def _signature(row: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(k for k in row if k not in _ROW_META)
 
 
+def _coalesce_rows(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge duplicate physical ``id`` rows in order (non-null props overwrite)."""
+    merged: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        pid = int(row["id"])
+        if pid in merged:
+            merged[pid].update(row)
+        else:
+            merged[pid] = dict(row)
+    return list(merged.values())
+
+
 def _grouped_batches(
     name: str,
     rows: Sequence[dict[str, Any]],
@@ -207,7 +219,7 @@ def _grouped_batches(
 ) -> dict[str, ActiveMergeBatch]:
     """One batch per property signature (HydraDB rejects null/missing row fields)."""
     groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
-    for row in rows:
+    for row in _coalesce_rows(rows):
         groups.setdefault(_signature(row), []).append(row)
     out: dict[str, ActiveMergeBatch] = {}
     for n, signature in enumerate(sorted(groups), start=1):

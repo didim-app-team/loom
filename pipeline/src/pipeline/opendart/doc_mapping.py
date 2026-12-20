@@ -37,11 +37,13 @@ def _cell_text(el: ET.Element) -> str:
 
 
 _BARE_AMP = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)")
+_BARE_LT = re.compile(r"<(?=[^A-Za-z/?!])")
 
 
 def parse_filing(xml: str) -> Filing:
-    """Parse filing XML (bare ``&`` in text is escaped first). Raises ``ET.ParseError`` if still malformed."""
-    root = ET.fromstring(_BARE_AMP.sub("&amp;", xml).encode("utf-8"))
+    """Parse filing XML (bare ``&`` and non-tag ``<`` escaped first). Raises ``ET.ParseError`` if still malformed."""
+    sanitized = _BARE_LT.sub("&lt;", _BARE_AMP.sub("&amp;", xml))
+    root = ET.fromstring(sanitized.encode("utf-8"))
     name = root.find(".//DOCUMENT-NAME")
     company = root.find(".//COMPANY-NAME")
     filing = Filing(
@@ -83,6 +85,27 @@ def coerce_value(value: Any, type_name: str | None) -> Any:
     return value if isinstance(value, bool) else str(value)
 
 
+_YYYYMM = re.compile(r"^(?:19|20)\d{2}(?:0[1-9]|1[0-2])$")
+_YYMMDD = re.compile(r"^(\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
+_BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
+
+
+def _to_birth_ym(text: str) -> str | None:
+    if _YYYYMM.fullmatch(text):
+        return text
+    m = _YYMMDD.fullmatch(text)
+    if not m:
+        return None
+    yy, mm, _ = m.groups()
+    century = "20" if int(yy) < 20 else "19"
+    return f"{century}{yy}{mm}"
+
+
+def _to_bizr(text: str) -> str | None:
+    m = _BIZR.fullmatch(text)
+    return "".join(m.groups()) if m else None
+
+
 def _lookup(ref: str, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str, tuple[str, str]] | None) -> Any:
     kind, _, name = ref.partition(".")
     if kind == "doc":
@@ -90,8 +113,31 @@ def _lookup(ref: str, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str
     pair = (cells or {}).get(name) or filing.first(name)
     if pair is None:
         return None
-    text = pair[0] if kind == "val" else pair[1]
-    return None if text in _NULLS else text
+    text = pair[1] if kind == "text" else pair[0]
+    if text in _NULLS:
+        return None
+    if kind == "ym":
+        return _to_birth_ym(text)
+    if kind == "bizr":
+        return _to_bizr(text)
+    return text
+
+
+def _matches_when(
+    when: Mapping[str, Any] | None,
+    filing: Filing,
+    cells: Mapping[str, tuple[str, str]] | None,
+) -> bool:
+    if not when:
+        return True
+    for code, expected in when.items():
+        pair = (cells or {}).get(code) or filing.first(code)
+        if pair is None:
+            return False
+        allowed = {expected} if isinstance(expected, str) else set(expected)
+        if pair[0] not in allowed:
+            return False
+    return True
 
 
 def _resolve(value: Any, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str, tuple[str, str]] | None) -> Any:
@@ -145,6 +191,8 @@ def apply_document_mapping(
             else [(f"{idx}:{n}", n, cells) for n, cells in enumerate(filing.rows(each))]
         )
         for suffix, n, cells in scopes:
+            if not _matches_when(item.get("when"), filing, cells):
+                continue
             row_nodes = row_nodes_by_row.setdefault(n, {})
             entity = item.get("entity")
             if entity is not None:

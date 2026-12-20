@@ -52,7 +52,7 @@
 | 단계 | 내용 | 완료 기준 (Step → Verify) |
 |------|------|--------------------------|
 | H0 | `fetch-source`에 `list`(기간·`corp_cls`·`pblntf_ty`)와 `document.xml` ZIP 연결. 이미 받은 `rcept_no`는 건너뛰고(재개), `020`이면 중단·보존 | fixture 테스트(목록 N건→ZIP dump N건, 재실행 시 0건 추가, `020` 중단) 통과 → live 소량 1회 |
-| H1 | 결정적 층: D002·E005(코드 매핑, LLM 없음) → `mappings` 작성 → 적재. **진행: E005 매핑(해임 `DSM_*`·선임 `ELC_*`)·해석기 완료, 최근 3개월 상장사 121건 수집·적재(2026-12-20). 남음: D002** | 표본 대조(교차검산)·compiler definition 통과 → hydra 업로드 후 CQ 질의 |
+| H1 | 결정적 층: D002·E005(코드 매핑, LLM 없음) → `mappings` 작성 → 적재. **완료(2026-12-20): E005(`12020`, 해임 `DSM_*`·선임 `ELC_*`) 121건 + D002(`00634`, 임원 `OFFICER_OF` 직위·등기·선임일·퇴임일 + 주요주주 `PERSON_HOLDS_STAKE`·`HOLDS_STAKE` 역할만, 수량·비율은 puppy 정본이라 제외) 3,713건 수집·적재 완료(Hydra Active 총 7,653 노드·7,278 엣지, `pending_count=0`, 재실행 멱등 확인)** | 표본 대조(교차검산)·compiler definition 통과 → hydra 업로드 후 CQ 질의 |
 | H2 | 표 파싱 층: J004·J001·A001~A003(임원·주주·계열·감사 장). 서식별 라벨 사전 | 서식별 표본 5건 이상으로 필드 존재율 확정(3단계 "표본 부족" 해소) |
 | H3 | LLM 층: 서술 장·B001·I001 등, 관계 프롬프트 "빠짐없이", pass 자동 + review 검수 큐(`:PendingReview`) | 확대 gold 재평가(pass 정밀도 ≥0.85 목표), 방향·role 오류율 측정 |
 | H4 | 개체 통합(ER)·Active 승격·`loom` 인덱스 동기화 | `er-org-gold` 대비 Organization ER 정밀도, puppy 교차 조인(`id_keys` 병합) 확인 |

@@ -29,8 +29,60 @@ sources: []
 mappings:
   entities: {}
   relationships: {}
-  # 문서 결정적 매핑 (모양: ARCHITECTURE §3). 코드 근거: data/opendart/reports/opendart-extraction.md §3.3
+  # 문서 결정적 매핑 (모양: ARCHITECTURE §3·§4). 코드 근거: data/opendart/reports/opendart-extraction.md §3.2·§3.3
   documents:
+    "00634":    # 임원ㆍ주요주주 특정증권등 소유상황보고서 (D002). 수량·비율은 puppy 정본, 사람·회사 관계만
+      title: 임원·주요주주 소유보고
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}", stock_code: "${val.CRP_CD}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: reporter_person
+          when: {IFR_TP: [D, F]}
+          entity: Person
+          set:
+            ext_id: "${doc.corp_code}:${val.IFR_NM}:${ym.IFR_ID2}"
+            name: "${val.IFR_NM}"
+            birth_ym: "${ym.IFR_ID2}"
+        - when: {IFR_TP: [D, F], STF_RYN: [Y, N]}
+          relationship: OFFICER_OF
+          from: reporter_person
+          to: org
+          set:
+            position: "${val.STF_PSM}"
+            registered: "${val.STF_RYN}"
+            appointed_at: "${val.STF_APT_DT}"
+            resigned_at: "${val.STF_RET_DT}"
+            source: "00634"
+        - when: {IFR_TP: [D, F], MAIN_SH: ["1", "2"]}
+          relationship: PERSON_HOLDS_STAKE
+          from: reporter_person
+          to: org
+          set:
+            holder_role: "${text.MAIN_SH}"
+            as_of: "${val.RPT_REF_DT}"
+            canonical_source: D002
+        - as: reporter_org
+          when: {IFR_TP: [I, K, Y, N, O], MAIN_SH: ["1", "2"]}
+          entity: Organization
+          set:
+            ext_id: "${val.IFR_TP}:${val.IFR_ID2}"
+            name: "${val.IFR_NM}"
+            bizr_no: "${bizr.IFR_ID2}"
+        - when: {IFR_TP: [I, K, Y, N, O], MAIN_SH: ["1", "2"]}
+          relationship: HOLDS_STAKE
+          from: reporter_org
+          to: org
+          set:
+            holder_role: "${text.MAIN_SH}"
+            as_of: "${val.RPT_REF_DT}"
+            canonical_source: D002
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

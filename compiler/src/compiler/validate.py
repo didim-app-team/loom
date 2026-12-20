@@ -392,7 +392,20 @@ def validate_hosts_coverage(
 
 _DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "corp_name", "report_nm", "is_correction"})
 _INTERPOLATION = re.compile(r"\$\{([^}]*)\}")
-_CODE_REF = re.compile(r"^(val|text)\.[A-Z][A-Z0-9_]*$")
+_ACODE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_CODE_REF = re.compile(r"^(val|text|ym|bizr)\.[A-Z][A-Z0-9_]*$")
+
+
+def _validate_when(when: Any, *, path: str) -> None:
+    if when is None:
+        return
+    mapping = _require_mapping(when, path=path)
+    for code, expected in mapping.items():
+        if not isinstance(code, str) or not _ACODE.fullmatch(code):
+            raise ValueError(f"{path} key {code!r} must be an ACODE")
+        values = [expected] if isinstance(expected, str) else list(_require_list(expected, path=f"{path}[{code!r}]"))
+        if not values or any(not isinstance(v, str) or not v for v in values):
+            raise ValueError(f"{path}[{code!r}] must be a non-empty string or non-empty list of strings")
 
 
 def _validate_interpolation(value: Any, *, path: str) -> None:
@@ -443,6 +456,7 @@ def validate_document_mappings(
             if each is not None and (not isinstance(each, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", each)):
                 raise ValueError(f"{path}.each must be an ACODE like DSM_NM")
             is_row = each is not None
+            _validate_when(item.get("when"), path=f"{path}.when")
             sets = _require_mapping(item.get("set") or {}, path=f"{path}.set")
             for key, value in sets.items():
                 _validate_interpolation(value, path=f"{path}.set[{key!r}]")

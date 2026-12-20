@@ -54,16 +54,30 @@ class HydraClient:
         return json.loads(raw.decode() or "null")
 
 
-def apply_plan(client: HydraClient, plan: ActiveMergePlan) -> dict[str, int]:
-    """Execute entity batches, then relationship batches; return written row counts."""
+DEFAULT_BATCH_SIZE = 1000
+MAX_HYDRA_BATCH_ITEMS = 1024
+
+
+def apply_plan(
+    client: HydraClient,
+    plan: ActiveMergePlan,
+    *,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+) -> dict[str, int]:
+    """Execute entity batches, then relationship batches in <=1024-row chunks."""
+    if not 1 <= batch_size <= MAX_HYDRA_BATCH_ITEMS:
+        raise ValueError(f"batch_size must be in 1..{MAX_HYDRA_BATCH_ITEMS}, got {batch_size}")
     counts = {"entities": 0, "relationships": 0}
     for key, batches in (
         ("entities", plan.entity_batches),
         ("relationships", plan.relationship_batches),
     ):
         for batch in batches.values():
-            client.query(batch.cypher, batch.params)
-            counts[key] += len(batch.params["rows"])
+            rows = list(batch.params["rows"])
+            for start in range(0, len(rows), batch_size):
+                chunk = rows[start : start + batch_size]
+                client.query(batch.cypher, {**batch.params, "rows": chunk})
+                counts[key] += len(chunk)
     return counts
 
 

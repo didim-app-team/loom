@@ -23,7 +23,13 @@ from pipeline.active import (
     plan_active_merge,
 )
 from pipeline.er import ActiveCandidate, resolve_entity
-from pipeline.hydra_client import HydraClient, apply_plan, decode_rows
+from pipeline.hydra_client import (
+    DEFAULT_BATCH_SIZE,
+    MAX_HYDRA_BATCH_ITEMS,
+    HydraClient,
+    apply_plan,
+    decode_rows,
+)
 from pipeline.hydra_path import load_ingest_jsonl, run_hydra_pre_er
 from pipeline.ingest import IngestDocument
 from pipeline.paths import tenant_ontology_path, tenant_store_path
@@ -60,15 +66,28 @@ def _candidates(
     for label, wanted in names.items():
         id_keys = _entity_id_keys(label, schema)
         cols = ", ".join(f"n.{c}" for c in [*id_keys, "name"])
-        result = client.query(
-            f"MATCH (n:{label}) WHERE n.name IN $names RETURN {cols}",
-            {"names": sorted(wanted)},
-        )
-        for row in decode_rows(result):
-            props = dict(zip([*id_keys, "name"], row))
-            out.setdefault(label, []).append(
-                ActiveCandidate(id=f"{label}:{'|'.join(str(props[k]) for k in id_keys)}", label=label, properties=props)
-            )
+        ordered = sorted(wanted)
+        for start in range(0, len(ordered), DEFAULT_BATCH_SIZE):
+            chunk = ordered[start : start + DEFAULT_BATCH_SIZE]
+            skip = 0
+            while True:
+                result = client.query(
+                    f"MATCH (n:{label}) WHERE n.name IN $names RETURN {cols} ORDER BY n.id SKIP $skip LIMIT {MAX_HYDRA_BATCH_ITEMS}",
+                    {"names": chunk, "skip": skip},
+                )
+                rows = decode_rows(result)
+                for row in rows:
+                    props = dict(zip([*id_keys, "name"], row))
+                    out.setdefault(label, []).append(
+                        ActiveCandidate(
+                            id=f"{label}:{'|'.join(str(props[k]) for k in id_keys)}",
+                            label=label,
+                            properties=props,
+                        )
+                    )
+                if len(rows) < MAX_HYDRA_BATCH_ITEMS:
+                    break
+                skip += MAX_HYDRA_BATCH_ITEMS
     return out
 
 
