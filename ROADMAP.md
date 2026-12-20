@@ -43,6 +43,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-20 | PG 정형 원천의 임원·지분·공시(G4~G6)와 지분변동 이벤트는 **puppy**가 호스팅: `corp_profile`·`exec_stock`·`major_stock` 위 일반 view(`pipeline.opendart.graph_views`). `Filing`·`CorporateEvent`·지분 엣지는 hydra(문서 추출)와 중복 호스팅 — 조회 시 `id_keys` 병합(§1.14) | tenants/dart/stores/puppy/docs/graph-views.md |
 | 2026-12-20 | puppy `Organization` 원천을 `corp_master` 직접 → **`dart.organization_v`**(`corp_master` + `corp_profile` LEFT JOIN, G1 속성 정규화)로 변경 — CQ-31(업종·시장 비교)이 `induty_code`·`org_kind`를 요구. 개황 수집은 상장사 → 재무 보유사 → 나머지 순 | tenants/dart/stores/puppy/docs/graph-views.md |
 | 2026-12-20 | dart 재무(`fs_*`)는 **집계/상세 분리**: 집계=재무제표 1장 노드(손익·재무상태·현금흐름별, 주요 계정=속성, 값은 보고된 합계 행 그대로; 원천=파이프라인이 갱신하는 materialized view), 상세=재무 1행 노드(`fs_*` 원본+적재 시 `line_id`). `Organization –REPORTED→ 집계 –HAS_LINE→ 상세`, puppy 매핑. 속성 확정은 온톨로지 반영 시 | data/opendart/reports/opendart-db.md |
+| 2026-12-20 | **문서 매핑 모양 확정**: hydra `catalog.yaml` `mappings.documents.<ACODE>.emit[]`(엔티티·관계 항목, `each` 행 반복, `${doc/val/text}` 보간). compiler는 검증 후 별도 산출물 `document_mappings`로 발행(`extract_schema`와 분리). 표 파서 서식은 H2에서 확장 | ARCHITECTURE §3·§4 |
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
 | 2026-12-18 | MCP 페더레이션 세부: 조인·시드 = `id_keys` 속성 맵(`search_entities.keys`; `id` 문자열 파싱 조인 금지) · 중간행 상한 초과 = `intermediate_limit_exceeded`(부분 결과 없음) · 예약 params(`store_id`/`bindings`/`tenant_id`) = `reserved_param` · filters+query → query 드롭, `eq` 외 = `unsupported_filter_operator` · OPTIONAL = left bind join · descriptors에 `id_keys`/properties/관계 endpoint 포함 | mcp/DESIGN §6–§9 · pipeline/DESIGN MCP 소비 계약 |
 | 2026-12-18 | MCP Cypher: **① loom Core IR** (MATCH/WHERE/WITH/RETURN 중심 + 명시적 reject)로 분할·병합·unparse 계약 먼저; ANTLR/Scala front-end 비기본. **②** DART·테넌트 쿼리셋에서 미지원 비율↑ 또는 파서 지연 병목 시 Rust 파서+PyO3. **③** MCP 전체 Rust는 M8 이후 안정화 단계에서만 검토 | mcp/DESIGN §2.1 · M8 |
@@ -237,7 +238,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - `skills/ontology-authoring` · `store-catalog-authoring` 범위·형태 (입력원, 검증을 CI/compiler로 승격할지)
 - Action 레이어 세부 정책 (고위험 액션 승인/`dry_run` 정책, 실행 전 그래프 엔티티 존재 검증 여부)
 - ② 전환의 수치 임계(미지원 % · p95 파서 ms) — 쿼리셋 확보 후 결정 로그로 옮김
-- **문서 매핑의 모양**(`catalog.yaml` `mappings` 아래 키 구조)과 **compiler 산출물**(`extract_schema`에 싣는지 별도 산출물인지) — 위치는 결정(로그 2026-12-18). `skills/unstructured-ontology-extraction` 3단계 매핑 초안(`data/opendart/reports/opendart-extraction.md`)으로 모양을 정한 뒤 compiler 스펙에 반영 ([ARCHITECTURE.md](ARCHITECTURE.md) §4)
+- ~~문서 매핑의 모양과 compiler 산출물~~ → 결정 로그 (2026-12-20)
 - **추출 근거 필드**(`evidence_quote`·`chunk_id`)를 추출 payload에 넣을지 — 인용 게이트의 전제 ([ARCHITECTURE.md](ARCHITECTURE.md) §5.3)
 
 ---

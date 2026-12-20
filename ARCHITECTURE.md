@@ -152,6 +152,7 @@ mappings:
 |--------|------|--------|
 | `extract_schema` | 스토어 `backend: hydra` | Pipeline 추출·분류 |
 | `hydra_load_templates` | 스토어 `backend: hydra` | Pipeline MERGE (`store_id`·임의 `id_keys` 바인딩) |
+| `document_mappings` | hydra이고 `mappings.documents`가 있을 때 | Pipeline 문서 결정적 추출(§3) |
 | `puppy_schema.json` | 스토어 `backend: puppy` | Pipeline 배포 / PuppyGraph |
 | `mcp_tool_descriptors` | 테넌트 단위(항상) | MCP (허용 타입·도구·스토어 목록/`hosts`·타입별 `id_keys`/properties·관계 endpoint) |
 
@@ -160,7 +161,25 @@ compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스
 
 **로드·compile (M6):** `compiler.load.load_tenant`가 `ontology.yaml` + `stores/*/catalog.yaml`을 읽고, store `ontology_version` ≠ SSOT이면 실패한다. `compiler.validate.validate_ontology`가 이름 정규식·예약어·`id_keys`/`filterable` 불변을 검사한다. `validate_store_hosts` / `validate_hosts_coverage`가 `hosts` ⊆ 온톨로지·관계 엔드포인트·전 타입 ≥1 스토어·Puppy 호스팅 타입 mappings를 검사한다. `compiler.compile.compile_tenant`가 스토어별 산출물(`store_id`·`backend`)과 테넌트 `mcp_tool_descriptors`(`stores[]`·`hosts`·`entities`/`relationships` detail)를 발행한다. Hydra `extract_schema` 범위는 스토어 `hosts`(타입·속성 키 정렬로 결정적). MERGE Cypher는 `$store_id` 바인딩. golden/pytest = `compiler/tests/goldens` (`demo`/`dart` `compile_tenant` + 복합 `id_keys` artifacts).
 
-**결정(2026-12-18):** 문서 원천의 결정적 매핑(서식·의미 코드·표 열 → 속성)은 Hydra 스토어 `catalog.yaml`의 `mappings`에 둔다(Puppy `mappings`는 테이블 매핑으로 그대로). **열린 질문:** `mappings` 아래 키 구조와 compiler 산출물(`extract_schema` 포함 여부)은 [ROADMAP.md](ROADMAP.md) 미결정.
+**결정(2026-12-18, 모양 2026-12-20):** 문서 원천의 결정적 매핑(서식·의미 코드·표 열 → 속성)은 Hydra 스토어 `catalog.yaml`의 `mappings.documents`에 둔다(Puppy `mappings`는 테이블 매핑으로 그대로). 키 = `DOCUMENT-NAME@ACODE`(서식 코드, 문자열). 값 = 문서 1건이 만드는 노드·엣지 목록 `emit`:
+
+```yaml
+mappings:
+  documents:
+    "12020":
+      title: 독립이사 선임·해임·중도퇴임
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}"}}
+        - {as: person, each: DSM_NM, entity: Person,
+           set: {ext_id: "${doc.corp_code}:${val.DSM_NM}:${val.DSM_BTH}", name: "${val.DSM_NM}"}}
+        - {each: DSM_NM, relationship: OFFICER_OF, from: person, to: org,
+           set: {position: 독립이사, resigned_at: "${val.TRM_END_DT}"}}
+```
+
+- 항목은 `entity` 또는 `relationship` 중 하나. `set` 키 ⊆ 온톨로지 속성(엔티티는 `id_keys` 전부 필수). 엣지의 `from`/`to`는 앞선 항목의 `as` 이름이고 타입이 관계 끝점과 같아야 한다. 타입은 스토어 `hosts` 안에 있어야 한다.
+- `each: <CODE>`는 그 코드를 가진 표 행(`TR`)마다 1회 생성. 없으면 문서당 1회. 행 항목은 문서 항목을 참조할 수 있고 반대는 안 된다.
+- 값은 문자열 보간 `${doc.<필드>}`(`rcept_no`·`rcept_dt`·`corp_code`·`report_nm`·`is_correction`) · `${val.<CODE>}`(셀 `AUNITVALUE`, 없으면 표시 텍스트) · `${text.<CODE>}`(표시 텍스트). 값이 `-`·빈값이면 null이고, 문자열 중간 null이면 전체 null. 변환은 대상 속성 타입(`float` 쉼표 제거, `bool` Y/N)을 따르고 id 키가 null이면 그 항목은 건너뛴다. 표에 없는 코드는 추측하지 않는다.
+- compiler는 이 규칙을 검증하고 hydra 산출물 `document_mappings`(서식 코드 정렬)로 내보낸다. Pipeline이 이를 읽어 `fields` 행을 만든다. 표 파서가 필요한 서식(코드 없음)의 모양은 H2에서 확장한다.
 
 ## 5. Stage1 Pipeline 인터페이스
 

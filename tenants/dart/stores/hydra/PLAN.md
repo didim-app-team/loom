@@ -66,4 +66,4 @@
 | 수집 범위 | 상장사(`corp_cls` Y·K·N) · 최근 3개월 · 순위 1~7 서식 → 이후 확대 | `list.json`은 `corp_code` 없이 3개월 제한. 호출 한도(일 20,000)를 puppy 수집과 나눠 씀 |
 | LLM 모델 | 로컬 `qwen4:35b-a3b-nvfp4`(gold 평가 모델) 유지. `gemma4:e2b-mlx`는 품질 미달 | 청크당 약 16초 → 1만 청크 약 45시간. 범위·샘플링 상한 필요 |
 | 중복 호스팅 | D002·D001은 puppy 정형 뷰가 정본, hydra는 원문 확인·`AMENDS` 등 문서 고유 관계만 | 같은 지분 사실이 양 스토어에 이중 집계되는 것을 방지(`canonical_source` 규칙) |
-| `mappings` 모양 | 3.8 후보(`서식→장→코드→필드`)로 H1에서 확정 | ROADMAP 미결정 항목 |
+| `mappings` 모양 | **확정(2026-12-20)**: `mappings.documents.<ACODE>.emit[]` — ARCHITECTURE §3. `12020` 작성 완료, Pipeline 해석기는 다음 | ROADMAP 결정 로그 |

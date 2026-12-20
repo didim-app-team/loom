@@ -12,7 +12,7 @@
 | `PLAN.md` | 범위·순서·검증 |
 | `tenants/dart/ontology.yaml` | 테넌트 논리 정본 (SSOT; 이 폴더에 두지 않음) |
 
-`catalog.yaml`의 `sources`는 Puppy용이라 hydra에서는 비워 둔다. `mappings`는 Puppy의 테이블 매핑 용도가 아니라 **문서 서식·의미 코드 → 속성 매핑**을 담는 자리다(결정 2026-12-18, [ROADMAP.md](../../../../ROADMAP.md)). 아직 비어 있다. 초안은 `skills/unstructured-ontology-extraction` 3단계 산출물.  
+`catalog.yaml`의 `sources`는 Puppy용이라 hydra에서는 비워 둔다. `mappings`는 Puppy의 테이블 매핑 용도가 아니라 **문서 서식·의미 코드 → 속성 매핑**을 담는 자리다(결정 2026-12-18, [ROADMAP.md](../../../../ROADMAP.md)). `documents.<ACODE>.emit[]`로 채운다(모양: [ARCHITECTURE.md](../../../../ARCHITECTURE.md) §3). 현재 `12020`(E005)만 작성했다. 초안은 `skills/unstructured-ontology-extraction` 3단계 산출물.  
 `tenants/demo/`는 단일 hydra store 스모크용.
 
 저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).

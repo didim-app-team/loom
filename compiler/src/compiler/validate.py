@@ -388,3 +388,105 @@ def validate_hosts_coverage(
             "hosts coverage incomplete — ontology types with no hosting store: "
             + "; ".join(parts)
         )
+
+
+_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "report_nm", "is_correction"})
+_INTERPOLATION = re.compile(r"\$\{([^}]*)\}")
+_CODE_REF = re.compile(r"^(val|text)\.[A-Z][A-Z0-9_]*$")
+
+
+def _validate_interpolation(value: Any, *, path: str) -> None:
+    if not isinstance(value, str):
+        return
+    if value.count("${") != len(_INTERPOLATION.findall(value)):
+        raise ValueError(f"{path} has an unterminated ${{ in {value!r}")
+    for ref in _INTERPOLATION.findall(value):
+        if ref.startswith("doc."):
+            ok = ref[4:] in _DOC_FIELDS
+        else:
+            ok = bool(_CODE_REF.fullmatch(ref))
+        if not ok:
+            raise ValueError(f"{path} unknown reference ${{{ref}}}")
+
+
+def validate_document_mappings(
+    ontology: Mapping[str, Any],
+    catalog: Mapping[str, Any],
+) -> None:
+    """Hydra ``mappings.documents`` (ARCHITECTURE §3): emit items ⊆ ontology ∩ hosts."""
+    mappings = catalog.get("mappings")
+    documents = mappings.get("documents") if isinstance(mappings, Mapping) else None
+    if documents is None:
+        return
+    documents = _require_mapping(documents, path="mappings.documents")
+    _, _, entity_index, relationship_index = _ontology_type_names(ontology)
+    hosts_raw = catalog.get("hosts")
+    hosts = _require_mapping(hosts_raw, path="hosts") if hosts_raw is not None else {}
+    hosted_entities = set(_hosts_name_list(hosts, "entities"))
+    hosted_relationships = set(_hosts_name_list(hosts, "relationships"))
+
+    for form, spec in documents.items():
+        base = f"mappings.documents[{form!r}]"
+        if not isinstance(form, str) or not form:
+            raise ValueError("mappings.documents keys must be non-empty strings")
+        emit = _require_list(_require_mapping(spec, path=base).get("emit"), path=f"{base}.emit")
+        if not emit:
+            raise ValueError(f"{base}.emit must be non-empty")
+        declared: dict[str, tuple[str, bool]] = {}  # as -> (entity, is_row)
+        for i, item in enumerate(emit):
+            path = f"{base}.emit[{i}]"
+            item = _require_mapping(item, path=path)
+            entity, relationship = item.get("entity"), item.get("relationship")
+            if (entity is None) == (relationship is None):
+                raise ValueError(f"{path} needs exactly one of entity / relationship")
+            each = item.get("each")
+            if each is not None and (not isinstance(each, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", each)):
+                raise ValueError(f"{path}.each must be an ACODE like DSM_NM")
+            is_row = each is not None
+            sets = _require_mapping(item.get("set") or {}, path=f"{path}.set")
+            for key, value in sets.items():
+                _validate_interpolation(value, path=f"{path}.set[{key!r}]")
+
+            if entity is not None:
+                if entity not in entity_index:
+                    raise ValueError(f"{path}.entity {entity!r} is not in ontology entities")
+                if entity not in hosted_entities:
+                    raise ValueError(f"{path}.entity {entity!r} is not in store hosts.entities")
+                props = {p["name"] for p in entity_index[entity].get("properties") or []}
+                for key in sets:
+                    if key not in props:
+                        raise ValueError(f"{path}.set key {key!r} is not a property of {entity}")
+                for key in entity_index[entity].get("id_keys") or []:
+                    if key not in sets:
+                        raise ValueError(f"{path}.set missing id_keys entry {key!r} of {entity}")
+                name = item.get("as")
+                if name is not None:
+                    if not isinstance(name, str) or not name:
+                        raise ValueError(f"{path}.as must be a non-empty string")
+                    if name in declared:
+                        raise ValueError(f"{path}.as duplicate name {name!r}")
+                    declared[name] = (entity, is_row)
+                continue
+
+            if relationship not in relationship_index:
+                raise ValueError(f"{path}.relationship {relationship!r} is not in ontology relationships")
+            if relationship not in hosted_relationships:
+                raise ValueError(f"{path}.relationship {relationship!r} is not in store hosts.relationships")
+            rel = relationship_index[relationship]
+            props = {p["name"] for p in rel.get("properties") or []}
+            for key in sets:
+                if key not in props:
+                    raise ValueError(f"{path}.set key {key!r} is not a property of {relationship}")
+            for end, expected in (("from", rel.get("from")), ("to", rel.get("to"))):
+                ref = item.get(end)
+                if ref not in declared:
+                    raise ValueError(f"{path}.{end} {ref!r} is not an earlier emit `as` name")
+                ref_entity, ref_row = declared[ref]
+                if ref_entity != expected:
+                    raise ValueError(
+                        f"{path}.{end} {ref!r} is {ref_entity}, but {relationship} needs {expected}"
+                    )
+                if ref_row and not is_row:
+                    raise ValueError(
+                        f"{path}.{end} {ref!r} is a row item (each); the referencing item needs each too"
+                    )

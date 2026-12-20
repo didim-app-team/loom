@@ -15,6 +15,7 @@ from compiler.artifacts import (
 )
 from compiler.load import TenantInputs
 from compiler.validate import (
+    validate_document_mappings,
     validate_hosts_coverage,
     validate_ontology,
     validate_store_hosts,
@@ -202,11 +203,23 @@ def compile_artifacts(
         relationships=relationship_detail,
     )
 
-    return {
+    artifacts: dict[str, dict[str, Any]] = {
         "extract_schema": schema,
         "hydra_load_templates": templates,
         "mcp_tool_descriptors": mcp,
     }
+    mappings = catalog.get("mappings")
+    documents = mappings.get("documents") if isinstance(mappings, dict) else None
+    if documents:
+        validate_document_mappings(ontology, catalog)
+        artifacts["document_mappings"] = {
+            "ontology_version": ontology_version,
+            "store_id": store_id,
+            "backend": backend,
+            "tenant_id": tenant_id,
+            "documents": {form: documents[form] for form in sorted(documents)},
+        }
+    return artifacts
 
 
 def compile_tenant(inputs: TenantInputs) -> dict[str, Any]:

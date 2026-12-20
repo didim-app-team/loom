@@ -38,6 +38,7 @@
   - `hosts.entities` / `hosts.relationships` ⊆ 온톨로지 타입.
   - 관계를 호스팅하는 스토어는 그 관계의 `from`/`to` entity도 호스팅.
   - 온톨로지 모든 entity·relationship은 최소 1개 스토어에 호스팅 (런타임 `coverage_miss` 사전 차단).
+- Hydra `mappings.documents`: `emit` 항목은 `entity`·`relationship` 중 하나, 타입 ⊆ `hosts`, `set` 키 ⊆ 속성(엔티티는 `id_keys` 포함), 관계 `from`/`to`는 앞선 `as`이고 끝점 타입 일치, `${…}`는 `doc.*`(고정 필드)·`val.<CODE>`·`text.<CODE>`만, 행 항목(`each`)은 문서 항목만 참조 가능 (`validate_document_mappings`).
 - Puppy: 호스팅한 타입마다 mappings 존재; mappings 논리 키 = 온톨로지 속성명; `id_keys` ⊆ fields keys; 관계 `from_fields`/`to_fields` ⊇ 양 끝 `id_keys`.
 
 ## 산출물 (To-Be)
@@ -62,6 +63,10 @@ SET n += row.keys, n += row.properties, n.store_id = $store_id
 `row.keys`(온톨로지 `id_keys`)와 `row.properties`(적재 props)를 **그래프 속성**으로 기록한다. MCP exact/bind 전제.
 
 `PendingReview`: `MERGE (p:PendingReview {fingerprint, store_id})`.
+
+### 2b. `document_mappings` (hydra 스토어, 선택)
+
+`catalog.mappings.documents`를 검증한 뒤 서식 코드 순으로 정렬해 `{ontology_version, store_id, backend, documents: {<ACODE>: {title, emit[]}}}`로 낸다. 없으면 산출물을 만들지 않는다. 모양: [ARCHITECTURE.md](../ARCHITECTURE.md) §3.
 
 ### 3. `puppy_schema.json` (puppy 스토어)
 

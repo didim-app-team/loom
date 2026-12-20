@@ -29,3 +29,46 @@ sources: []
 mappings:
   entities: {}
   relationships: {}
+  # 문서 결정적 매핑 (모양: ARCHITECTURE §3). 코드 근거: data/opendart/reports/opendart-extraction.md §3.3
+  documents:
+    "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 표본에는 해임 행만 있어 선임 행 코드는 미확인
+      title: 독립이사 선임·해임·중도퇴임
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "독립이사변경|${doc.corp_code}|${val.OSM_290_DT}"
+            name: 독립이사 변경
+            kind: 독립이사변경
+            event_date: "${val.OSM_290_DT}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - as: person
+          each: DSM_NM
+          entity: Person
+          set:
+            ext_id: "${doc.corp_code}:${val.DSM_NM}:${val.DSM_BTH}"
+            name: "${val.DSM_NM}"
+            birth_ym: "${val.DSM_BTH}"
+            sex: "${text.DSM_SEX}"
+        - each: DSM_NM
+          relationship: OFFICER_OF
+          from: person
+          to: org
+          set:
+            position: 독립이사
+            appointed_at: "${val.TRM_BGN_DT}"
+            resigned_at: "${val.TRM_END_DT}"
+            reason: "${text.DSM_RSN}"
+            status: 전직
+            source: "12020"
+        - {each: DSM_NM, relationship: PERSON_PARTICIPATES_IN, from: person, to: event, set: {role: 안건대상}}
