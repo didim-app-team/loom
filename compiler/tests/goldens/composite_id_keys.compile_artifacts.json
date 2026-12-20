@@ -57,12 +57,12 @@
     "store_id": "hydra",
     "templates": {
       "entities": {
-        "OrgUnit": "UNWIND $rows AS row\nMERGE (n:OrgUnit {store_id: $store_id, org_code: row.keys.org_code, code: row.keys.code})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-        "Person": "UNWIND $rows AS row\nMERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id"
+        "OrgUnit": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:OrgUnit, n.store_id = row.store_id, n.code = row.code, n.label = row.label, n.org_code = row.org_code",
+        "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name"
       },
       "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
       "relationships": {
-        "MEMBER_OF": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:OrgUnit {store_id: $store_id, org_code: row.to_keys.org_code, code: row.to_keys.code})\nMERGE (a)-[r:MEMBER_OF]->(b)\nSET r += row.properties, r.store_id = $store_id"
+        "MEMBER_OF": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:OrgUnit {id: row.to_id})\nMERGE (a)-[r:MEMBER_OF {id: row.id}]->(b)\nSET r.store_id = row.store_id"
       }
     },
     "tenant_id": "fixture"

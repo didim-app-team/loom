@@ -52,17 +52,24 @@
 
 ### 2. `hydra_load_templates` (hydra 스토어)
 
-임의 `id_keys`(복합 포함)와 **`store_id`** 바인딩.
+HydraDB v0.6.0은 정수 `id`로만 노드를 식별한다([ARCHITECTURE.md](../ARCHITECTURE.md) §4 「Hydra 물리 식별」). 논리 키(`store_id`·`id_keys`)는 속성으로 저장하고 물리 `id`는 `compiler.id_keys.physical_id`(blake2b-64, 0 ≤ id < 2^63)로 만든다: 노드 `H(store_id, Label, id_keys 값…)`, 엣지 `H(store_id, REL, from.id, to.id)`. 행은 평탄 맵(`id`·`store_id`·속성…, 엣지는 `from_id`·`to_id`)이고 null·누락 필드가 없어야 한다.
 
 ```text
 UNWIND $rows AS row
-MERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})
-SET n += row.keys, n += row.properties, n.store_id = $store_id
+MERGE (n {id: row.id})
+SET n:Person, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name
 ```
 
-`row.keys`(온톨로지 `id_keys`)와 `row.properties`(적재 props)를 **그래프 속성**으로 기록한다. MCP exact/bind 전제.
+```text
+UNWIND $rows AS row
+MATCH (a:Person {id: row.from_id}), (b:Organization {id: row.to_id})
+MERGE (a)-[r:OFFICER_OF {id: row.id}]->(b)
+SET r.store_id = row.store_id, r.position = row.position
+```
 
-`PendingReview`: `MERGE (p:PendingReview {fingerprint, store_id})`.
+산출물의 템플릿은 타입의 **전체 속성** 기준이다. 실제 적재 때 Pipeline이 행의 속성 집합(signature)별로 같은 함수(`node_merge_template(label, props)` / `relationship_merge_template(rel, from_label, to_label, props)`)로 문장을 만든다(엔진이 누락·null 필드를 거부하므로). `$store_id`는 SET에 쓸 수 없어 행에 싣는다.
+
+`PendingReview`: `MERGE (p:PendingReview {fingerprint, store_id})` — **미이관**(HydraDB에서 실행 불가; 같은 정수 `id` 방식으로 옮길 때까지 템플릿만 유지).
 
 ### 2b. `document_mappings` (hydra 스토어, 선택)
 

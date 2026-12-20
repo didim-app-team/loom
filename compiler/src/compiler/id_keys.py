@@ -1,43 +1,64 @@
-"""Arbitrary/composite ``id_keys`` → Hydra Cypher parameter bindings.
+"""Hydra 정수 id 어댑터: 논리 ``store_id``+``id_keys`` → 물리 정수 ``id`` · MERGE 템플릿.
 
-See compiler/DESIGN.md ``hydra_load_templates``:
-노드 MERGE 키 = ``store_id`` + 모든 ``id_keys`` (``row.keys.<name>``).
-관계 from/to 키는 ``row.from_keys`` / ``row.to_keys``.
+HydraDB(v0.6.0)는 노드를 정수 ``id``로만 식별한다 (ARCHITECTURE §4 「Hydra 물리 식별」).
+논리 키는 속성으로 저장하고, ``id``는 안정 해시다. 템플릿은 평탄 행
+(``id``·``store_id``·속성…, 엣지는 ``from_id``·``to_id``)을 읽는다.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import hashlib
+from collections.abc import Mapping, Sequence
+
+_SEP = "\x1f"
 
 
-def merge_map_props(
+def physical_id(*parts: str) -> int:
+    """Stable 63-bit id from string parts (blake2b-64, sign bit cleared)."""
+    if not parts:
+        raise ValueError("physical_id needs at least one part")
+    digest = hashlib.blake2b(_SEP.join(parts).encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "big") & 0x7FFF_FFFF_FFFF_FFFF
+
+
+def entity_physical_id(
+    store_id: str,
+    label: str,
     id_keys: Sequence[str],
-    *,
-    keys_path: str = "row.keys",
-) -> str:
-    """Cypher map fragment: ``store_id`` + each id key bound from ``keys_path``."""
+    keys: Mapping[str, object],
+) -> int:
+    """Node id = H(store_id, label, id_keys values in id_keys order)."""
     if not id_keys:
         raise ValueError("id_keys must be a non-empty sequence")
-    parts = ["store_id: $store_id"]
+    values: list[str] = []
     for name in id_keys:
+        if name not in keys or keys[name] is None:
+            raise ValueError(f"missing id_keys entry {name!r} for {label}")
+        values.append(str(keys[name]))
+    return physical_id(store_id, label, *values)
+
+
+def relationship_physical_id(store_id: str, rel_type: str, from_id: int, to_id: int) -> int:
+    """Edge id = H(store_id, rel_type, from.id, to.id) — unique per (type, from, to)."""
+    return physical_id(store_id, rel_type, str(from_id), str(to_id))
+
+
+def _set_clause(prefix: str, props: Sequence[str]) -> list[str]:
+    out = [f"{prefix}.store_id = row.store_id"]
+    for name in props:
         if not name or not isinstance(name, str):
-            raise ValueError(f"invalid id_keys entry: {name!r}")
-        parts.append(f"{name}: {keys_path}.{name}")
-    return ", ".join(parts)
+            raise ValueError(f"invalid property name: {name!r}")
+        if name != "store_id":
+            out.append(f"{prefix}.{name} = row.{name}")
+    return out
 
 
-def node_merge_template(label: str, id_keys: Sequence[str]) -> str:
-    """UNWIND/MERGE/SET template for one entity label with arbitrary id_keys.
-
-    ``SET`` writes ``row.keys`` (id_keys) and ``row.properties`` (load props) as
-    graph attributes so MCP exact/bind can filter without reading ``loom.nodes``.
-    """
-    props = merge_map_props(id_keys, keys_path="row.keys")
-    return (
-        f"UNWIND $rows AS row\n"
-        f"MERGE (n:{label} {{{props}}})\n"
-        f"SET n += row.keys, n += row.properties, n.store_id = $store_id"
-    )
+def node_merge_template(label: str, props: Sequence[str]) -> str:
+    """Batch node upsert. ``props`` = id_keys + load props present in every row."""
+    if not props:
+        raise ValueError("props must be a non-empty sequence")
+    sets = ", ".join([f"n:{label}", *_set_clause("n", props)])
+    return f"UNWIND $rows AS row\nMERGE (n {{id: row.id}})\nSET {sets}"
 
 
 def relationship_merge_template(
@@ -45,18 +66,15 @@ def relationship_merge_template(
     *,
     from_label: str,
     to_label: str,
-    from_id_keys: Sequence[str],
-    to_id_keys: Sequence[str],
+    props: Sequence[str],
 ) -> str:
-    """MATCH endpoints by their id_keys, then MERGE the relationship edge."""
-    from_props = merge_map_props(from_id_keys, keys_path="row.from_keys")
-    to_props = merge_map_props(to_id_keys, keys_path="row.to_keys")
+    """Batch edge upsert between labelled endpoints matched by physical id."""
+    sets = ", ".join(_set_clause("r", props))
     return (
         f"UNWIND $rows AS row\n"
-        f"MATCH (a:{from_label} {{{from_props}}})\n"
-        f"MATCH (b:{to_label} {{{to_props}}})\n"
-        f"MERGE (a)-[r:{rel_type}]->(b)\n"
-        f"SET r += row.properties, r.store_id = $store_id"
+        f"MATCH (a:{from_label} {{id: row.from_id}}), (b:{to_label} {{id: row.to_id}})\n"
+        f"MERGE (a)-[r:{rel_type} {{id: row.id}}]->(b)\n"
+        f"SET {sets}"
     )
 
 

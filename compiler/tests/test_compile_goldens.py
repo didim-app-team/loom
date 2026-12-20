@@ -30,7 +30,7 @@ def test_demo_compile_tenant_matches_golden() -> None:
     person = out["stores"]["hydra"]["hydra_load_templates"]["templates"]["entities"][
         "Person"
     ]
-    assert "$store_id" in person
+    assert "n.store_id = row.store_id" in person
     assert "$tenant_id" not in person
 
 
@@ -92,5 +92,6 @@ def test_composite_id_keys_compile_artifacts_matches_golden() -> None:
     out = compile_artifacts(ontology, catalog)
     _assert_matches_golden(out, "composite_id_keys.compile_artifacts.json")
     org = out["hydra_load_templates"]["templates"]["entities"]["OrgUnit"]
-    assert "store_id: $store_id, org_code: row.keys.org_code, code: row.keys.code" in org
+    assert "MERGE (n {id: row.id})" in org
+    assert "n.org_code = row.org_code" in org and "n.code = row.code" in org
     assert "tenant_id" not in org

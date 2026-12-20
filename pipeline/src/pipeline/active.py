@@ -10,6 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
+from compiler.id_keys import (
+    entity_physical_id,
+    node_merge_template,
+    relationship_merge_template,
+    relationship_physical_id,
+)
 from pipeline.index_sync import IndexSyncCursor, IndexSyncResult, apply_index_sync
 from pipeline.loom_index import IndexRecord, entity_stable_id
 from pipeline.types import BatchMeta
@@ -144,33 +150,76 @@ def _entity_row(
     confirmed: ConfirmedActive,
     *,
     schema: Mapping[str, Any],
+    store_id: str,
 ) -> dict[str, Any]:
+    """Flat Hydra row: physical ``id`` + ``store_id`` + id_keys + ontology load props.
+
+    Graph attributes are limited to declared props so MCP exact/bind can filter on them.
+    """
     from pipeline.loom_index import entity_graph_props
 
     props = dict(confirmed.entity.get("properties") or {})
     label = str(confirmed.entity["type"])
     keys = _keys_from_properties(label, props, schema=schema)
-    # Graph SET payload = id_keys + ontology load props only (MCP exact/bind).
-    return {
-        "keys": keys,
-        "properties": entity_graph_props(label, props, schema=schema),
+    row: dict[str, Any] = {
+        "id": entity_physical_id(store_id, label, _entity_id_keys(label, schema), keys),
+        "store_id": store_id,
     }
+    row.update(entity_graph_props(label, props, schema=schema))
+    return row
 
 
 def _relationship_row(
     rel: Mapping[str, Any],
     *,
     schema: Mapping[str, Any],
+    store_id: str,
 ) -> dict[str, Any]:
     from_type = str(rel["from_type"])
     to_type = str(rel["to_type"])
     from_keys = _keys_from_properties(from_type, dict(rel.get("from_keys") or {}), schema=schema)
     to_keys = _keys_from_properties(to_type, dict(rel.get("to_keys") or {}), schema=schema)
-    return {
-        "from_keys": from_keys,
-        "to_keys": to_keys,
-        "properties": dict(rel.get("properties") or {}),
+    from_id = entity_physical_id(store_id, from_type, _entity_id_keys(from_type, schema), from_keys)
+    to_id = entity_physical_id(store_id, to_type, _entity_id_keys(to_type, schema), to_keys)
+    row: dict[str, Any] = {
+        "id": relationship_physical_id(store_id, str(rel["type"]), from_id, to_id),
+        "from_id": from_id,
+        "to_id": to_id,
+        "store_id": store_id,
     }
+    row.update({k: v for k, v in dict(rel.get("properties") or {}).items() if v is not None})
+    return row
+
+
+_ROW_META = frozenset({"id", "from_id", "to_id", "store_id"})
+
+
+def _signature(row: Mapping[str, Any]) -> tuple[str, ...]:
+    return tuple(k for k in row if k not in _ROW_META)
+
+
+def _grouped_batches(
+    name: str,
+    rows: Sequence[dict[str, Any]],
+    *,
+    kind: str,
+    cypher_for: Callable[[tuple[str, ...]], str],
+) -> dict[str, ActiveMergeBatch]:
+    """One batch per property signature (HydraDB rejects null/missing row fields)."""
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for row in rows:
+        groups.setdefault(_signature(row), []).append(row)
+    out: dict[str, ActiveMergeBatch] = {}
+    for n, signature in enumerate(sorted(groups), start=1):
+        key = name if len(groups) == 1 else f"{name}#{n}"
+        out[key] = ActiveMergeBatch(
+            label=name,
+            cypher=cypher_for(signature),
+            params={"rows": groups[signature]},
+            storage=STORAGE_HYDRA_ACTIVE,
+            kind=kind,
+        )
+    return out
 
 
 def plan_active_merge(
@@ -200,17 +249,20 @@ def plan_active_merge(
         label = str(item.entity["type"])
         if label not in entity_tmpls:
             raise ActiveLoadError(f"missing hydra_load_templates entity for {label!r}")
-        by_label.setdefault(label, []).append(_entity_row(item, schema=schema))
+        by_label.setdefault(label, []).append(
+            _entity_row(item, schema=schema, store_id=meta.store_id)
+        )
         confirmed_ids.append(item.entity_id)
 
     entity_batches: dict[str, ActiveMergeBatch] = {}
     for label, rows in by_label.items():
-        entity_batches[label] = ActiveMergeBatch(
-            label=label,
-            cypher=str(entity_tmpls[label]),
-            params={"store_id": meta.store_id, "rows": rows},
-            storage=STORAGE_HYDRA_ACTIVE,
-            kind="entity",
+        entity_batches.update(
+            _grouped_batches(
+                label,
+                rows,
+                kind="entity",
+                cypher_for=lambda sig, label=label: node_merge_template(label, sig),
+            )
         )
 
     confirmed_key_set = {
@@ -248,16 +300,23 @@ def plan_active_merge(
             raise ActiveLoadError(
                 f"relationship {rel_type!r} endpoints must both be in confirmed set"
             )
-        by_rel.setdefault(rel_type, []).append(_relationship_row(rel, schema=schema))
+        by_rel.setdefault(rel_type, []).append(
+            _relationship_row(rel, schema=schema, store_id=meta.store_id)
+        )
 
     relationship_batches: dict[str, ActiveMergeBatch] = {}
     for rel_type, rows in by_rel.items():
-        relationship_batches[rel_type] = ActiveMergeBatch(
-            label=rel_type,
-            cypher=str(rel_tmpls[rel_type]),
-            params={"store_id": meta.store_id, "rows": rows},
-            storage=STORAGE_HYDRA_ACTIVE,
-            kind="relationship",
+        ends = {(r["from_type"], r["to_type"]) for r in relationships if r["type"] == rel_type}
+        (from_label, to_label), = ends
+        relationship_batches.update(
+            _grouped_batches(
+                rel_type,
+                rows,
+                kind="relationship",
+                cypher_for=lambda sig, t=rel_type, f=from_label, o=to_label: (
+                    relationship_merge_template(t, from_label=f, to_label=o, props=sig)
+                ),
+            )
         )
 
     return ActiveMergePlan(

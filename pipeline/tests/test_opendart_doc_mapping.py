@@ -20,6 +20,7 @@ XML = (ROOT / "pipeline/tests/fixtures/opendart/e005_12020.xml").read_text(encod
 SECRET = "test-dart-key-not-real"
 LIST_ROW = {
     "corp_code": "00138792",
+    "corp_name": "아시아나항공",
     "report_nm": "독립이사의선임ㆍ해임또는중도퇴임에관한신고",
     "rcept_no": "20261217000480",
     "rcept_dt": "20261217",
@@ -60,7 +61,9 @@ def test_document_items_emit_once(artifacts: Mapping[str, Any]) -> None:
     by_type = {}
     for row in _rows(artifacts):
         by_type.setdefault(row["fields"].get("type") or row["fields"]["rel_type"], []).append(row["fields"])
-    assert by_type["Organization"] == [{"type": "Organization", "ext_id": "00138792"}]
+    assert by_type["Organization"] == [
+        {"type": "Organization", "ext_id": "00138792", "name": "아시아나항공"}
+    ]
     assert by_type["Filing"] == [
         {
             "type": "Filing",
@@ -180,3 +183,11 @@ sources:
     lines = [json.loads(line) for line in result.ingest_path.read_text(encoding="utf-8").splitlines()]
     assert result.document_count == len(lines) == 12
     assert not any(line["source_id"].startswith("opendart:document:") for line in lines)
+
+
+def test_organization_name_dropped_when_list_row_has_no_corp_name(artifacts: Mapping[str, Any]) -> None:
+    row = {k: v for k, v in LIST_ROW.items() if k != "corp_name"}
+    spec = artifacts["document_mappings"]["documents"]["12020"]
+    out = apply_document_mapping(spec, parse_filing(XML), row, schema=artifacts["extract_schema"])
+    orgs = [r["fields"] for r in out if r["fields"].get("type") == "Organization"]
+    assert orgs == [{"type": "Organization", "ext_id": "00138792"}]

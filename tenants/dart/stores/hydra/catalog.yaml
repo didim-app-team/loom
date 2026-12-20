@@ -34,7 +34,7 @@ mappings:
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 표본에는 해임 행만 있어 선임 행 코드는 미확인
       title: 독립이사 선임·해임·중도퇴임
       emit:
-        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}"}}
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
         - as: filing
           entity: Filing
           set:

@@ -101,22 +101,14 @@ def test_active_merge_params_bind_store_id() -> None:
     plan = plan_active_merge(
         [confirmed],
         [],
-        templates={
-            "entities": {
-                "Person": (
-                    "UNWIND $rows AS row\n"
-                    "MERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\n"
-                    "SET n += row.keys, n += row.properties, n.store_id = $store_id"
-                )
-            },
-            "relationships": {},
-        },
+        templates={"entities": {"Person": "unused"}, "relationships": {}},
         schema=schema,
         meta=_meta(),
     )
     batch = plan.entity_batches["Person"]
-    assert batch.params["store_id"] == "hydra"
-    assert "tenant_id" not in batch.params
+    assert batch.params["rows"][0]["store_id"] == "hydra"
+    assert "tenant_id" not in batch.params["rows"][0]
+    assert "$store_id" not in batch.cypher
 
 
 def test_loom_index_and_rejected_rows_use_store_id_pk() -> None:

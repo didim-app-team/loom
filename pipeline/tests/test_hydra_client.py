@@ -1,0 +1,76 @@
+"""Hydra HTTP 실행기: 요청 형태 · 배치 적용 순서 (네트워크 없음)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+
+from pipeline.active import ActiveMergeBatch, ActiveMergePlan
+from pipeline.hydra_client import HydraClient, HydraError, apply_plan
+
+
+class _Poster:
+    def __init__(self, status: int = 200, body: Any = None) -> None:
+        self.calls: list[tuple[str, dict[str, str], bytes]] = []
+        self.status = status
+        self.body = body if body is not None else {"rows": []}
+
+    def __call__(self, url: str, headers: dict[str, str], data: bytes) -> tuple[int, bytes]:
+        self.calls.append((url, headers, data))
+        return self.status, json.dumps(self.body).encode()
+
+
+def _client(poster: _Poster) -> HydraClient:
+    return HydraClient("http://h:8443", token="tok", post=poster)
+
+
+def test_query_posts_parameters_with_auth_headers() -> None:
+    poster = _Poster(body={"rows": [[1]]})
+    out = _client(poster).query("RETURN $x", {"x": 1})
+    url, headers, data = poster.calls[0]
+    assert url == "http://h:8443/v1/graphs/default/query"
+    assert headers["Authorization"] == "Bearer tok"
+    assert headers["X-Graph-Namespace"] == "default"
+    assert json.loads(data) == {
+        "cell_id": "cell-0",
+        "query": "RETURN $x",
+        "parameters": {"x": 1},
+        "consistency": "strong",
+    }
+    assert out == {"rows": [[1]]}
+
+
+def test_query_without_parameters_omits_key() -> None:
+    poster = _Poster()
+    _client(poster).query("MATCH (n) RETURN count(n)")
+    assert "parameters" not in json.loads(poster.calls[0][2])
+
+
+def test_query_raises_hydra_error_on_http_failure() -> None:
+    with pytest.raises(HydraError, match="500"):
+        _client(_Poster(status=500, body={"error": "boom"})).query("RETURN 1")
+
+
+def _batch(kind: str, label: str, rows: list[dict[str, Any]]) -> ActiveMergeBatch:
+    return ActiveMergeBatch(
+        label=label,
+        cypher=f"-- {kind} {label}",
+        params={"rows": rows},
+        storage="hydra_active",
+        kind=kind,
+    )
+
+
+def test_apply_plan_runs_entities_before_relationships_and_counts_rows() -> None:
+    poster = _Poster()
+    plan = ActiveMergePlan(
+        entity_batches={"Person": _batch("entity", "Person", [{"id": 1}, {"id": 2}])},
+        relationship_batches={"R": _batch("relationship", "R", [{"id": 3}])},
+        confirmed_ids=["Person:a"],
+    )
+    counts = apply_plan(_client(poster), plan)
+    queries = [json.loads(c[2])["query"] for c in poster.calls]
+    assert queries == ["-- entity Person", "-- relationship R"]
+    assert counts == {"entities": 2, "relationships": 1}

@@ -10,13 +10,9 @@ from compiler.id_keys import pending_review_merge_template, relationship_merge_t
 
 def test_relationship_merge_template_sets_edge_store_id() -> None:
     cypher = relationship_merge_template(
-        "WORKS_AT",
-        from_label="Person",
-        to_label="Organization",
-        from_id_keys=["ext_id"],
-        to_id_keys=["ext_id"],
+        "WORKS_AT", from_label="Person", to_label="Organization", props=[]
     )
-    assert "SET r += row.properties, r.store_id = $store_id" in cypher
+    assert "SET r.store_id = row.store_id" in cypher
     assert "tenant_id" not in cypher
 
 
@@ -28,29 +24,30 @@ def test_pending_review_merge_template_binds_store_id() -> None:
     )
 
 
-def test_hydra_load_templates_bind_store_id_in_cypher() -> None:
+def test_hydra_load_templates_carry_store_id_in_rows() -> None:
     out = hydra_load_templates(
         ontology_version="0.1.0",
         store_id="hydra",
         tenant_id="demo",
-        entities={"Person": {"id_keys": ["ext_id"]}},
+        entities={"Person": {"id_keys": ["ext_id"], "properties": ["ext_id", "name"]}},
         relationships={
             "WORKS_AT": {
                 "from": "Person",
                 "to": "Organization",
                 "from_id_keys": ["ext_id"],
                 "to_id_keys": ["ext_id"],
+                "properties": ["since"],
             }
         },
     )
     assert out["store_id"] == "hydra"
     assert out["tenant_id"] == "demo"  # optional meta on artifact root
     person = out["templates"]["entities"]["Person"]
-    assert "store_id: $store_id" in person
-    assert "n.store_id = $store_id" in person
+    assert "n.store_id = row.store_id" in person
+    assert "n.ext_id = row.ext_id" in person
     assert "tenant_id" not in person
     works = out["templates"]["relationships"]["WORKS_AT"]
-    assert "r.store_id = $store_id" in works
+    assert "r.store_id = row.store_id" in works
     assert out["templates"]["pending_review"] == pending_review_merge_template()
 
 

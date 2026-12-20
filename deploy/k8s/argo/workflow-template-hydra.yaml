@@ -97,6 +97,24 @@ spec:
             value: '{{workflow.parameters.backend}}'
         dependencies:
         - embed-index
+      - name: active-merge
+        template: active-merge
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{tasks.fetch-source.outputs.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - er-classify
   - name: fetch-source
     retryStrategy:
       limit: 2
@@ -248,6 +266,48 @@ spec:
       volumeMounts:
       - name: work
         mountPath: /work
+  - name: active-merge
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.hydra_load
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --ingest
+      - /work/ingest.jsonl
+      volumeMounts:
+      - name: work
+        mountPath: /work
+      env:
+      - name: HYDRA_AUTH_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: hydradb-auth
+            key: auth-token
   volumes:
   - name: work
     persistentVolumeClaim:

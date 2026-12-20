@@ -15,10 +15,12 @@ from compiler.artifacts import (
 )
 from compiler.compile import compile_artifacts, compile_tenant
 from compiler.id_keys import (
-    merge_map_props,
+    entity_physical_id,
     node_merge_template,
     pending_review_merge_template,
+    physical_id,
     relationship_merge_template,
+    relationship_physical_id,
 )
 from compiler.load import TenantInputs, load_catalog, load_ontology, load_tenant
 from compiler.validate import (
@@ -36,6 +38,7 @@ __all__ = [
     "artifact_root",
     "compile_artifacts",
     "compile_tenant",
+    "entity_physical_id",
     "extract_schema",
     "hydra_load_templates",
     "load_catalog",
@@ -44,13 +47,14 @@ __all__ = [
     "mcp_entity_descriptors",
     "mcp_relationship_descriptors",
     "mcp_tool_descriptors",
-    "merge_map_props",
     "node_merge_template",
     "normalize_hosts",
     "pending_review_merge_template",
     "pending_review_policy",
+    "physical_id",
     "puppy_schema",
     "relationship_merge_template",
+    "relationship_physical_id",
     "validate_document_mappings",
     "validate_hosts_coverage",
     "validate_ontology",

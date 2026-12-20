@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from compiler.artifacts import extract_schema, hydra_load_templates
-from compiler.id_keys import node_merge_template
+from compiler.id_keys import entity_physical_id, node_merge_template
 from pipeline.active import (
     ActiveLoadError,
     ConfirmedActive,
@@ -81,9 +81,9 @@ def _meta() -> BatchMeta:
 
 
 def test_node_merge_template_sets_keys_and_properties_on_graph() -> None:
-    """Cypher must SET id_keys onto the node — MERGE match alone is not enough for MCP."""
-    cypher = node_merge_template("Person", ["ext_id"])
-    assert "SET n += row.keys, n += row.properties, n.store_id = $store_id" in cypher
+    """Cypher must SET id_keys onto the node — MERGE by physical id alone is not enough for MCP."""
+    cypher = node_merge_template("Person", ["ext_id", "name"])
+    assert "SET n:Person, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name" in cypher
 
 
 def test_entity_graph_props_projects_id_keys_and_declared_load_props() -> None:
@@ -140,16 +140,37 @@ def test_plan_active_merge_row_carries_keys_and_graph_load_props() -> None:
         schema=schema,
         meta=_meta(),
     )
-    row = plan.entity_batches["Person"].params["rows"][0]
-    assert row["keys"] == {"ext_id": "corp:이름:생년"}
-    assert row["properties"] == {"ext_id": "corp:이름:생년", "name": "Ada"}
-    assert "extra_meta" not in row["properties"]
-    # Effective graph attrs after SET n += keys, n += properties, n.store_id
-    graph = {**row["keys"], **row["properties"], "store_id": "hydra"}
-    assert graph["ext_id"] == "corp:이름:생년"
-    assert graph["name"] == "Ada"
-    assert graph["store_id"] == "hydra"
-    assert "SET n += row.keys, n += row.properties" in plan.entity_batches["Person"].cypher
+    batch = plan.entity_batches["Person"]
+    row = batch.params["rows"][0]
+    assert row == {
+        "id": entity_physical_id("hydra", "Person", ["ext_id"], {"ext_id": "corp:이름:생년"}),
+        "store_id": "hydra",
+        "ext_id": "corp:이름:생년",
+        "name": "Ada",
+    }
+    assert "extra_meta" not in row
+    assert "n.ext_id = row.ext_id, n.name = row.name" in batch.cypher
+
+
+def test_plan_active_merge_groups_rows_by_property_signature() -> None:
+    schema = _schema()
+    with_name = confirm_manual(
+        {"type": "Person", "properties": {"ext_id": "p-1", "name": "Ada"}}, schema=schema
+    )
+    without_name = confirm_manual(
+        {"type": "Person", "properties": {"ext_id": "p-2"}}, schema=schema
+    )
+    plan = plan_active_merge(
+        [with_name, without_name],
+        relationships=[],
+        templates=_templates(schema),
+        schema=schema,
+        meta=_meta(),
+    )
+    assert sorted(plan.entity_batches) == ["Person#1", "Person#2"]
+    by_sig = {tuple(sorted(r)): b for b in plan.entity_batches.values() for r in b.params["rows"][:1]}
+    assert "n.name = row.name" in by_sig[("ext_id", "id", "name", "store_id")].cypher
+    assert "n.name" not in by_sig[("ext_id", "id", "store_id")].cypher
 
 
 def test_plan_active_merge_rejects_missing_id_keys_for_graph() -> None:

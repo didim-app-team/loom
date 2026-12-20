@@ -238,9 +238,8 @@ CREATE TABLE loom.er_pending (
 
 ## Hydra 적재
 
-- 템플릿의 `store_id`·복합 `id_keys` 바인딩을 그대로 사용 (`compiler` `hydra_load_templates`, M6+)
-- Active 노드 `SET n += row.keys, n += row.properties` — 온톨로지 `id_keys`·적재 props를 그래프 속성으로 기록 (`entity_graph_props`; MCP exact/bind 전제)
-- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`
+- 행에 `store_id`를 싣고 `id_keys`·적재 props를 그래프 속성으로 `SET` (`entity_graph_props`; MCP exact/bind 전제). 템플릿 형태는 compiler/DESIGN §2
+- Active 노드·엣지 일괄 배치 `MERGE` (재실행 안전) — 구현: `pipeline.active.plan_active_merge`. 물리 `id`는 `compiler.id_keys.physical_id`, 행은 속성 집합이 같은 것끼리 묶어 한 배치(batch 키 = 라벨, 여러 집합이면 `라벨#n`). HydraDB 제약은 ARCHITECTURE §4 「Hydra 물리 식별」. 실행기: `pipeline.hydra_client`(HTTP `/v1/graphs/<id>/query`)
 - **확정분만** MERGE: ER `allow_active_merge` → `confirm_from_er`; Pending → `confirm_manual`. 미확정·Rejected 거부
 - `merge_confirmed_then_sync`: MERGE writer 성공 후에만 `apply_index_sync`; MERGE 실패 시 인덱스 전진 없음
 - 인덱스 레코드 id는 확정 entity_id 집합의 부분집합이어야 함
@@ -269,6 +268,7 @@ CREATE TABLE loom.er_pending (
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
 | `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
+| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`), 산출 `hydra_load.json`·`er_pending.json` |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
@@ -318,9 +318,10 @@ CREATE TABLE loom.er_pending (
 ### Argo Workflows (`pipeline.argo` · `deploy/k8s/argo`)
 
 - Controller: Helm `argo/argo-workflows` + `values-controller.yaml` — **Server/UI 비활성** (`server.enabled=false`). 관측은 `kubectl` / `argo` CLI.
-- Templates: `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify), `loom-puppy-stage1` (load-source → deploy-schema).
+- Templates: `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify → active-merge), `loom-puppy-stage1` (load-source → deploy-schema).
 - Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 Hydra fetch-source 없음. Puppy `load-source`는 `python -m pipeline.opendart.pg --apply`.
 - `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
+- `active-merge`: `python -m pipeline.hydra_load --ingest /work/ingest.jsonl` (pre-ER를 다시 계산하므로 `pre-er` 결과 파일에 의존하지 않음). 토큰은 Secret `hydradb-auth`/`auth-token` → env `HYDRA_AUTH_TOKEN`, 대상은 `HYDRA_URL`(기본 `http://hydradb:8443`). `embed-index`·`er-classify`는 아직 실행 진입점이 없는 자리표시자.
 - Cron: daily `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
 - 파라미터: `run_id`·`tenant_id`·**`store_id`**·`ontology_version`·`source_version`·`backend`. catalog/sources 기본 경로 = `tenants/<tenant_id>/stores/<store_id>/` (`pipeline.paths.tenant_store_path`). Hydra 기본 `store_id=hydra`, Puppy 기본 `store_id=puppy`.
 - Hydra 기본 store `hydra` (테넌트 `dart`) (`tenants/dart/stores/hydra/catalog.yaml`). Puppy 기본 store `puppy` (테넌트 `dart`). M4 파일럿 배치는 `tenants/demo/stores/hydra/catalog.yaml`.
@@ -366,6 +367,8 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 # kubectl -n loom create secret generic loom-opendart --from-literal=crtfc_key="$DART_CRTFC_KEY"
 # 로컬 fetch (sources 기본 = tenants/dart/stores/hydra/sources.yaml)
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
+# Hydra 적재 (ingest.jsonl → ER → Active MERGE; port-forward 8443 후, --dry-run은 쓰지 않음)
+HYDRA_AUTH_TOKEN=... .venv/bin/python -m pipeline.hydra_load --ingest data/opendart/ingest.jsonl --out-dir data/opendart --tenant-id dart --store-id hydra --ontology-version 0.4.0 --hydra-url http://localhost:8443 [--dry-run]
 # Puppy DART 정형 적재 (fixture)
 .venv/bin/python -m pipeline.opendart.pg --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
 # Puppy DART 기업마스터 (corpCode ZIP, 스케줄 없음; sources 기본 = stores/puppy)

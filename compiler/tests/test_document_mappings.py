@@ -125,6 +125,12 @@ def test_duplicate_as_is_rejected() -> None:
     assert "duplicate" in msg
 
 
+def test_doc_corp_name_interpolation_is_valid() -> None:
+    ontology, catalog = _ctx()
+    catalog["mappings"]["documents"]["12020"]["emit"][0]["set"]["name"] = "${doc.corp_name}"
+    compile_artifacts(ontology, catalog)
+
+
 def test_compile_hydra_emits_sorted_document_mappings() -> None:
     ontology, catalog = _ctx()
     catalog["mappings"]["documents"]["00634"] = {

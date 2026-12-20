@@ -390,7 +390,7 @@ def validate_hosts_coverage(
         )
 
 
-_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "report_nm", "is_correction"})
+_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "corp_name", "report_nm", "is_correction"})
 _INTERPOLATION = re.compile(r"\$\{([^}]*)\}")
 _CODE_REF = re.compile(r"^(val|text)\.[A-Z][A-Z0-9_]*$")
 

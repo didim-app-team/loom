@@ -34,7 +34,7 @@ spec:
         fsGroup: 10001
       containers:
         - name: hydradb
-          image: ghcr.io/hydra-db/hydradb:latest
+          image: ghcr.io/hydra-db/hydradb:0.6.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: bolt

@@ -140,12 +140,12 @@
         "store_id": "hydra",
         "templates": {
           "entities": {
-            "Organization": "UNWIND $rows AS row\nMERGE (n:Organization {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "Person": "UNWIND $rows AS row\nMERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id"
+            "Organization": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Organization, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name",
+            "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name"
           },
           "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
           "relationships": {
-            "WORKS_AT": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:WORKS_AT]->(b)\nSET r += row.properties, r.store_id = $store_id"
+            "WORKS_AT": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:WORKS_AT {id: row.id}]->(b)\nSET r.store_id = row.store_id"
           }
         },
         "tenant_id": "demo"

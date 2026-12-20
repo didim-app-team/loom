@@ -1,0 +1,75 @@
+"""HydraDB HTTP 실행기 — ``POST /v1/graphs/default/query`` (v0.6.0, ARCHITECTURE §4)."""
+
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from typing import Any, Callable, Mapping
+
+from pipeline.active import ActiveMergePlan
+
+Poster = Callable[[str, dict[str, str], bytes], tuple[int, bytes]]
+
+
+class HydraError(RuntimeError):
+    """Non-2xx response from HydraDB."""
+
+
+def _urllib_post(url: str, headers: dict[str, str], data: bytes) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+class HydraClient:
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        token: str,
+        cell_id: str = "cell-0",
+        namespace: str = "default",
+        post: Poster = _urllib_post,
+    ) -> None:
+        self._url = f"{base_url.rstrip('/')}/v1/graphs/default/query"
+        self._headers = {
+            "Authorization": f"Bearer {token}",
+            "X-Graph-Namespace": namespace,
+            "Content-Type": "application/json",
+        }
+        self._cell_id = cell_id
+        self._post = post
+
+    def query(self, cypher: str, parameters: Mapping[str, Any] | None = None) -> Any:
+        body: dict[str, Any] = {"cell_id": self._cell_id, "query": cypher, "consistency": "strong"}
+        if parameters is not None:
+            body["parameters"] = dict(parameters)
+        status, raw = self._post(self._url, self._headers, json.dumps(body).encode())
+        if not 200 <= status < 300:
+            raise HydraError(f"hydra query failed: HTTP {status}: {raw[:300]!r}")
+        return json.loads(raw.decode() or "null")
+
+
+def apply_plan(client: HydraClient, plan: ActiveMergePlan) -> dict[str, int]:
+    """Execute entity batches, then relationship batches; return written row counts."""
+    counts = {"entities": 0, "relationships": 0}
+    for key, batches in (
+        ("entities", plan.entity_batches),
+        ("relationships", plan.relationship_batches),
+    ):
+        for batch in batches.values():
+            client.query(batch.cypher, batch.params)
+            counts[key] += len(batch.params["rows"])
+    return counts
+
+
+def decode_rows(result: Mapping[str, Any]) -> list[list[Any]]:
+    """Unwrap HydraDB typed cells (``{"type", "value"}``; null → None)."""
+    return [
+        [None if cell.get("type") == "null" else cell.get("value") for cell in row]
+        for row in result.get("rows") or []
+    ]

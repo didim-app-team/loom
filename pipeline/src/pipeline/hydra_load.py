@@ -1,0 +1,210 @@
+"""Hydra 적재 (소스 무관): ingest → pre-ER → ER(Hydra 후보) → Active MERGE.
+
+id_keys 일치는 물리 id가 같아 MERGE가 곧 병합이고, 같은 라벨·같은 이름·다른 id_keys는
+``identity_ambiguous``로 ER Pending에 두며 적재하지 않는다 (ARCHITECTURE §4).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from compiler.compile import compile_artifacts
+from compiler.load import load_catalog, load_ontology
+from pipeline.active import (
+    _entity_id_keys,
+    _keys_from_properties,
+    confirm_from_er,
+    plan_active_merge,
+)
+from pipeline.er import ActiveCandidate, resolve_entity
+from pipeline.hydra_client import HydraClient, apply_plan, decode_rows
+from pipeline.hydra_path import load_ingest_jsonl, run_hydra_pre_er
+from pipeline.ingest import IngestDocument
+from pipeline.paths import tenant_ontology_path, tenant_store_path
+from pipeline.types import BatchMeta
+
+_ZERO = {"entities": 0, "relationships": 0}
+
+
+@dataclass
+class HydraLoadResult:
+    written: dict[str, int] = field(default_factory=lambda: dict(_ZERO))
+    planned: dict[str, int] = field(default_factory=lambda: dict(_ZERO))
+    er_pending: list[dict[str, Any]] = field(default_factory=list)
+    dropped_relationships: int = 0
+    pending_count: int = 0
+
+
+def _candidates(
+    client: Any,
+    entities: Sequence[Mapping[str, Any]],
+    *,
+    schema: Mapping[str, Any],
+) -> dict[str, list[ActiveCandidate]]:
+    """Existing same-name nodes per label (only labels with a ``name`` property)."""
+    names: dict[str, set[str]] = {}
+    for ent in entities:
+        name = (ent.get("properties") or {}).get("name")
+        if name:
+            names.setdefault(str(ent["type"]), set()).add(str(name))
+    out: dict[str, list[ActiveCandidate]] = {}
+    for label, wanted in names.items():
+        id_keys = _entity_id_keys(label, schema)
+        cols = ", ".join(f"n.{c}" for c in [*id_keys, "name"])
+        result = client.query(
+            f"MATCH (n:{label}) WHERE n.name IN $names RETURN {cols}",
+            {"names": sorted(wanted)},
+        )
+        for row in decode_rows(result):
+            props = dict(zip([*id_keys, "name"], row))
+            out.setdefault(label, []).append(
+                ActiveCandidate(id=f"{label}:{'|'.join(str(props[k]) for k in id_keys)}", label=label, properties=props)
+            )
+    return out
+
+
+def _key_tuple(label: str, props: Mapping[str, Any], schema: Mapping[str, Any]) -> tuple[Any, ...]:
+    keys = _keys_from_properties(label, dict(props), schema=schema)
+    return (label, *(keys[k] for k in _entity_id_keys(label, schema)))
+
+
+def run_hydra_load(
+    documents: Sequence[IngestDocument | Mapping[str, Any]],
+    *,
+    schema: Mapping[str, Any],
+    meta: BatchMeta,
+    client: Any,
+    templates: Mapping[str, Any] | None = None,
+    pending_review_template: str | None = None,
+    dry_run: bool = False,
+) -> HydraLoadResult:
+    pre = run_hydra_pre_er(
+        documents,
+        schema=schema,
+        meta=meta,
+        llm=None,
+        pending_review_template=pending_review_template,
+    )
+    res = HydraLoadResult(pending_count=len(pre.pending))
+    candidates = _candidates(client, pre.ok_entities, schema=schema)
+
+    confirmed = []
+    for ent in pre.ok_entities:
+        label = str(ent["type"])
+        decision = resolve_entity(ent, candidates.get(label, []), schema=schema)
+        if decision.allow_active_merge:
+            confirmed.append(confirm_from_er(ent, decision=decision, schema=schema))
+            continue
+        props = dict(ent.get("properties") or {})
+        res.er_pending.append(
+            {
+                "reason": decision.reason or "identity_ambiguous",
+                "label": label,
+                "properties": props,
+                "outcome": decision.outcome,
+                "matched_id": decision.matched_id,
+                "score": decision.score,
+            }
+        )
+
+    keys = {_key_tuple(str(c.entity["type"]), c.entity["properties"], schema) for c in confirmed}
+    rels = []
+    for rel in pre.ok_relationships:
+        ends = (
+            _key_tuple(str(rel["from_type"]), rel["from_keys"], schema),
+            _key_tuple(str(rel["to_type"]), rel["to_keys"], schema),
+        )
+        if all(e in keys for e in ends):
+            rels.append(rel)
+        else:
+            res.dropped_relationships += 1
+
+    if not confirmed:
+        return res
+    plan = plan_active_merge(
+        confirmed,
+        rels,
+        templates=templates or {"entities": {c.entity["type"]: "" for c in confirmed}, "relationships": {r["type"]: "" for r in rels}},
+        schema=schema,
+        meta=meta,
+    )
+    res.planned = {
+        "entities": sum(len(b.params["rows"]) for b in plan.entity_batches.values()),
+        "relationships": sum(len(b.params["rows"]) for b in plan.relationship_batches.values()),
+    }
+    if not dry_run:
+        res.written = apply_plan(client, plan)
+    return res
+
+
+def _make_client(args: argparse.Namespace) -> HydraClient:
+    return HydraClient(args.hydra_url, token=os.environ.get(args.token_env, ""))
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Hydra load: ingest.jsonl → ER → Active MERGE")
+    p.add_argument("--ingest", default="/work/ingest.jsonl")
+    p.add_argument("--out-dir", default="/work")
+    p.add_argument("--run-id", default="")
+    p.add_argument("--tenant-id", default="dart")
+    p.add_argument("--store-id", default="")
+    p.add_argument("--ontology-version", default="0.1.0")
+    p.add_argument("--source-version", default="")
+    p.add_argument("--backend", default="hydra")
+    p.add_argument("--ontology", default="")
+    p.add_argument("--catalog", default="")
+    p.add_argument("--hydra-url", default=os.environ.get("HYDRA_URL", "http://hydradb:8443"))
+    p.add_argument("--token-env", default="HYDRA_AUTH_TOKEN")
+    p.add_argument("--dry-run", action="store_true")
+    return p
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _build_parser().parse_args(list(argv) if argv is not None else None)
+    store_id_arg = args.store_id or args.backend
+    catalog = load_catalog(args.catalog or tenant_store_path(args.tenant_id, store_id_arg, "catalog.yaml"))
+    ontology = load_ontology(args.ontology or tenant_ontology_path(args.tenant_id))
+    artifacts = compile_artifacts(ontology, catalog)
+    templates = artifacts.get("hydra_load_templates") or {}
+    meta = BatchMeta(
+        run_id=args.run_id,
+        store_id=str(catalog.get("store_id") or store_id_arg),
+        ontology_version=args.ontology_version,
+        backend=args.backend,
+        source_version=args.source_version,
+        started_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        tenant_id=args.tenant_id,
+    )
+    res = run_hydra_load(
+        load_ingest_jsonl(args.ingest),
+        schema=artifacts["extract_schema"],
+        meta=meta,
+        client=_make_client(args),
+        templates=templates.get("templates"),
+        pending_review_template=(templates.get("templates") or {}).get("pending_review"),
+        dry_run=args.dry_run,
+    )
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    summary = {
+        "run_id": meta.run_id,
+        "dry_run": args.dry_run,
+        "written": res.written,
+        "planned": res.planned,
+        "er_pending_count": len(res.er_pending),
+        "dropped_relationships": res.dropped_relationships,
+        "pending_count": res.pending_count,
+    }
+    (out / "hydra_load.json").write_text(json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out / "er_pending.json").write_text(json.dumps(res.er_pending, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

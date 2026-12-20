@@ -112,6 +112,20 @@ def test_hydra_workflow_template_has_retry_run_id_and_steps() -> None:
         assert "store_id" in step_inputs
 
 
+def test_hydra_active_merge_step_follows_er_and_reads_hydra_token() -> None:
+    wt = build_workflow_template(backend="hydra")
+    assert_workflow_template_contract(wt, backend="hydra")
+    templates = {t["name"]: t for t in wt["spec"]["templates"]}
+    dag_tasks = {t["name"]: t for t in templates["stage1"]["dag"]["tasks"]}
+    assert dag_tasks["active-merge"]["dependencies"] == ["er-classify"]
+    step = templates["active-merge"]
+    assert step["container"]["command"][-1] == "pipeline.hydra_load"
+    assert "/work/ingest.jsonl" in step["container"]["args"]
+    token = next(e for e in step["container"]["env"] if e["name"] == "HYDRA_AUTH_TOKEN")
+    assert token["valueFrom"]["secretKeyRef"] == {"name": "hydradb-auth", "key": "auth-token"}
+    assert step["retryStrategy"]["limit"] >= 1
+
+
 def test_puppy_workflow_template_schema_deploy_only() -> None:
     wt = build_workflow_template(backend="puppy")
     assert_workflow_template_contract(wt, backend="puppy")
@@ -129,6 +143,7 @@ def test_puppy_workflow_template_schema_deploy_only() -> None:
     assert "fetch-source" not in templates
     assert "pre-er" not in templates
     assert "er-classify" not in templates
+    assert "active-merge" not in templates
     load_args = templates["load-source"]["container"]["args"]
     assert "--store-id" in load_args
     assert "{{inputs.parameters.store_id}}" in load_args

@@ -66,5 +66,6 @@ bash deploy/k8s/argo/install-controller.sh
 ## 비고
 
 - Hydra는 M0a에서 **`CLOUD_PROVIDER=local`** 단일 노드(PVC). 프로덕션 Helm(S3/TLS)은 이후.
+- HydraDB 이미지는 `0.6.0`으로 고정(`latest` 금지). 0.5.x 스토어는 호환되지 않아 업그레이드 시 `hydradb-store` PVC를 새로 만든다. 적재 Cypher 제약은 ARCHITECTURE §4 「Hydra 물리 식별」.
 - `hydradb-auth` 토큰은 로컬 스모크용 고정값 — 공유 환경에서 교체. 마운트 경로는 `/etc/hydradb`( `/run/secrets` 는 SA 토큰과 충돌).
 - OrbStack에서 검증 완료: Hydra `MERGE`/`MATCH`, Puppy schema upload, `aura`에 `loom` 스키마.

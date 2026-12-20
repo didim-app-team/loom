@@ -1,0 +1,155 @@
+"""ingest → pre-ER → ER(Hydra 후보) → Active MERGE (소스 무관, 네트워크 없음)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from compiler.artifacts import extract_schema
+from pipeline.hydra_client import decode_rows
+from pipeline.hydra_load import main, run_hydra_load
+from pipeline.types import BatchMeta
+
+
+def _schema() -> dict[str, Any]:
+    props = [
+        {"name": "ext_id", "type": "string", "required": True},
+        {"name": "name", "type": "string"},
+    ]
+    return extract_schema(
+        ontology_version="0.1.0",
+        store_id="hydra",
+        tenant_id="demo",
+        entities=[
+            {"name": "Person", "id_keys": ["ext_id"], "properties": props},
+            {"name": "Organization", "id_keys": ["ext_id"], "properties": props},
+        ],
+        relationships=[
+            {"name": "WORKS_AT", "from": "Person", "to": "Organization", "properties": []}
+        ],
+    )
+
+
+def _meta() -> BatchMeta:
+    return BatchMeta(
+        run_id="r1",
+        store_id="hydra",
+        ontology_version="0.1.0",
+        backend="hydra",
+        source_version="v",
+        started_at="2026-12-20T00:00:00Z",
+        tenant_id="demo",
+    )
+
+
+def _node(source_id: str, label: str, ext_id: str, name: str) -> dict[str, Any]:
+    return {"source_id": source_id, "text": "", "fields": {"type": label, "ext_id": ext_id, "name": name}}
+
+
+def _edge(source_id: str, person: str, org: str) -> dict[str, Any]:
+    return {
+        "source_id": source_id,
+        "text": "",
+        "fields": {
+            "rel_type": "WORKS_AT",
+            "from_type": "Person",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": person},
+            "to_keys": {"ext_id": org},
+        },
+    }
+
+
+DOCS = [
+    _node("s1", "Person", "p1", "Ada"),
+    _node("s2", "Organization", "o1", "Acme"),
+    _edge("s3", "p1", "o1"),
+]
+
+
+def _typed(value: Any) -> dict[str, Any]:
+    return {"type": "string", "value": value}
+
+
+class FakeClient:
+    """Records writes; answers candidate reads from ``existing`` rows [ext_id, name]."""
+
+    def __init__(self, existing: dict[str, list[list[str]]] | None = None) -> None:
+        self.existing = existing or {}
+        self.reads: list[str] = []
+        self.writes: list[tuple[str, dict[str, Any]]] = []
+
+    def query(self, cypher: str, parameters: dict[str, Any] | None = None) -> Any:
+        if cypher.startswith("MATCH"):
+            self.reads.append(cypher)
+            label = cypher.split("(n:")[1].split(")")[0]
+            rows = [r for r in self.existing.get(label, []) if r[1] in (parameters or {}).get("names", [])]
+            return {"columns": ["n.ext_id", "n.name"], "rows": [[_typed(v) for v in r] for r in rows]}
+        self.writes.append((cypher, parameters or {}))
+        return {"rows": []}
+
+
+def test_decode_rows_unwraps_typed_values_and_null() -> None:
+    result = {"rows": [[{"type": "string", "value": "a"}, {"type": "null"}, {"type": "integer", "value": 3}]]}
+    assert decode_rows(result) == [["a", None, 3]]
+
+
+def test_load_writes_confirmed_entities_and_relationships() -> None:
+    client = FakeClient()
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=client)
+    assert res.written == {"entities": 2, "relationships": 1}
+    assert res.er_pending == [] and res.dropped_relationships == 0
+    assert len(client.writes) == 3
+
+
+def test_load_dry_run_reads_candidates_but_writes_nothing() -> None:
+    client = FakeClient()
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=client, dry_run=True)
+    assert client.writes == [] and client.reads
+    assert res.written == {"entities": 0, "relationships": 0}
+    assert res.planned == {"entities": 2, "relationships": 1}
+
+
+def test_same_id_keys_in_store_is_not_a_conflict() -> None:
+    client = FakeClient({"Person": [["p1", "Ada"]]})
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=client)
+    assert res.er_pending == []
+    assert res.written["entities"] == 2
+
+
+def test_same_name_different_id_keys_goes_to_er_pending_and_drops_edges() -> None:
+    client = FakeClient({"Person": [["other", "Ada"]]})
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=client)
+    assert [p["label"] for p in res.er_pending] == ["Person"]
+    assert res.er_pending[0]["reason"] == "identity_ambiguous"
+    assert res.written == {"entities": 1, "relationships": 0}
+    assert res.dropped_relationships == 1
+
+
+def test_empty_input_writes_nothing() -> None:
+    client = FakeClient()
+    res = run_hydra_load([], schema=_schema(), meta=_meta(), client=client)
+    assert res.written == {"entities": 0, "relationships": 0} and client.writes == []
+
+
+def test_cli_writes_summary_and_er_pending(tmp_path: Path, monkeypatch: Any) -> None:
+    ingest = tmp_path / "ingest.jsonl"
+    ingest.write_text("\n".join(json.dumps(d, ensure_ascii=False) for d in DOCS) + "\n", encoding="utf-8")
+    client = FakeClient({"Person": [["other", "Ada"]]})
+    monkeypatch.setattr("pipeline.hydra_load._make_client", lambda args: client)
+    rc = main(
+        [
+            "--ingest", str(ingest),
+            "--out-dir", str(tmp_path),
+            "--tenant-id", "demo",
+            "--catalog", "tenants/demo/stores/hydra/catalog.yaml",
+            "--ontology", "tenants/demo/ontology.yaml",
+            "--ontology-version", "0.1.0",
+            "--run-id", "r1",
+        ]
+    )
+    assert rc == 0
+    summary = json.loads((tmp_path / "hydra_load.json").read_text(encoding="utf-8"))
+    assert summary["er_pending_count"] == 1
+    assert json.loads((tmp_path / "er_pending.json").read_text(encoding="utf-8"))[0]["label"] == "Person"

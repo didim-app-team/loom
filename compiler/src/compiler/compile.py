@@ -174,14 +174,14 @@ def compile_artifacts(
     )
 
     hydra_entities = {
-        name: {"id_keys": ent["id_keys"]} for name, ent in schema["entities"].items()
+        name: {"id_keys": ent["id_keys"], "properties": list(ent["properties"])}
+        for name, ent in schema["entities"].items()
     }
     hydra_relationships = {
         name: {
             "from": rel["from"],
             "to": rel["to"],
-            "from_id_keys": schema["entities"][rel["from"]]["id_keys"],
-            "to_id_keys": schema["entities"][rel["to"]]["id_keys"],
+            "properties": list(rel["properties"]),
         }
         for name, rel in schema["relationships"].items()
     }

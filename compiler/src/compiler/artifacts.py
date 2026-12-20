@@ -201,7 +201,11 @@ def hydra_load_templates(
         id_keys = spec["id_keys"]
         if not isinstance(id_keys, Sequence) or isinstance(id_keys, (str, bytes)):
             raise ValueError(f"entities[{label!r}].id_keys must be a sequence")
-        entity_templates[label] = node_merge_template(label, id_keys)
+        props = list(spec.get("properties") or id_keys)
+        for key in reversed(list(id_keys)):
+            if key not in props:
+                props.insert(0, key)
+        entity_templates[label] = node_merge_template(label, props)
 
     rel_templates: dict[str, str] = {}
     for rel_type in sorted(relationships):
@@ -210,8 +214,7 @@ def hydra_load_templates(
             rel_type,
             from_label=spec["from"],
             to_label=spec["to"],
-            from_id_keys=spec["from_id_keys"],
-            to_id_keys=spec["to_id_keys"],
+            props=list(spec.get("properties") or []),
         )
 
     return {

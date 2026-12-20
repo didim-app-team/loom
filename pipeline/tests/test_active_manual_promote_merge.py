@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from compiler.artifacts import extract_schema, hydra_load_templates
+from compiler.id_keys import relationship_physical_id
 from pipeline.active import (
     ActiveLoadError,
     ActiveMergeBatch,
@@ -213,13 +214,18 @@ def test_plan_active_merge_builds_batch_cypher_for_confirmed_only() -> None:
     person_batch = plan.entity_batches["Person"]
     assert isinstance(person_batch, ActiveMergeBatch)
     assert person_batch.storage == "hydra_active"
-    assert "MERGE (n:Person" in person_batch.cypher
-    assert person_batch.params["store_id"] == "hydra"
-    assert person_batch.params["rows"][0]["keys"] == {"ext_id": "p-1"}
+    assert "MERGE (n {id: row.id})" in person_batch.cypher
+    assert "SET n:Person" in person_batch.cypher
+    person_row = person_batch.params["rows"][0]
+    assert person_row["store_id"] == "hydra" and person_row["ext_id"] == "p-1"
     assert "WORKS_AT" in plan.relationship_batches
     works = plan.relationship_batches["WORKS_AT"]
-    assert "MERGE (a)-[r:WORKS_AT]->(b)" in works.cypher
-    assert works.params["rows"][0]["from_keys"] == {"ext_id": "p-1"}
+    assert "MERGE (a)-[r:WORKS_AT {id: row.id}]->(b)" in works.cypher
+    org_row = plan.entity_batches["Organization"].params["rows"][0]
+    edge = works.params["rows"][0]
+    assert edge["from_id"] == person_row["id"] and edge["to_id"] == org_row["id"]
+    assert edge["id"] == relationship_physical_id("hydra", "WORKS_AT", edge["from_id"], edge["to_id"])
+    assert edge["store_id"] == "hydra"
 
 
 def test_merge_confirmed_then_sync_skips_index_when_merge_fails() -> None:

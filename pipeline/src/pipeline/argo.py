@@ -29,6 +29,7 @@ _PARAM_NAMES = (
 WORK_PVC_NAME = "loom-stage1-work"
 WORK_MOUNT_PATH = "/work"
 OPENDART_SECRET_NAME = "loom-opendart"
+HYDRA_AUTH_SECRET_NAME = "hydradb-auth"
 FETCH_SOURCE_STEP = "fetch-source"
 
 
@@ -213,6 +214,12 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
                             dependencies=["embed-index"],
                             source_version=fetched_sv,
                         ),
+                        _dag_task(
+                            "active-merge",
+                            "active-merge",
+                            dependencies=["er-classify"],
+                            source_version=fetched_sv,
+                        ),
                     ],
                 },
             },
@@ -249,6 +256,20 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
             ),
             _python_step(name="embed-index", module_hint="pipeline.loom_index", mount_work=True),
             _python_step(name="er-classify", module_hint="pipeline.er", mount_work=True),
+            _python_step(
+                name="active-merge",
+                module_hint="pipeline.hydra_load",
+                extra_args=["--ingest", f"{WORK_MOUNT_PATH}/ingest.jsonl"],
+                mount_work=True,
+                env=[
+                    {
+                        "name": "HYDRA_AUTH_TOKEN",
+                        "valueFrom": {
+                            "secretKeyRef": {"name": HYDRA_AUTH_SECRET_NAME, "key": "auth-token"}
+                        },
+                    }
+                ],
+            ),
         ]
     elif backend == "puppy":
         name = PUPPY_TEMPLATE_NAME
@@ -367,7 +388,7 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
     if "stage1" not in templates:
         raise ArgoOrchestrationError("WorkflowTemplate missing stage1 entrypoint template")
     if backend == "hydra":
-        for required in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify"):
+        for required in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify", "active-merge"):
             if required not in templates:
                 raise ArgoOrchestrationError(f"hydra template missing step {required}")
             _assert_step_retry(templates[required], required)
@@ -390,7 +411,7 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
         }
         if (dag_tasks.get("deploy-schema") or {}).get("dependencies") != [LOAD_SOURCE_STEP]:
             raise ArgoOrchestrationError("puppy deploy-schema must depend on load-source")
-        for forbidden in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify"):
+        for forbidden in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify", "active-merge"):
             if forbidden in templates:
                 raise ArgoOrchestrationError(f"puppy template must not include {forbidden}")
     else:

@@ -550,7 +550,8 @@
                 "as": "org",
                 "entity": "Organization",
                 "set": {
-                  "ext_id": "${doc.corp_code}"
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
                 }
               },
               {
@@ -1010,30 +1011,30 @@
         "store_id": "hydra",
         "templates": {
           "entities": {
-            "BusinessGroup": "UNWIND $rows AS row\nMERGE (n:BusinessGroup {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "CorporateEvent": "UNWIND $rows AS row\nMERGE (n:CorporateEvent {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "Filing": "UNWIND $rows AS row\nMERGE (n:Filing {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "Organization": "UNWIND $rows AS row\nMERGE (n:Organization {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "Person": "UNWIND $rows AS row\nMERGE (n:Person {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id",
-            "Security": "UNWIND $rows AS row\nMERGE (n:Security {store_id: $store_id, ext_id: row.keys.ext_id})\nSET n += row.keys, n += row.properties, n.store_id = $store_id"
+            "BusinessGroup": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:BusinessGroup, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name",
+            "CorporateEvent": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:CorporateEvent, n.store_id = row.store_id, n.amount = row.amount, n.event_date = row.event_date, n.ext_id = row.ext_id, n.kind = row.kind, n.name = row.name, n.status = row.status",
+            "Filing": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Filing, n.store_id = row.store_id, n.ext_id = row.ext_id, n.filed_at = row.filed_at, n.form = row.form, n.is_correction = row.is_correction",
+            "Organization": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Organization, n.store_id = row.store_id, n.acc_mt = row.acc_mt, n.address = row.address, n.bizr_no = row.bizr_no, n.established = row.established, n.ext_id = row.ext_id, n.induty_code = row.induty_code, n.jurir_no = row.jurir_no, n.name = row.name, n.org_kind = row.org_kind, n.stock_code = row.stock_code",
+            "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.birth_ym = row.birth_ym, n.ext_id = row.ext_id, n.name = row.name, n.sex = row.sex",
+            "Security": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Security, n.store_id = row.store_id, n.ext_id = row.ext_id, n.issue_date = row.issue_date, n.kind = row.kind, n.maturity = row.maturity, n.name = row.name, n.series = row.series"
           },
           "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
           "relationships": {
-            "ABSORBED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:ABSORBED_BY]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "AMENDS": "UNWIND $rows AS row\nMATCH (a:Filing {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Filing {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:AMENDS]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "AUDITED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:AUDITED_BY]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "CONCERNS_SECURITY": "UNWIND $rows AS row\nMATCH (a:CorporateEvent {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Security {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:CONCERNS_SECURITY]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "DISCLOSES": "UNWIND $rows AS row\nMATCH (a:Filing {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:CorporateEvent {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:DISCLOSES]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "FILED_BY": "UNWIND $rows AS row\nMATCH (a:Filing {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:FILED_BY]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "HOLDS_STAKE": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:HOLDS_STAKE]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "ISSUED": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Security {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:ISSUED]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "MEMBER_OF_GROUP": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:BusinessGroup {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:MEMBER_OF_GROUP]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "OFFICER_OF": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:OFFICER_OF]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "ORG_PARTICIPATES_IN": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:CorporateEvent {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:ORG_PARTICIPATES_IN]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "PERSON_HOLDS_STAKE": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:PERSON_HOLDS_STAKE]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "PERSON_PARTICIPATES_IN": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:CorporateEvent {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:PERSON_PARTICIPATES_IN]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "RELATED_PERSON": "UNWIND $rows AS row\nMATCH (a:Person {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Person {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:RELATED_PERSON]->(b)\nSET r += row.properties, r.store_id = $store_id",
-            "SUBSIDIARY_OF": "UNWIND $rows AS row\nMATCH (a:Organization {store_id: $store_id, ext_id: row.from_keys.ext_id})\nMATCH (b:Organization {store_id: $store_id, ext_id: row.to_keys.ext_id})\nMERGE (a)-[r:SUBSIDIARY_OF]->(b)\nSET r += row.properties, r.store_id = $store_id"
+            "ABSORBED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:ABSORBED_BY {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.effective_date = row.effective_date",
+            "AMENDS": "UNWIND $rows AS row\nMATCH (a:Filing {id: row.from_id}), (b:Filing {id: row.to_id})\nMERGE (a)-[r:AMENDS {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.after = row.after, r.before = row.before, r.inferred = row.inferred, r.item = row.item, r.reason = row.reason",
+            "AUDITED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:AUDITED_BY {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.fiscal_year = row.fiscal_year, r.opinion = row.opinion",
+            "CONCERNS_SECURITY": "UNWIND $rows AS row\nMATCH (a:CorporateEvent {id: row.from_id}), (b:Security {id: row.to_id})\nMERGE (a)-[r:CONCERNS_SECURITY {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.price = row.price, r.qty = row.qty",
+            "DISCLOSES": "UNWIND $rows AS row\nMATCH (a:Filing {id: row.from_id}), (b:CorporateEvent {id: row.to_id})\nMERGE (a)-[r:DISCLOSES {id: row.id}]->(b)\nSET r.store_id = row.store_id",
+            "FILED_BY": "UNWIND $rows AS row\nMATCH (a:Filing {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:FILED_BY {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.form = row.form",
+            "HOLDS_STAKE": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:HOLDS_STAKE {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.as_of = row.as_of, r.canonical_source = row.canonical_source, r.class = row.class, r.contract_ratio = row.contract_ratio, r.holder_role = row.holder_role, r.ratio = row.ratio, r.reason = row.reason",
+            "ISSUED": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:Security {id: row.to_id})\nMERGE (a)-[r:ISSUED {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.issue_date = row.issue_date",
+            "MEMBER_OF_GROUP": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:BusinessGroup {id: row.to_id})\nMERGE (a)-[r:MEMBER_OF_GROUP {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.as_of = row.as_of",
+            "OFFICER_OF": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:OFFICER_OF {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.appointed_at = row.appointed_at, r.full_time = row.full_time, r.position = row.position, r.reason = row.reason, r.registered = row.registered, r.resigned_at = row.resigned_at, r.source = row.source, r.status = row.status, r.term_end = row.term_end",
+            "ORG_PARTICIPATES_IN": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:CorporateEvent {id: row.to_id})\nMERGE (a)-[r:ORG_PARTICIPATES_IN {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.ratio = row.ratio, r.ratio_change = row.ratio_change, r.role = row.role",
+            "PERSON_HOLDS_STAKE": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:PERSON_HOLDS_STAKE {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.as_of = row.as_of, r.canonical_source = row.canonical_source, r.class = row.class, r.contract_ratio = row.contract_ratio, r.holder_role = row.holder_role, r.ratio = row.ratio, r.reason = row.reason",
+            "PERSON_PARTICIPATES_IN": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:CorporateEvent {id: row.to_id})\nMERGE (a)-[r:PERSON_PARTICIPATES_IN {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.ratio = row.ratio, r.ratio_change = row.ratio_change, r.role = row.role",
+            "RELATED_PERSON": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:Person {id: row.to_id})\nMERGE (a)-[r:RELATED_PERSON {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.relation = row.relation",
+            "SUBSIDIARY_OF": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:SUBSIDIARY_OF {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.basis = row.basis, r.ratio = row.ratio"
           }
         },
         "tenant_id": "dart"

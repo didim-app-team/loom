@@ -156,6 +156,8 @@ mappings:
 | `puppy_schema.json` | 스토어 `backend: puppy` | Pipeline 배포 / PuppyGraph |
 | `mcp_tool_descriptors` | 테넌트 단위(항상) | MCP (허용 타입·도구·스토어 목록/`hosts`·타입별 `id_keys`/properties·관계 endpoint) |
 
+**Hydra 물리 식별(2026-12-20, HydraDB v0.6.0 실측):** HydraDB는 노드를 정수 `id`로만 식별하고(`MERGE (n {id: …})`), 문자열·복합 키 MERGE·`$param` SET·null/누락 필드 행을 받지 않는다. 그래서 논리 계약(`store_id`+`id_keys`, 교차 스토어 조인)은 그대로 두고 **속성으로 저장**하며, 물리 `id`만 안정 해시로 만든다: 노드 `id` = `H(store_id, Label, id_keys 값…)`, 엣지 `id` = `H(store_id, REL, from.id, to.id)`(`H` = blake2b-64 상위 비트 제거, 0 ≤ id < 2^63). 적재 배치는 속성 집합이 같은 행끼리 묶어 `UNWIND $rows … MERGE (n {id: row.id}) SET n:Label, n.<prop> = row.<prop>`(노드) / `MATCH (a:From {id: row.from_id}), (b:To {id: row.to_id}) MERGE (a)-[r:REL {id: row.id}]->(b) SET r.<prop> = row.<prop>`(엣지)로 실행한다. 조회는 속성(`store_id`·`id_keys`)으로 한다. `:PendingReview` 템플릿은 아직 같은 방식으로 옮기지 않았다(미결).
+
 compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스팅, 전 타입 최소 1 스토어)를 검증하고 위반 시 실패한다. Puppy schema의 라벨·속성명은 온톨로지 이름 그대로다.  
 스토어별 산출물에는 `ontology_version`, `store_id`, `backend`(및 선택 메타 `tenant_id`)를 포함한다. 테넌트 MCP descriptors에는 스토어 목록과 커버리지가 들어간다. 상세: [compiler/DESIGN.md](compiler/DESIGN.md).
 
@@ -178,7 +180,7 @@ mappings:
 
 - 항목은 `entity` 또는 `relationship` 중 하나. `set` 키 ⊆ 온톨로지 속성(엔티티는 `id_keys` 전부 필수). 엣지의 `from`/`to`는 앞선 항목의 `as` 이름이고 타입이 관계 끝점과 같아야 한다. 타입은 스토어 `hosts` 안에 있어야 한다.
 - `each: <CODE>`는 그 코드를 가진 표 행(`TR`)마다 1회 생성. 없으면 문서당 1회. 행 항목은 문서 항목을 참조할 수 있고 반대는 안 된다.
-- 값은 문자열 보간 `${doc.<필드>}`(`rcept_no`·`rcept_dt`·`corp_code`·`report_nm`·`is_correction`) · `${val.<CODE>}`(셀 `AUNITVALUE`, 없으면 표시 텍스트) · `${text.<CODE>}`(표시 텍스트). 값이 `-`·빈값이면 null이고, 문자열 중간 null이면 전체 null. 변환은 대상 속성 타입(`float` 쉼표 제거, `bool` Y/N)을 따르고 id 키가 null이면 그 항목은 건너뛴다. 표에 없는 코드는 추측하지 않는다.
+- 값은 문자열 보간 `${doc.<필드>}`(`rcept_no`·`rcept_dt`·`corp_code`·`corp_name`(목록 행)·`report_nm`·`is_correction`) · `${val.<CODE>}`(셀 `AUNITVALUE`, 없으면 표시 텍스트) · `${text.<CODE>}`(표시 텍스트). 값이 `-`·빈값이면 null이고, 문자열 중간 null이면 전체 null. 변환은 대상 속성 타입(`float` 쉼표 제거, `bool` Y/N)을 따르고 id 키가 null이면 그 항목은 건너뛴다. 표에 없는 코드는 추측하지 않는다.
 - compiler는 이 규칙을 검증하고 hydra 산출물 `document_mappings`(서식 코드 정렬)로 내보낸다. Pipeline이 이를 읽어 `fields` 행을 만든다. 표 파서가 필요한 서식(코드 없음)의 모양은 H2에서 확장한다.
 
 ## 5. Stage1 Pipeline 인터페이스
@@ -246,7 +248,7 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
 
 ### 5.5 적재·인덱스 경계
 
-- **Hydra Active**: `MERGE`에 `store_id`와 `id_keys`(복합 키 포함). 관계도 `MERGE`. 일괄 배치 로드.
+- **Hydra Active**: 물리 `id`(`H(store_id, Label, id_keys…)`)로 `MERGE`하고 `store_id`·`id_keys`·적재 props는 속성으로 `SET`(복합 키 포함). 관계도 `id`로 `MERGE`. 일괄 배치 로드.
 - **Hydra 파생 인덱스 (PostgreSQL)**: 배포는 §1.13(aura NS 우선 · 없으면 aura 동버전 설치 · 스키마 `loom`). DDL은 [pipeline/DESIGN.md](pipeline/DESIGN.md) — PK/스코프 **`store_id`**. 그래프 정본의 투영; 임베딩은 노드 텍스트 + **1홉 관계 텍스트**; 이웃 1홉 변경 시 재임베딩; `source_version` / `updated_at`으로 replay.
 - **Puppy**: 원천 ETL·ER·벡터 인덱스 없음. schema/catalog 배포만.
 - 재실행 idempotent.

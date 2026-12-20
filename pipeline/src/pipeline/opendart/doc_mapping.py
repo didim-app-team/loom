@@ -128,6 +128,7 @@ def apply_document_mapping(
         "rcept_no": rcept_no,
         "rcept_dt": str(list_row.get("rcept_dt") or ""),
         "corp_code": filing.corp_code or str(list_row.get("corp_code") or ""),
+        "corp_name": str(list_row["corp_name"]) if list_row.get("corp_name") else None,
         "report_nm": report_nm,
         "is_correction": "정정" in report_nm,
     }
