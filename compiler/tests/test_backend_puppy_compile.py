@@ -219,3 +219,40 @@ def test_puppy_rejects_relationship_with_unmapped_endpoint() -> None:
     }
     with pytest.raises(ValueError, match="Person"):
         compile_artifacts(load_ontology(PILOT), catalog)
+
+
+def test_puppy_float_property_maps_to_double() -> None:
+    ontology = {
+        "ontology_version": "0.1.0",
+        "entities": [
+            {
+                "name": "Org",
+                "id_keys": ["ext_id"],
+                "properties": [
+                    {"name": "ext_id", "type": "string", "required": True},
+                    {"name": "revenue", "type": "float"},
+                ],
+            }
+        ],
+        "relationships": [],
+    }
+    catalog = {
+        **PUPPY_CATALOG,
+        "mappings": {
+            "entities": {
+                "Org": {
+                    "catalog": "primary",
+                    "schema": "dart",
+                    "table": "org",
+                    "fields": {"ext_id": "id", "revenue": "revenue"},
+                }
+            },
+            "relationships": {},
+        },
+    }
+    schema = compile_artifacts(ontology, catalog)["puppy_schema"]
+    node = schema["node"][0]
+    assert node["attribute"] == [
+        {"name": "ext_id", "type": "STRING"},
+        {"name": "revenue", "type": "DOUBLE"},
+    ]

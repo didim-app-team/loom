@@ -410,7 +410,7 @@ def summary_views_sql(rebuild: bool = False) -> str:
         parts.append(
             f"CREATE MATERIALIZED VIEW IF NOT EXISTS dart.{table}_summary AS\n"
             "SELECT corp_code || '|' || bsns_year || '|' || reprt_code || '|' || fs_div AS ext_id,\n"
-            "  corp_code, bsns_year, reprt_code, fs_div, min(currency) AS currency, max(settle_dt) AS settle_dt,\n"
+            "  corp_code, bsns_year, reprt_code, fs_div, min(currency) AS currency, max(settle_dt)::text AS settle_dt,\n"
             f"{picks}\n"
             f"FROM dart.{table} WHERE corp_code <> ''\n"
             "GROUP BY corp_code, bsns_year, reprt_code, fs_div;"

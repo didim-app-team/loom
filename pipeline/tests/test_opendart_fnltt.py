@@ -270,6 +270,7 @@ def test_summary_views_pick_first_reported_line_per_statement() -> None:
         assert f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_summary_ext_idx ON dart.{table}_summary (ext_id);" in sql
         assert f"CREATE INDEX IF NOT EXISTS {table}_summary_corp_idx ON dart.{table}_summary (corp_code);" in sql
     assert "fs_sce_summary" not in sql
+    assert "max(settle_dt)::text AS settle_dt" in sql
     assert "corp_code || '|' || bsns_year || '|' || reprt_code || '|' || fs_div AS ext_id" in sql
     assert (
         "(array_agg(amt_thstrm::float8 ORDER BY source_file, line_no) "

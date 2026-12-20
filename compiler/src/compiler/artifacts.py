@@ -356,6 +356,7 @@ tenant_mcp_tool_descriptors = mcp_tool_descriptors
 
 _CANONICAL_TO_PUPPY_TYPE: dict[str, str] = {
     "string": "STRING",
+    "float": "DOUBLE",
 }
 
 

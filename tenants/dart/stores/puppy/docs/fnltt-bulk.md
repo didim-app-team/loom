@@ -116,7 +116,7 @@ TXT 규칙:
 
 materialized view `dart.fs_bs_summary` · `dart.fs_is_summary` · `dart.fs_cf_summary`. 행 = `(corp_code, bsns_year, reprt_code, fs_div)` 1장, `ext_id` = `corp_code|bsns_year|reprt_code|fs_div` (unique 인덱스 → `REFRESH … CONCURRENTLY`). `corp_code` 빈 행은 제외.
 
-- 값은 상세 합산이 아니라 **보고된 계정 행의 `amt_thstrm` 그대로**(상세는 계층이라 합산하면 이중 계산). 금액 열은 `double precision`으로 낸다 — PuppyGraph는 정밀도 없는 `numeric`을 `String`으로 읽어 온톨로지 `float`(DOUBLE)과 맞지 않는다([PostgreSQL 타입 매핑](https://docs.puppygraph.com/connecting/connecting-to-postgresql/)).
+- 값은 상세 합산이 아니라 **보고된 계정 행의 `amt_thstrm` 그대로**(상세는 계층이라 합산하면 이중 계산). `settle_dt`는 `text`(ISO 날짜)로 낸다(PuppyGraph는 `date`를 Date로 읽어 온톨로지 `string`과 맞지 않는다). 금액 열은 `double precision`으로 낸다 — PuppyGraph는 정밀도 없는 `numeric`을 `String`으로 읽어 온톨로지 `float`(DOUBLE)과 맞지 않는다([PostgreSQL 타입 매핑](https://docs.puppygraph.com/connecting/connecting-to-postgresql/)).
 - 한 장 안 같은 `account_id`가 여럿이면 `(source_file, line_no)` 첫 행 — 손익계산서(`02_`)가 포괄손익계산서(`03_`)보다 앞선다.
 - 속성 ↔ `account_id` 표는 `pipeline.opendart.fnltt.SUMMARY_ACCOUNTS`가 정본. 근거(출현율·DART 주요계정): 로컬 보고서 `data/opendart/reports/opendart-db.md` §6.
 - 갱신: 적재 끝(`corp_code` 채움 뒤)에 `REFRESH MATERIALIZED VIEW CONCURRENTLY`. `--views-only`는 다운로드 없이 열 추가·`line_id` 채움·집계 view 재생성(`DROP`+`CREATE`)·상세 view 생성만 한다.
