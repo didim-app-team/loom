@@ -44,3 +44,26 @@
 
 - Pipeline 배치 1회 · pending/Active 관측
 - MCP list / search / run_cypher (테넌트 `dart` · ontology `0.1.0`)
+
+## 수집·적재 로드맵 (2026-12-20)
+
+현황: 정형(`company`·`exctvSttus`·`majorstock`·`fnltt`)은 puppy 쪽으로 수집 완료. hydra 전용 데이터(`Security`·`BusinessGroup`·`SUBSIDIARY_OF`·`ABSORBED_BY`·`MEMBER_OF_GROUP`·`AUDITED_BY`·`ISSUED`·`AMENDS`·`CONCERNS_SECURITY`)는 공시 원문에서만 나오며, 원문은 표본 456건·gold 30 트리플뿐이다. `fetch-source`의 `list`·`document.xml` 연결(H0)은 2026-12-20 구현, `catalog.yaml` `mappings`는 비어 있다. 입력 보고서: `data/opendart/reports/opendart-extraction.md`(§3 매핑·§3H gold) · `opendart-profile.md`(우선순위표, 로컬).
+
+| 단계 | 내용 | 완료 기준 (Step → Verify) |
+|------|------|--------------------------|
+| H0 | `fetch-source`에 `list`(기간·`corp_cls`·`pblntf_ty`)와 `document.xml` ZIP 연결. 이미 받은 `rcept_no`는 건너뛰고(재개), `020`이면 중단·보존 | fixture 테스트(목록 N건→ZIP dump N건, 재실행 시 0건 추가, `020` 중단) 통과 → live 소량 1회 |
+| H1 | 결정적 층: D002·E005(코드 매핑, LLM 없음) → `mappings` 작성 → 적재 | 표본 대조(교차검산)·compiler definition 통과 → hydra 업로드 후 CQ 질의 |
+| H2 | 표 파싱 층: J004·J001·A001~A003(임원·주주·계열·감사 장). 서식별 라벨 사전 | 서식별 표본 5건 이상으로 필드 존재율 확정(3단계 "표본 부족" 해소) |
+| H3 | LLM 층: 서술 장·B001·I001 등, 관계 프롬프트 "빠짐없이", pass 자동 + review 검수 큐(`:PendingReview`) | 확대 gold 재평가(pass 정밀도 ≥0.85 목표), 방향·role 오류율 측정 |
+| H4 | 개체 통합(ER)·Active 승격·`loom` 인덱스 동기화 | `er-org-gold` 대비 Organization ER 정밀도, puppy 교차 조인(`id_keys` 병합) 확인 |
+
+순서는 H0→H1→H2→H3→H4. H1·H2는 LLM 비용이 없어 먼저 가치를 낸다.
+
+### 결정 필요
+
+| 항목 | 제안 | 이유 |
+|------|------|------|
+| 수집 범위 | 상장사(`corp_cls` Y·K·N) · 최근 3개월 · 순위 1~7 서식 → 이후 확대 | `list.json`은 `corp_code` 없이 3개월 제한. 호출 한도(일 20,000)를 puppy 수집과 나눠 씀 |
+| LLM 모델 | 로컬 `qwen4:35b-a3b-nvfp4`(gold 평가 모델) 유지. `gemma4:e2b-mlx`는 품질 미달 | 청크당 약 16초 → 1만 청크 약 45시간. 범위·샘플링 상한 필요 |
+| 중복 호스팅 | D002·D001은 puppy 정형 뷰가 정본, hydra는 원문 확인·`AMENDS` 등 문서 고유 관계만 | 같은 지분 사실이 양 스토어에 이중 집계되는 것을 방지(`canonical_source` 규칙) |
+| `mappings` 모양 | 3.8 후보(`서식→장→코드→필드`)로 H1에서 확정 | ROADMAP 미결정 항목 |

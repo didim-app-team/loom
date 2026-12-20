@@ -34,7 +34,7 @@ Open DART (`sources.yaml` `type: opendart`, `secret_ref: env:DART_CRTFC_KEY`).
 - `text`: ZIP에서 꺼낸 본문
 - `fields`: `corp_code`, `rcept_no`, `report_nm`. Document 타입이 생기기 전에는 `fields.type`을 넣지 않음
 
-현재 구현된 수집은 `company` · `exctvSttus`다. `list` · `document.xml`은 PLAN 2단계.  
+`company` · `exctvSttus`에 더해 `sources.yaml`의 `documents` 블록이 있으면 `list.json`(전 페이지, `corp_cls`×`pblntf_detail_ty` 조합) → `document.xml` ZIP을 받아 원문 행을 만든다(`pipeline.opendart.documents`). 키: `bgn_de`·`end_de`(필수; corp_code 없는 조회는 3개월 이내)·`corp_cls`·`pblntf_detail_ty`·`limit`·`gap_sec`. ZIP은 `<out-dir>/raw/document/<rcept_no>.zip`에 저장되어 재실행 시 재사용하고, `020`이면 받은 만큼만 남기고 멈춘다.  
 당일 목록·원문: [../puppy/docs/today-filings.md](../puppy/docs/today-filings.md).  
 수집 사용법: [data/README.md](../../../../data/README.md).
 

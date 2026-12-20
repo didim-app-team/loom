@@ -64,6 +64,7 @@ def run_fetch_source(
     sources_path: Path | str,
     out_dir: Path | str,
     getter: HttpJsonGetter | None = None,
+    bytes_getter: Any = None,
     fetched_at: str | None = None,
     corp_codes: Sequence[str] | None = None,
     fallback_source_version: str = "",
@@ -87,13 +88,20 @@ def run_fetch_source(
         if dart is not None:
             secret = resolve_secret_ref(str(dart.get("secret_ref") or ""))
             client = getter or UrllibJsonGetter()
-            docs, year, reprt = fetch_opendart_documents(
-                dart,
-                getter=client,
-                secret=secret,
-                out_dir=out,
-                corp_codes=corp_codes,
-            )
+            doc_plan = dart.get("documents")
+            sample = dart.get("sample") or {}
+            has_codes = bool(corp_codes if corp_codes is not None else sample.get("corp_codes"))
+            year = reprt = ""
+            if has_codes or not doc_plan:
+                docs, year, reprt = fetch_opendart_documents(
+                    dart,
+                    getter=client,
+                    secret=secret,
+                    out_dir=out,
+                    corp_codes=corp_codes,
+                )
+            if doc_plan:
+                docs += _fetch_filing_documents(doc_plan, client, bytes_getter, secret, out)
             source_version = f"opendart:{year}:{reprt}:{stamp}"
 
     ingest_path = out / "ingest.jsonl"
@@ -104,6 +112,46 @@ def run_fetch_source(
         source_version=source_version,
         document_count=len(docs),
         ingest_path=ingest_path,
+    )
+
+
+def _fetch_filing_documents(
+    plan: Any, client: HttpJsonGetter, bytes_getter: Any, secret: str, out: Path
+) -> list[dict[str, Any]]:
+    from pipeline.opendart.documents import (
+        OpenDartQuotaError,
+        UrllibBytesGetter,
+        fetch_document_rows,
+        fetch_filing_list,
+    )
+
+    if not isinstance(plan, Mapping):
+        raise FetchSourceError("opendart documents must be a mapping")
+    bgn, end = str(plan.get("bgn_de") or ""), str(plan.get("end_de") or "")
+    if not bgn or not end:
+        raise FetchSourceError("opendart documents needs bgn_de and end_de")
+    gap = float(plan.get("gap_sec", 0.1))
+    limit = plan.get("limit")
+    try:
+        rows = fetch_filing_list(
+            client,
+            secret=secret,
+            bgn_de=bgn,
+            end_de=end,
+            corp_cls=list(plan.get("corp_cls") or []),
+            pblntf_detail_ty=list(plan.get("pblntf_detail_ty") or []),
+            dump_dir=out / "raw" / "list",
+            gap_sec=gap,
+        )
+    except OpenDartQuotaError:
+        return []
+    return fetch_document_rows(
+        rows,
+        bytes_getter or UrllibBytesGetter(),
+        secret=secret,
+        dump_dir=out / "raw" / "document",
+        limit=int(limit) if limit is not None else None,
+        gap_sec=gap,
     )
 
 

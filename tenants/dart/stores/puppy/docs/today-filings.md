@@ -1,7 +1,7 @@
 # 오늘 공시 목록 → 원문 → Hydra Pipeline
 
 당일 공시검색으로 `rcept_no`를 모으고, 공시서류원본을 받아 Hydra `dart` Pipeline에 태우는 계획.  
-아직 구현하지 않는다. Puppy 스토어(`puppy`)는 정형 테이블만 본다. 원문 추출은 Hydra 스토어(`hydra`) 일이다.
+`fetch-source`의 `documents` 블록으로 구현됨([hydra/DESIGN.md](../../hydra/DESIGN.md)). Puppy 스토어(`puppy`)는 정형 테이블만 본다. 원문 추출은 Hydra 스토어(`hydra`) 일이다.
 
 목록: [공시검색](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001)  
 원문: [공시서류원본파일](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003)  
@@ -64,7 +64,7 @@ ingest 한 줄:
 | status | 목록 `000` 사용, `013` 빈 목록(그날 공시 없음), `020` 실패. 원문 ZIP이 아니면 본문 `status` |
 | Puppy | 원문을 `puppy-postgres`에 넣지 않음 |
 
-현재 `fetch-source`는 `company` · `exctvSttus`만 친다. `list` · `document.xml`은 미구현.
+`list` · `document.xml`은 `sources.yaml` `documents` 블록이 있을 때 수집한다(H0).
 
 ## 순서
 
