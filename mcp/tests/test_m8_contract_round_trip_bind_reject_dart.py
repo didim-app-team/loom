@@ -129,13 +129,13 @@ def _dart_bind_join_descriptors() -> dict[str, Any]:
 def test_dart_fixture_compiles_two_store_pin() -> None:
     desc = _dart_descriptors()
     assert desc["tenant_id"] == "dart"
-    assert desc["ontology_version"] == "0.2.0"
+    assert desc["ontology_version"] == "0.3.0"
     assert [s["store_id"] for s in desc["stores"]] == ["hydra", "puppy"]
     assert {s["backend"] for s in desc["stores"]} == {"hydra", "puppy"}
 
     inst = McpInstance.from_descriptors(
         desc,
-        expected_pin=McpPin(tenant_id="dart", ontology_version="0.2.0"),
+        expected_pin=McpPin(tenant_id="dart", ontology_version="0.3.0"),
     )
     assert inst.pin.tenant_id == "dart"
     assert inst.supports_loom_index is True  # hydra present

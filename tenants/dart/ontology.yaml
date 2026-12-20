@@ -1,14 +1,15 @@
 # 테넌트 dart Canonical Ontology (SSOT). backend/hosts/source_mapping 없음.
 # 스토어 배치는 stores/<store_id>/catalog.yaml.
+# 0.3.0 (2026-12-20): Organization 식별·분류 속성(G1: stock_code·jurir_no·bizr_no·induty_code·acc_mt), Person ext_id 주석을 pipeline keys.py 규칙으로 정정(G2). 근거: 로컬 보고서 data/opendart/reports/opendart-db.md §4. 재무 타입은 view 구현과 함께 0.4.0.
 # 0.2.0 (2026-12-19): CQ 24개·추출 어휘(schema-v2)·gold 평가 기반 확장. WORKS_AT → OFFICER_OF 대체.
 # 관계 from/to 는 엔티티 하나라 사람·법인 둘 다 주체인 관계는 PERSON_*/ORG_* 접두어로 나누고 extract_hints.aliases 에 추출 어휘 이름을 둔다.
 # 근거와 결정: skills/ontology-authoring/SKILL.md · 로컬 보고서 data/opendart/reports/opendart-extraction.md (3C·3H).
 
-ontology_version: "0.2.0"
+ontology_version: "0.3.0"
 
 entities:
   - name: Person
-    id_keys: [ext_id]            # ext_id = "이름|생년월(yyyymm)", 생년월 없으면 "이름|corp_code"
+    id_keys: [ext_id]            # ext_id = "{corp_code}:{이름}:{생년월(yyyymm, 없으면 빈값)}" (pipeline keys.py). 회사 간 동일인 병합은 ER 단계
     properties:
       - {name: ext_id, type: string, required: true}
       - {name: name, type: string}
@@ -25,8 +26,15 @@ entities:
       - {name: org_kind, type: string}
       - {name: address, type: string}
       - {name: established, type: string}
-    extract_hints: {aliases: [org, company, 법인, 회사]}
-    search_hints: {filterable: [name, org_kind]}
+      - {name: stock_code, type: string}    # 종목코드 6자리 (상장사)
+      - {name: jurir_no, type: string}      # 법인등록번호 13자리 (ER 보조키)
+      - {name: bizr_no, type: string}       # 사업자등록번호 10자리
+      - {name: induty_code, type: string}   # 업종코드
+      - {name: acc_mt, type: string}        # 결산월 01~12
+    extract_hints:
+      aliases: [org, company, 법인, 회사]
+      org_kind_values: [유가증권, 코스닥, 코넥스, 기타]   # org_kind = 시장구분 (corp_cls Y/K/N/E)
+    search_hints: {filterable: [name, org_kind, stock_code, induty_code]}
 
   - name: Security
     id_keys: [ext_id]            # ext_id = ISIN > "발행인|종류|회차"

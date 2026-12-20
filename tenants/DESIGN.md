@@ -119,7 +119,7 @@ M8 Core IR 파서는 백틱 식별자를 지원하지 않는다.
 
 ## 파일럿 최소 세트 (`demo`)
 
-`tenants/demo/ontology.yaml`과 ARCHITECTURE §3 예제가 이 세트다. `dart`는 0.2.0에서 확장했다(엔티티 6·관계 15, `WORKS_AT` → `OFFICER_OF`) — [dart/ontology.yaml](dart/ontology.yaml).
+`tenants/demo/ontology.yaml`과 ARCHITECTURE §3 예제가 이 세트다. `dart`는 0.2.0에서 확장했고(엔티티 6·관계 15, `WORKS_AT` → `OFFICER_OF`) 0.3.0에서 Organization 식별·분류 속성(`stock_code`·`jurir_no`·`bizr_no`·`induty_code`·`acc_mt`)을 더했다 — [dart/ontology.yaml](dart/ontology.yaml).
 
 | 종류 | name | 비고 |
 |------|------|------|
@@ -131,5 +131,5 @@ M8 Core IR 파서는 백틱 식별자를 지원하지 않는다.
 
 ```bash
 python3 tenants/check_ontology_alignment.py
-# ARCHITECTURE §3 예제 == tenants/demo/ontology.yaml · dart는 0.2.0(OFFICER_OF) 규칙만 검사
+# ARCHITECTURE §3 예제 == tenants/demo/ontology.yaml · dart는 0.3.0(OFFICER_OF · Organization 식별 속성) 규칙만 검사
 ```

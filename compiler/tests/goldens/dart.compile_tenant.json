@@ -73,7 +73,9 @@
       "Organization": {
         "filterable": [
           "name",
-          "org_kind"
+          "org_kind",
+          "stock_code",
+          "induty_code"
         ],
         "id_keys": [
           "ext_id"
@@ -83,7 +85,12 @@
           "name",
           "org_kind",
           "address",
-          "established"
+          "established",
+          "stock_code",
+          "jurir_no",
+          "bizr_no",
+          "induty_code",
+          "acc_mt"
         ]
       },
       "Person": {
@@ -121,7 +128,7 @@
     "filter_operators": [
       "eq"
     ],
-    "ontology_version": "0.2.0",
+    "ontology_version": "0.3.0",
     "relationships": {
       "ABSORBED_BY": {
         "default_direction": "out",
@@ -396,17 +403,28 @@
                 "company",
                 "법인",
                 "회사"
+              ],
+              "org_kind_values": [
+                "유가증권",
+                "코스닥",
+                "코넥스",
+                "기타"
               ]
             },
             "id_keys": [
               "ext_id"
             ],
             "properties": {
+              "acc_mt": "string",
               "address": "string",
+              "bizr_no": "string",
               "established": "string",
               "ext_id": "string",
+              "induty_code": "string",
+              "jurir_no": "string",
               "name": "string",
-              "org_kind": "string"
+              "org_kind": "string",
+              "stock_code": "string"
             },
             "required_properties": [
               "ext_id"
@@ -458,7 +476,7 @@
             ]
           }
         },
-        "ontology_version": "0.2.0",
+        "ontology_version": "0.3.0",
         "pending_review_policy": {
           "discard": false,
           "identity_ambiguous": "er_pending",
@@ -678,7 +696,7 @@
       },
       "hydra_load_templates": {
         "backend": "hydra",
-        "ontology_version": "0.2.0",
+        "ontology_version": "0.3.0",
         "store_id": "hydra",
         "templates": {
           "entities": {
@@ -835,7 +853,7 @@
             "label": "Person"
           }
         ],
-        "ontology_version": "0.2.0",
+        "ontology_version": "0.3.0",
         "store_id": "puppy",
         "tenant_id": "dart"
       }

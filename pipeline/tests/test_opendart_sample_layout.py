@@ -26,7 +26,7 @@ def test_dart_tenant_is_hydra_pilot_and_demo_pin_remains() -> None:
     assert dart["tenant_id"] == "dart"
     assert dart["store_id"] == "hydra"
     assert dart["backend"] == "hydra"
-    assert dart["ontology_version"] == "0.2.0"
+    assert dart["ontology_version"] == "0.3.0"
     demo = yaml.safe_load(DEMO_CATALOG.read_text(encoding="utf-8"))
     assert demo["tenant_id"] == "demo"
     assert demo["store_id"] == "hydra"
