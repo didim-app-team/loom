@@ -397,14 +397,16 @@ def line_id_backfill_sql() -> str:
     return "\n".join(parts) + "\n"
 
 
-def summary_views_sql() -> str:
+def summary_views_sql(rebuild: bool = False) -> str:
     parts = []
     for table, accounts in SUMMARY_ACCOUNTS.items():
         picks = ",\n".join(
-            f"  (array_agg(amt_thstrm ORDER BY source_file, line_no) "
+            f"  (array_agg(amt_thstrm::float8 ORDER BY source_file, line_no) "
             f"FILTER (WHERE account_id = '{account}'))[1] AS {prop}"
             for prop, account in accounts.items()
         )
+        if rebuild:
+            parts.append(f"DROP MATERIALIZED VIEW IF EXISTS dart.{table}_summary;")
         parts.append(
             f"CREATE MATERIALIZED VIEW IF NOT EXISTS dart.{table}_summary AS\n"
             "SELECT corp_code || '|' || bsns_year || '|' || reprt_code || '|' || fs_div AS ext_id,\n"
@@ -418,6 +420,16 @@ def summary_views_sql() -> str:
         )
         parts.append(f"CREATE INDEX IF NOT EXISTS {table}_summary_corp_idx ON dart.{table}_summary (corp_code);")
     return "\n".join(parts) + "\n"
+
+
+def line_views_sql() -> str:
+    """재무 1행 view. 금액은 double precision (PuppyGraph는 정밀도 없는 numeric을 String으로 읽는다)."""
+    return "".join(
+        f"CREATE OR REPLACE VIEW dart.{table}_line AS SELECT line_id AS ext_id, corp_code, bsns_year, "
+        "reprt_code, fs_div, account_id, account_nm, amt_thstrm::float8 AS amount "
+        f"FROM dart.{table} WHERE corp_code <> '';\n"
+        for table in SUMMARY_ACCOUNTS
+    )
 
 
 def refresh_summary_sql() -> str:
@@ -530,11 +542,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.apply_kubectl:
             apply_sql_kubectl(fnltt_schema_sql())
             apply_sql_kubectl(line_id_backfill_sql())
-            apply_sql_kubectl(summary_views_sql())
-            apply_sql_kubectl(refresh_summary_sql())
-            print("line_id filled; summary views refreshed", flush=True)
+            apply_sql_kubectl(summary_views_sql(rebuild=True))
+            apply_sql_kubectl(line_views_sql())
+            print("line_id filled; summary views rebuilt; line views created", flush=True)
         else:
-            print(line_id_backfill_sql() + summary_views_sql() + refresh_summary_sql(), end="")
+            print(line_id_backfill_sql() + summary_views_sql(rebuild=True) + line_views_sql(), end="")
         return 0
 
     years, roles = _years(args.years), set(args.roles.split(","))
@@ -568,6 +580,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"corp_code filled from {len(aliases)} aliases", flush=True)
         apply_sql_kubectl(line_id_backfill_sql())
         apply_sql_kubectl(summary_views_sql())
+        apply_sql_kubectl(line_views_sql())
         apply_sql_kubectl(refresh_summary_sql())
         print("summary views refreshed", flush=True)
     return 0

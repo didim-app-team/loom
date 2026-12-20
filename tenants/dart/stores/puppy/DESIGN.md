@@ -41,6 +41,7 @@ Open DART 정형 API
 | `dart.fs_cf` | 현금흐름표 (그래프 타입 아님) | 위와 같음 |
 | `dart.fs_sce` | 자본변동표 (그래프 타입 아님) | 위 + 구성요소 |
 | `dart.fs_bs_summary` · `fs_is_summary` · `fs_cf_summary` | 재무제표 1장 집계 materialized view (0.4.0 제안 `BalanceSheet`·`IncomeStatement`·`CashFlow`) | `ext_id` = `corp_code\|bsns_year\|reprt_code\|fs_div` |
+| `dart.fs_bs_line` · `fs_is_line` · `fs_cf_line` | 재무 1행 일반 view (0.4.0 제안 `…Line`) | `ext_id` = `line_id` |
 | `dart.major_stock` | 대량보유 상황보고 (그래프 타입 아님) | `rcept_no` · `corp_code` · `repror` |
 | `dart.exec_stock` | 임원·주요주주 소유보고 (그래프 타입 아님) | 위와 같음 |
 | `dart.stake_fetch` | 지분공시 호출 진행표 | `corp_code` · `api` |

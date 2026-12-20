@@ -18,6 +18,7 @@ from pipeline.opendart.fnltt import (
     corp_code_fill_sql,
     fnltt_schema_sql,
     line_id_backfill_sql,
+    line_views_sql,
     parse_list_html,
     refresh_summary_sql,
     rows_from_txt,
@@ -271,11 +272,30 @@ def test_summary_views_pick_first_reported_line_per_statement() -> None:
     assert "fs_sce_summary" not in sql
     assert "corp_code || '|' || bsns_year || '|' || reprt_code || '|' || fs_div AS ext_id" in sql
     assert (
-        "(array_agg(amt_thstrm ORDER BY source_file, line_no) "
+        "(array_agg(amt_thstrm::float8 ORDER BY source_file, line_no) "
         "FILTER (WHERE account_id = 'ifrs-full_Revenue'))[1] AS revenue"
     ) in sql
     assert sql.count("WHERE corp_code <> ''") == 3
     assert "GROUP BY corp_code, bsns_year, reprt_code, fs_div" in sql
+
+
+def test_summary_views_rebuild_drops_first() -> None:
+    assert "DROP MATERIALIZED VIEW" not in summary_views_sql()
+    sql = summary_views_sql(rebuild=True)
+    for table in ("fs_bs", "fs_is", "fs_cf"):
+        assert f"DROP MATERIALIZED VIEW IF EXISTS dart.{table}_summary;" in sql
+        assert sql.index(f"DROP MATERIALIZED VIEW IF EXISTS dart.{table}_summary;") < sql.index(
+            f"CREATE MATERIALIZED VIEW IF NOT EXISTS dart.{table}_summary AS"
+        )
+
+
+def test_line_views_expose_double_amount_and_composite_statement_keys() -> None:
+    sql = line_views_sql()
+    for table in ("fs_bs", "fs_is", "fs_cf"):
+        assert f"CREATE OR REPLACE VIEW dart.{table}_line AS" in sql
+        assert f"FROM dart.{table} WHERE corp_code <> '';" in sql
+    assert "fs_sce_line" not in sql
+    assert "line_id AS ext_id, corp_code, bsns_year, reprt_code, fs_div, account_id, account_nm, amt_thstrm::float8 AS amount" in sql
 
 
 def test_refresh_summary_is_concurrent_for_three_views() -> None:
