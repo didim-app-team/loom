@@ -256,3 +256,36 @@ def test_puppy_float_property_maps_to_double() -> None:
         {"name": "ext_id", "type": "STRING"},
         {"name": "revenue", "type": "DOUBLE"},
     ]
+
+
+def test_puppy_bool_property_maps_to_boolean() -> None:
+    ontology = {
+        "ontology_version": "0.1.0",
+        "entities": [
+            {
+                "name": "Org",
+                "id_keys": ["ext_id"],
+                "properties": [
+                    {"name": "ext_id", "type": "string", "required": True},
+                    {"name": "listed", "type": "bool"},
+                ],
+            }
+        ],
+        "relationships": [],
+    }
+    catalog = {
+        **PUPPY_CATALOG,
+        "mappings": {
+            "entities": {
+                "Org": {
+                    "catalog": "primary",
+                    "schema": "dart",
+                    "table": "org",
+                    "fields": {"ext_id": "id", "listed": "listed"},
+                }
+            },
+            "relationships": {},
+        },
+    }
+    node = compile_artifacts(ontology, catalog)["puppy_schema"]["node"][0]
+    assert {"name": "listed", "type": "BOOLEAN"} in node["attribute"]

@@ -378,4 +378,6 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 .venv/bin/python -m pipeline.opendart.fnltt --views-only --apply-kubectl
 # Puppy DART 지분공시 (majorstock·elestock, 하루 상한·여러 날)
 .venv/bin/python -m pipeline.opendart.stake --apply-kubectl
+# 임원·지분·공시 그래프 view (corp_profile·exec_stock·major_stock 위, 갱신 불필요)
+.venv/bin/python -m pipeline.opendart.graph_views --apply-kubectl
 ```

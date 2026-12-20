@@ -45,9 +45,8 @@ Open DART 정형 API
 | `dart.major_stock` | 대량보유 상황보고 (그래프 타입 아님) | `rcept_no` · `corp_code` · `repror` |
 | `dart.exec_stock` | 임원·주요주주 소유보고 (그래프 타입 아님) | 위와 같음 |
 | `dart.stake_fetch` | 지분공시 호출 진행표 | `corp_code` · `api` |
-| `dart.organizations` | 샘플 로더 산출, `officer_of` FK 대상 (그래프 매핑 아님) | `ext_id` = `corp_code` (text) |
-| `dart.persons` | `Person` | `ext_id` = `{corp_code}:{nm}:{birth_ym}` (text) |
-| `dart.officer_of` | `OFFICER_OF` | person_ext_id · org_ext_id |
+| `dart.organizations` · `persons` · `officer_of` | 샘플 로더 산출 (그래프 매핑 아님) | `ext_id` = `corp_code` / `{corp_code}:{nm}:{birth_ym}` |
+| `dart.person_v` · `officer_of_v` · `filing_v` · `holds_stake_v` · `person_holds_stake_v` · `stake_event_v` · `org_participates_v` · `person_participates_v` | `Person` · `OFFICER_OF` · `Filing`+`FILED_BY` · `HOLDS_STAKE` · `PERSON_HOLDS_STAKE` · `CorporateEvent`+`DISCLOSES` · `*_PARTICIPATES_IN` ([docs/graph-views.md](docs/graph-views.md)) | `Person.ext_id` = `{corp_code}:{공백 제거 이름}:` · Filing = `rcept_no` · 이벤트 = `지분변동\|rcept_no` |
 
 공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. 원문은 Hydra `stores/hydra` ingest — [docs/today-filings.md](docs/today-filings.md).
 

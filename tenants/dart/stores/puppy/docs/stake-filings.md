@@ -26,7 +26,7 @@ Open DART 지분공시 종합정보 2종을 schema `dart` 테이블에 넣는다
 | `dart.exec_stock` | `isu_exctv_rgist_at`, `isu_exctv_ofcps`, `isu_main_shrholdr`, `sp_stock_lmp_cnt`, `sp_stock_lmp_irds_cnt`, `sp_stock_lmp_rate`, `sp_stock_lmp_irds_rate` |
 
 `report_resn`은 줄바꿈을 포함한다(CSV 따옴표로 보존). PK는 없다. 같은 접수에 보고자 행이 여럿일 수 있어, 완전히 같은 행만 한 번으로 줄인다. 인덱스 `(corp_code)`, `(rcept_no)`.  
-`repror`는 사람 이름이거나 법인명이다. 사람 키가 없어(동명이인 구분 불가) `Person`으로 올리지 않는다. 그래프 매핑은 ontology 확장 후 별도 결정이다.
+`repror`는 사람 이름이거나 법인명이다. 그래프 매핑은 이 테이블 위 view로 한다 — [graph-views.md](graph-views.md).
 
 ## 적재 · 이어받기
 
@@ -49,6 +49,4 @@ Open DART 지분공시 종합정보 2종을 schema `dart` 테이블에 넣는다
 ## 열어 둔 점
 
 - 두 API는 문서 D001(`majorstock`)·D002(`elestock`)의 보고서 단위 요약이다(`rcept_no` 공유). 건별 거래(변동일·단가)·특별관계자 내역은 문서에만 있다. 지분 정본 규칙: [ROADMAP.md](../../../../../ROADMAP.md) 결정 로그 2026-12-18.
-
-- 지분 보고자 ↔ 회사 관계를 그래프에 올릴지. 보고자 식별 키가 없어 ontology(`Person`·`Organization`) 확장과 함께 결정.
 - 새 공시 반영 주기(분기 Cron이 `corp_code` 전체를 다시 도는 건 하루 한도의 40%).

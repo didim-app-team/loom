@@ -12,6 +12,8 @@ hosts:
   entities:
     - Person
     - Organization
+    - Filing
+    - CorporateEvent
     - BalanceSheet
     - IncomeStatement
     - CashFlow
@@ -20,6 +22,12 @@ hosts:
     - CashFlowLine
   relationships:
     - OFFICER_OF
+    - FILED_BY
+    - DISCLOSES
+    - HOLDS_STAKE
+    - PERSON_HOLDS_STAKE
+    - ORG_PARTICIPATES_IN
+    - PERSON_PARTICIPATES_IN
     - REPORTS_BALANCE_SHEET
     - REPORTS_INCOME_STATEMENT
     - REPORTS_CASH_FLOW
@@ -43,10 +51,29 @@ mappings:
     Person:
       catalog: primary
       schema: dart
-      table: persons
+      table: person_v
       fields:
         ext_id: ext_id
         name: name
+    # 임원·지분·공시 = view *_v (pipeline.opendart.graph_views)
+    Filing:
+      catalog: primary
+      schema: dart
+      table: filing_v
+      fields:
+        ext_id: ext_id
+        form: form
+        filed_at: filed_at
+    CorporateEvent:
+      catalog: primary
+      schema: dart
+      table: stake_event_v
+      fields:
+        ext_id: ext_id
+        name: name
+        kind: kind
+        event_date: event_date
+        amount: amount
     # 재무 집계 = materialized view fs_*_summary, 상세 = view fs_*_line (pipeline.opendart.fnltt)
     BalanceSheet:
       catalog: primary
@@ -136,12 +163,79 @@ mappings:
     OFFICER_OF:
       catalog: primary
       schema: dart
-      table: officer_of
+      table: officer_of_v
       from_fields:
         ext_id: person_ext_id
       to_fields:
         ext_id: org_ext_id
+      fields:
+        position: position
+        registered: registered
+        source: source
+    FILED_BY:
+      catalog: primary
+      schema: dart
+      table: filing_v
+      from_fields:
+        ext_id: ext_id
+      to_fields:
+        ext_id: corp_code
+      fields:
+        form: form
+    DISCLOSES:
+      catalog: primary
+      schema: dart
+      table: stake_event_v
+      from_fields:
+        ext_id: rcept_no
+      to_fields:
+        ext_id: ext_id
       fields: {}
+    HOLDS_STAKE:
+      catalog: primary
+      schema: dart
+      table: holds_stake_v
+      from_fields:
+        ext_id: holder_ext_id
+      to_fields:
+        ext_id: org_ext_id
+      fields: &stake_fields
+        ratio: ratio
+        as_of: as_of
+        canonical_source: canonical_source
+        holder_role: holder_role
+        reason: reason
+        contract_ratio: contract_ratio
+    PERSON_HOLDS_STAKE:
+      catalog: primary
+      schema: dart
+      table: person_holds_stake_v
+      from_fields:
+        ext_id: holder_ext_id
+      to_fields:
+        ext_id: org_ext_id
+      fields: *stake_fields
+    ORG_PARTICIPATES_IN:
+      catalog: primary
+      schema: dart
+      table: org_participates_v
+      from_fields:
+        ext_id: holder_ext_id
+      to_fields:
+        ext_id: event_ext_id
+      fields: &role_fields
+        role: role
+        ratio: ratio
+        ratio_change: ratio_change
+    PERSON_PARTICIPATES_IN:
+      catalog: primary
+      schema: dart
+      table: person_participates_v
+      from_fields:
+        ext_id: holder_ext_id
+      to_fields:
+        ext_id: event_ext_id
+      fields: *role_fields
     REPORTS_BALANCE_SHEET:
       catalog: primary
       schema: dart

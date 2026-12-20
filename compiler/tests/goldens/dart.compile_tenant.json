@@ -505,16 +505,24 @@
             "BalanceSheetLine",
             "CashFlow",
             "CashFlowLine",
+            "CorporateEvent",
+            "Filing",
             "IncomeStatement",
             "IncomeStatementLine",
             "Organization",
             "Person"
           ],
           "relationships": [
+            "DISCLOSES",
+            "FILED_BY",
             "HAS_BS_LINE",
             "HAS_CF_LINE",
             "HAS_IS_LINE",
+            "HOLDS_STAKE",
             "OFFICER_OF",
+            "ORG_PARTICIPATES_IN",
+            "PERSON_HOLDS_STAKE",
+            "PERSON_PARTICIPATES_IN",
             "REPORTS_BALANCE_SHEET",
             "REPORTS_CASH_FLOW",
             "REPORTS_INCOME_STATEMENT"
@@ -955,6 +963,87 @@
                 "enabled": true,
                 "mappedField": [
                   {
+                    "sourceFieldName": "rcept_no",
+                    "targetFieldName": "rcept_no"
+                  },
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  }
+                ],
+                "schema": "dart",
+                "table": "stake_event_v"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "rcept_no",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Filing",
+            "label": "DISCLOSES",
+            "toKey": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "CorporateEvent"
+          },
+          {
+            "attribute": [
+              {
+                "name": "form",
+                "type": "STRING"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  },
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "form",
+                    "targetFieldName": "form"
+                  }
+                ],
+                "schema": "dart",
+                "table": "filing_v"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Filing",
+            "label": "FILED_BY",
+            "toKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "Organization"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
                     "sourceFieldName": "corp_code",
                     "targetFieldName": "corp_code"
                   },
@@ -1128,7 +1217,105 @@
             "toNodeLabel": "IncomeStatementLine"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "ratio",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "as_of",
+                "type": "STRING"
+              },
+              {
+                "name": "canonical_source",
+                "type": "STRING"
+              },
+              {
+                "name": "holder_role",
+                "type": "STRING"
+              },
+              {
+                "name": "reason",
+                "type": "STRING"
+              },
+              {
+                "name": "contract_ratio",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "holder_ext_id",
+                    "targetFieldName": "holder_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "org_ext_id",
+                    "targetFieldName": "org_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "ratio",
+                    "targetFieldName": "ratio"
+                  },
+                  {
+                    "sourceFieldName": "as_of",
+                    "targetFieldName": "as_of"
+                  },
+                  {
+                    "sourceFieldName": "canonical_source",
+                    "targetFieldName": "canonical_source"
+                  },
+                  {
+                    "sourceFieldName": "holder_role",
+                    "targetFieldName": "holder_role"
+                  },
+                  {
+                    "sourceFieldName": "reason",
+                    "targetFieldName": "reason"
+                  },
+                  {
+                    "sourceFieldName": "contract_ratio",
+                    "targetFieldName": "contract_ratio"
+                  }
+                ],
+                "schema": "dart",
+                "table": "holds_stake_v"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Organization",
+            "label": "HOLDS_STAKE",
+            "toKey": [
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "Organization"
+          },
+          {
+            "attribute": [
+              {
+                "name": "position",
+                "type": "STRING"
+              },
+              {
+                "name": "registered",
+                "type": "BOOLEAN"
+              },
+              {
+                "name": "source",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
@@ -1141,10 +1328,22 @@
                   {
                     "sourceFieldName": "org_ext_id",
                     "targetFieldName": "org_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "position",
+                    "targetFieldName": "position"
+                  },
+                  {
+                    "sourceFieldName": "registered",
+                    "targetFieldName": "registered"
+                  },
+                  {
+                    "sourceFieldName": "source",
+                    "targetFieldName": "source"
                   }
                 ],
                 "schema": "dart",
-                "table": "officer_of"
+                "table": "officer_of_v"
               }
             },
             "fromKey": [
@@ -1162,6 +1361,213 @@
               }
             ],
             "toNodeLabel": "Organization"
+          },
+          {
+            "attribute": [
+              {
+                "name": "role",
+                "type": "STRING"
+              },
+              {
+                "name": "ratio",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "ratio_change",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "holder_ext_id",
+                    "targetFieldName": "holder_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "event_ext_id",
+                    "targetFieldName": "event_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "role",
+                    "targetFieldName": "role"
+                  },
+                  {
+                    "sourceFieldName": "ratio",
+                    "targetFieldName": "ratio"
+                  },
+                  {
+                    "sourceFieldName": "ratio_change",
+                    "targetFieldName": "ratio_change"
+                  }
+                ],
+                "schema": "dart",
+                "table": "org_participates_v"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Organization",
+            "label": "ORG_PARTICIPATES_IN",
+            "toKey": [
+              {
+                "name": "event_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "CorporateEvent"
+          },
+          {
+            "attribute": [
+              {
+                "name": "ratio",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "as_of",
+                "type": "STRING"
+              },
+              {
+                "name": "canonical_source",
+                "type": "STRING"
+              },
+              {
+                "name": "holder_role",
+                "type": "STRING"
+              },
+              {
+                "name": "reason",
+                "type": "STRING"
+              },
+              {
+                "name": "contract_ratio",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "holder_ext_id",
+                    "targetFieldName": "holder_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "org_ext_id",
+                    "targetFieldName": "org_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "ratio",
+                    "targetFieldName": "ratio"
+                  },
+                  {
+                    "sourceFieldName": "as_of",
+                    "targetFieldName": "as_of"
+                  },
+                  {
+                    "sourceFieldName": "canonical_source",
+                    "targetFieldName": "canonical_source"
+                  },
+                  {
+                    "sourceFieldName": "holder_role",
+                    "targetFieldName": "holder_role"
+                  },
+                  {
+                    "sourceFieldName": "reason",
+                    "targetFieldName": "reason"
+                  },
+                  {
+                    "sourceFieldName": "contract_ratio",
+                    "targetFieldName": "contract_ratio"
+                  }
+                ],
+                "schema": "dart",
+                "table": "person_holds_stake_v"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Person",
+            "label": "PERSON_HOLDS_STAKE",
+            "toKey": [
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "Organization"
+          },
+          {
+            "attribute": [
+              {
+                "name": "role",
+                "type": "STRING"
+              },
+              {
+                "name": "ratio",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "ratio_change",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "holder_ext_id",
+                    "targetFieldName": "holder_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "event_ext_id",
+                    "targetFieldName": "event_ext_id"
+                  },
+                  {
+                    "sourceFieldName": "role",
+                    "targetFieldName": "role"
+                  },
+                  {
+                    "sourceFieldName": "ratio",
+                    "targetFieldName": "ratio"
+                  },
+                  {
+                    "sourceFieldName": "ratio_change",
+                    "targetFieldName": "ratio_change"
+                  }
+                ],
+                "schema": "dart",
+                "table": "person_participates_v"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Person",
+            "label": "PERSON_PARTICIPATES_IN",
+            "toKey": [
+              {
+                "name": "event_ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "CorporateEvent"
           },
           {
             "attribute": [],
@@ -1776,6 +2182,112 @@
           {
             "attribute": [
               {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "name",
+                "type": "STRING"
+              },
+              {
+                "name": "kind",
+                "type": "STRING"
+              },
+              {
+                "name": "event_date",
+                "type": "STRING"
+              },
+              {
+                "name": "amount",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  },
+                  {
+                    "sourceFieldName": "name",
+                    "targetFieldName": "name"
+                  },
+                  {
+                    "sourceFieldName": "kind",
+                    "targetFieldName": "kind"
+                  },
+                  {
+                    "sourceFieldName": "event_date",
+                    "targetFieldName": "event_date"
+                  },
+                  {
+                    "sourceFieldName": "amount",
+                    "targetFieldName": "amount"
+                  }
+                ],
+                "schema": "dart",
+                "table": "stake_event_v"
+              }
+            },
+            "id": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "label": "CorporateEvent"
+          },
+          {
+            "attribute": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "form",
+                "type": "STRING"
+              },
+              {
+                "name": "filed_at",
+                "type": "STRING"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  },
+                  {
+                    "sourceFieldName": "form",
+                    "targetFieldName": "form"
+                  },
+                  {
+                    "sourceFieldName": "filed_at",
+                    "targetFieldName": "filed_at"
+                  }
+                ],
+                "schema": "dart",
+                "table": "filing_v"
+              }
+            },
+            "id": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "label": "Filing"
+          },
+          {
+            "attribute": [
+              {
                 "name": "corp_code",
                 "type": "STRING"
               },
@@ -2074,7 +2586,7 @@
                   }
                 ],
                 "schema": "dart",
-                "table": "persons"
+                "table": "person_v"
               }
             },
             "id": [
