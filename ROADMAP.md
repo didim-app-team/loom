@@ -199,7 +199,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 ## 이후 (Defer)
 
 - [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안. 초안 + `onto_check.py` (2026-12-19). dart 0.4.0 채택 완료 ([skills/README.md](skills/README.md))
-- [~] `skills/store-catalog-authoring/` — store catalog·매핑·백엔드 배치 (경로=`tenants/<id>/stores/<store_id>/`). 초안 (2026-12-20, dart 0.4.0 puppy 배치 절차 기반; 데이터 검증 SQL은 아직 스크립트 아님)
+- [~] `skills/store-catalog-authoring/` — store catalog·매핑·백엔드 배치 (경로=`tenants/<id>/stores/<store_id>/`). 초안 (2026-12-20, dart 0.4.0 puppy 배치 절차 기반; 데이터 검증 `scripts/catalog_check.py`)
 - [ ] **분석·추출 skill 규모 확장** (착수 조건: 유형당 표본 ~100건 수집 시. 근거: 102건 측정 — 도구 2~3초·~170MB, LLM 후보 청크 2,274개 → 4,600건이면 ~10만 청크·입력 1.25억~2.5억 토큰)
   - [ ] 표본 **포화 기준**: 문서 추가 시 새 코드·라벨 수 곡선(`code_inventory`) — 0에 수렴하면 중단
   - [ ] 필수/선택 키 기준(존재율 임계, 원본·정정 분리 집계)

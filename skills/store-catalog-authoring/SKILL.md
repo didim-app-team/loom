@@ -65,17 +65,13 @@ description: >-
 ```
 골든 drift는 의도한 변경인지 확인 후 재생성(compiler/DESIGN.md Commands).
 
-*② 데이터* — 매핑된 view마다 읽기 전용 세션에서(검증용 view는 `BEGIN … ROLLBACK`):
-```sql
--- 노드: 건수, id 유일, id null
-SELECT count(*), count(DISTINCT (<id cols>)), count(*) FILTER (WHERE <id col> IS NULL) FROM <view>;
--- 엣지: (from,to) 중복, 고아 끝점
-SELECT count(*) - count(DISTINCT (<from cols>, <to cols>)) FROM <edge view>;
-SELECT count(*) FROM <edge view> e LEFT JOIN <from node view> n ON n.<id> = e.<from col> WHERE n.<id> IS NULL;
--- 열 타입
-SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = '<s>' AND table_name = '<view>';
+*② 데이터* — 컴파일된 puppy 스키마 기준으로 원천을 읽기 전용 검사한다(SQL 앞에 `SET default_transaction_read_only = on`을 붙인다):
+```bash
+.venv/bin/python skills/store-catalog-authoring/scripts/catalog_check.py tenants/<id> --store puppy \
+  --psql "kubectl -n <ns> exec -i deploy/<pg> -- env PGOPTIONS='-c statement_timeout=120000' psql -U <user> -d <db> -X" \
+  [--only Organization,OFFICER_OF]
 ```
-건수는 적재 명세의 기대 건수와 대조한다. 어긋나면 view를 고치고(테스트 먼저) 다시.
+검사: 매핑 열 존재·타입(PuppyGraph 타입과 호환, materialized view 포함), 노드 id 중복·null, 엣지 id 중복, from/to 노드 없는 행. 문제가 있으면 종료 코드 1. 수백만 행 view는 `--only`로 나눠 돌리고 타임아웃을 늘린다. 출력의 `rows`를 적재 명세의 기대 건수와 대조한다. 어긋나면 view를 고치고(테스트 먼저) 다시. 검증용 임시 view가 필요하면 `BEGIN … ROLLBACK`.
 
 *③ 실행* — 개발 백엔드에서만. 컴파일된 `puppy_schema`의 `catalog` 이름을 배포 catalog로 바꿔 업로드하고, 응답 `progress`에 Validation 경고가 없는지 본다. CQ 경로마다 Cypher 1개를 돌려 결과·지연을 적는다. **끝나면 원래 스키마를 다시 업로드해 복구한다**(배포 원본: `deploy/k8s/base/puppygraph.yaml`). 포트 포워딩은 백그라운드로 열고 끝나면 닫는다.
 
