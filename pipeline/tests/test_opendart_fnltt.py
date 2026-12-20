@@ -14,11 +14,15 @@ from pipeline.opendart.fnltt import (
     alias_fill_sql,
     amount_column,
     load_corp_aliases,
+    SUMMARY_ACCOUNTS,
     corp_code_fill_sql,
     fnltt_schema_sql,
+    line_id_backfill_sql,
     parse_list_html,
+    refresh_summary_sql,
     rows_from_txt,
     slice_script,
+    summary_views_sql,
     zip_members,
 )
 
@@ -127,7 +131,10 @@ def test_rows_from_bs_txt_normalizes_keys_amounts_and_dedupes() -> None:
         "amt_thstrm": "1234",
         "amt_frmtrm": "-56",
         "amt_bfefrmtrm": "",
+        "line_no": "1",
+        "line_id": "2026_1분기보고서_01_재무상태표_20261216.txt:1",
     }
+    assert rows[1]["line_no"] == "2"
     assert rows[1]["stock_code"] == ""
     assert rows[1]["corp_code"] == ""
     assert rows[1]["stmt_kind"] == "재무상태표, 보험 - 별도"
@@ -226,6 +233,57 @@ def test_schema_sql_creates_four_tables_with_numeric_amounts() -> None:
     assert "settle_dt date" in sql
 
 
+def test_schema_sql_adds_line_columns_to_existing_tables_with_unique_index() -> None:
+    sql = fnltt_schema_sql()
+    for table in ("fs_bs", "fs_is", "fs_cf", "fs_sce"):
+        assert (
+            f"ALTER TABLE dart.{table} ADD COLUMN IF NOT EXISTS line_no integer, "
+            "ADD COLUMN IF NOT EXISTS line_id text;"
+        ) in sql
+        assert f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_line_idx ON dart.{table} (line_id);" in sql
+
+
+def test_line_id_backfill_numbers_only_unassigned_rows_per_source_file() -> None:
+    sql = line_id_backfill_sql()
+    for table in ("fs_bs", "fs_is", "fs_cf", "fs_sce"):
+        assert f"UPDATE dart.{table} f SET line_no = s.rn, line_id = f.source_file || ':' || s.rn" in sql
+        assert f"FROM dart.{table} WHERE line_id IS NULL" in sql
+    assert sql.count("row_number() OVER (PARTITION BY source_file ORDER BY ctid)") == 4
+
+
+def test_summary_accounts_cover_agreed_properties() -> None:
+    assert len(SUMMARY_ACCOUNTS["fs_bs"]) == 13
+    assert len(SUMMARY_ACCOUNTS["fs_is"]) == 12
+    assert len(SUMMARY_ACCOUNTS["fs_cf"]) == 7
+    assert SUMMARY_ACCOUNTS["fs_bs"]["total_assets"] == "ifrs-full_Assets"
+    assert SUMMARY_ACCOUNTS["fs_is"]["operating_income"] == "dart_OperatingIncomeLoss"
+    assert SUMMARY_ACCOUNTS["fs_cf"]["capex"] == (
+        "ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"
+    )
+
+
+def test_summary_views_pick_first_reported_line_per_statement() -> None:
+    sql = summary_views_sql()
+    for table in ("fs_bs", "fs_is", "fs_cf"):
+        assert f"CREATE MATERIALIZED VIEW IF NOT EXISTS dart.{table}_summary AS" in sql
+        assert f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_summary_ext_idx ON dart.{table}_summary (ext_id);" in sql
+        assert f"CREATE INDEX IF NOT EXISTS {table}_summary_corp_idx ON dart.{table}_summary (corp_code);" in sql
+    assert "fs_sce_summary" not in sql
+    assert "corp_code || '|' || bsns_year || '|' || reprt_code || '|' || fs_div AS ext_id" in sql
+    assert (
+        "(array_agg(amt_thstrm ORDER BY source_file, line_no) "
+        "FILTER (WHERE account_id = 'ifrs-full_Revenue'))[1] AS revenue"
+    ) in sql
+    assert sql.count("WHERE corp_code <> ''") == 3
+    assert "GROUP BY corp_code, bsns_year, reprt_code, fs_div" in sql
+
+
+def test_refresh_summary_is_concurrent_for_three_views() -> None:
+    sql = refresh_summary_sql()
+    for table in ("fs_bs", "fs_is", "fs_cf"):
+        assert f"REFRESH MATERIALIZED VIEW CONCURRENTLY dart.{table}_summary;" in sql
+
+
 def test_corp_code_fill_sql_uses_entity_prefix_for_unlisted_rows() -> None:
     sql = corp_code_fill_sql()
     assert "'^entity([0-9]{8})_'" in sql
@@ -276,6 +334,7 @@ def test_slice_script_replaces_slice_with_copy() -> None:
         "corp_name": 'A "B", C', "stmt_kind": "k", "account_id": "a", "account_nm": "n",
         "settle_dt": "2026-03-31", "currency": "KRW", "corp_code": "", "generated_on": "2026-12-16 07:43:49",
         "source_file": "f.txt", "amt_thstrm": "1", "amt_frmtrm": "", "amt_bfefrmtrm": "",
+        "line_no": "1", "line_id": "f.txt:1",
     }
     script = slice_script(_link("BS"), [row])
     lines = script.splitlines()
@@ -283,6 +342,8 @@ def test_slice_script_replaces_slice_with_copy() -> None:
     assert "DELETE FROM dart.fs_bs WHERE bsns_year = '2026' AND reprt_code = '11013';" in lines
     copy_at = next(i for i, l in enumerate(lines) if l.startswith("COPY dart.fs_bs ("))
     assert "FORMAT csv" in lines[copy_at] and "FORCE_NULL (settle_dt, generated_on, amt_thstrm, amt_frmtrm, amt_bfefrmtrm)" in lines[copy_at]
+    assert lines[copy_at].endswith("amt_bfefrmtrm, line_no, line_id) FROM STDIN WITH (FORMAT csv, FORCE_NULL (settle_dt, generated_on, amt_thstrm, amt_frmtrm, amt_bfefrmtrm));")
     assert lines[copy_at + 1].startswith('"2026","11013","OFS","","A ""B"", C"')
+    assert lines[copy_at + 1].endswith('"1","f.txt:1"')
     assert lines[copy_at + 2] == "\\."
     assert lines[-1] == "COMMIT;"

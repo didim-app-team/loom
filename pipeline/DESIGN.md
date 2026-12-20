@@ -374,6 +374,8 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 .venv/bin/python -m pipeline.opendart.pg --tenant-id dart --corp-profile --apply-kubectl
 # Puppy DART 재무제표 일괄 (fnltt ZIP, 스케줄 없음, 키 불필요)
 .venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
+# 재무 행 id(line_id) 채움 + 집계 materialized view 생성/갱신 (다운로드 없음)
+.venv/bin/python -m pipeline.opendart.fnltt --views-only --apply-kubectl
 # Puppy DART 지분공시 (majorstock·elestock, 하루 상한·여러 날)
 .venv/bin/python -m pipeline.opendart.stake --apply-kubectl
 ```

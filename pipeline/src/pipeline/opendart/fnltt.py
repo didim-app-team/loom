@@ -61,6 +61,48 @@ AMOUNT_COLUMNS = {
     "fs_sce": ("component_id", "component_nm", "amount_col", "amount"),
 }
 TEXT_AMOUNT_COLUMNS = {"component_id", "component_nm", "amount_col"}
+LINE_COLUMNS = ("line_no", "line_id")
+# 집계 view 속성 → account_id. 근거: tenants/dart/stores/puppy/docs/fnltt-bulk.md「집계 view」
+SUMMARY_ACCOUNTS: dict[str, dict[str, str]] = {
+    "fs_bs": {
+        "current_assets": "ifrs-full_CurrentAssets",
+        "noncurrent_assets": "ifrs-full_NoncurrentAssets",
+        "total_assets": "ifrs-full_Assets",
+        "current_liabilities": "ifrs-full_CurrentLiabilities",
+        "noncurrent_liabilities": "ifrs-full_NoncurrentLiabilities",
+        "total_liabilities": "ifrs-full_Liabilities",
+        "issued_capital": "ifrs-full_IssuedCapital",
+        "retained_earnings": "ifrs-full_RetainedEarnings",
+        "total_equity": "ifrs-full_Equity",
+        "cash_and_equivalents": "ifrs-full_CashAndCashEquivalents",
+        "ppe": "ifrs-full_PropertyPlantAndEquipment",
+        "inventories": "ifrs-full_Inventories",
+        "equity_owners_of_parent": "ifrs-full_EquityAttributableToOwnersOfParent",
+    },
+    "fs_is": {
+        "revenue": "ifrs-full_Revenue",
+        "operating_income": "dart_OperatingIncomeLoss",
+        "profit_before_tax": "ifrs-full_ProfitLossBeforeTax",
+        "net_income": "ifrs-full_ProfitLoss",
+        "cost_of_sales": "ifrs-full_CostOfSales",
+        "gross_profit": "ifrs-full_GrossProfit",
+        "sga": "dart_TotalSellingGeneralAdministrativeExpenses",
+        "income_tax": "ifrs-full_IncomeTaxExpenseContinuingOperations",
+        "comprehensive_income": "ifrs-full_ComprehensiveIncome",
+        "basic_eps": "ifrs-full_BasicEarningsLossPerShare",
+        "net_income_owners_of_parent": "ifrs-full_ProfitLossAttributableToOwnersOfParent",
+        "finance_costs": "ifrs-full_FinanceCosts",
+    },
+    "fs_cf": {
+        "operating_cf": "ifrs-full_CashFlowsFromUsedInOperatingActivities",
+        "investing_cf": "ifrs-full_CashFlowsFromUsedInInvestingActivities",
+        "financing_cf": "ifrs-full_CashFlowsFromUsedInFinancingActivities",
+        "cash_begin": "dart_CashAndCashEquivalentsAtBeginningOfPeriodCf",
+        "cash_end": "dart_CashAndCashEquivalentsAtEndOfPeriodCf",
+        "capex": "ifrs-full_PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+        "dividends_paid": "ifrs-full_DividendsPaidClassifiedAsFinancingActivities",
+    },
+}
 
 _LINK_RE = re.compile(
     r"download_ext002\(\s*'(\d{4})'\s*,\s*'(\w+)'\s*,\s*'(\w+)'\s*,\s*'([^']+)'\s*\)"
@@ -228,7 +270,10 @@ def rows_from_txt(
                 amounts[slot] = amt
         if table != "fs_sce" and any(amounts.values()):
             add({**base, **amounts})
-    return list(rows.values())
+    return [
+        {**row, "line_no": str(n), "line_id": f"{name}:{n}"}
+        for n, row in enumerate(rows.values(), 1)
+    ]
 
 
 def _records(lines: Sequence[str]) -> list[str]:
@@ -257,7 +302,7 @@ def _components(block: list[list[str]]) -> list[tuple[str, str]]:
 
 
 def _columns(table: str) -> tuple[str, ...]:
-    return COMMON_COLUMNS + AMOUNT_COLUMNS[table]
+    return COMMON_COLUMNS + AMOUNT_COLUMNS[table] + LINE_COLUMNS
 
 
 def _null_columns(table: str) -> list[str]:
@@ -269,7 +314,7 @@ def fnltt_schema_sql() -> str:
     parts = ["CREATE SCHEMA IF NOT EXISTS dart;"]
     for table in AMOUNT_COLUMNS:
         cols = []
-        for col in _columns(table):
+        for col in COMMON_COLUMNS + AMOUNT_COLUMNS[table]:
             if col in types:
                 cols.append(f"  {col} {types[col]}")
             elif col in COMMON_COLUMNS or col in TEXT_AMOUNT_COLUMNS:
@@ -282,6 +327,11 @@ def fnltt_schema_sql() -> str:
         )
         parts.append(f"CREATE INDEX IF NOT EXISTS {table}_stock_idx ON dart.{table} (stock_code);")
         parts.append(f"CREATE INDEX IF NOT EXISTS {table}_corp_idx ON dart.{table} (corp_code);")
+        parts.append(
+            f"ALTER TABLE dart.{table} ADD COLUMN IF NOT EXISTS line_no integer, "
+            "ADD COLUMN IF NOT EXISTS line_id text;"
+        )
+        parts.append(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_line_idx ON dart.{table} (line_id);")
     return "\n".join(parts) + "\n"
 
 
@@ -332,6 +382,46 @@ def corp_code_fill_sql() -> str:
         )
     parts.append("COMMIT;")
     return "\n".join(parts) + "\n"
+
+
+def line_id_backfill_sql() -> str:
+    """Number rows loaded before line_no/line_id existed; new loads get them while parsing."""
+    parts = []
+    for table in AMOUNT_COLUMNS:
+        parts.append(
+            f"UPDATE dart.{table} f SET line_no = s.rn, line_id = f.source_file || ':' || s.rn FROM (\n"
+            "  SELECT ctid, row_number() OVER (PARTITION BY source_file ORDER BY ctid) AS rn "
+            f"FROM dart.{table} WHERE line_id IS NULL\n"
+            ") s WHERE f.ctid = s.ctid;"
+        )
+    return "\n".join(parts) + "\n"
+
+
+def summary_views_sql() -> str:
+    parts = []
+    for table, accounts in SUMMARY_ACCOUNTS.items():
+        picks = ",\n".join(
+            f"  (array_agg(amt_thstrm ORDER BY source_file, line_no) "
+            f"FILTER (WHERE account_id = '{account}'))[1] AS {prop}"
+            for prop, account in accounts.items()
+        )
+        parts.append(
+            f"CREATE MATERIALIZED VIEW IF NOT EXISTS dart.{table}_summary AS\n"
+            "SELECT corp_code || '|' || bsns_year || '|' || reprt_code || '|' || fs_div AS ext_id,\n"
+            "  corp_code, bsns_year, reprt_code, fs_div, min(currency) AS currency, max(settle_dt) AS settle_dt,\n"
+            f"{picks}\n"
+            f"FROM dart.{table} WHERE corp_code <> ''\n"
+            "GROUP BY corp_code, bsns_year, reprt_code, fs_div;"
+        )
+        parts.append(
+            f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_summary_ext_idx ON dart.{table}_summary (ext_id);"
+        )
+        parts.append(f"CREATE INDEX IF NOT EXISTS {table}_summary_corp_idx ON dart.{table}_summary (corp_code);")
+    return "\n".join(parts) + "\n"
+
+
+def refresh_summary_sql() -> str:
+    return "".join(f"REFRESH MATERIALIZED VIEW CONCURRENTLY dart.{t}_summary;\n" for t in SUMMARY_ACCOUNTS)
 
 
 def load_corp_aliases(path: Path | str) -> dict[str, str]:
@@ -433,7 +523,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dump-dir", type=Path, default=DEFAULT_DUMP_DIR)
     parser.add_argument("--corp-alias", type=Path, default=DEFAULT_ALIAS_CSV)
     parser.add_argument("--apply-kubectl", action="store_true")
+    parser.add_argument("--views-only", action="store_true", help="line_id 채움 + 집계 view만 (다운로드 없음)")
     args = parser.parse_args(argv)
+
+    if args.views_only:
+        if args.apply_kubectl:
+            apply_sql_kubectl(fnltt_schema_sql())
+            apply_sql_kubectl(line_id_backfill_sql())
+            apply_sql_kubectl(summary_views_sql())
+            apply_sql_kubectl(refresh_summary_sql())
+            print("line_id filled; summary views refreshed", flush=True)
+        else:
+            print(line_id_backfill_sql() + summary_views_sql() + refresh_summary_sql(), end="")
+        return 0
 
     years, roles = _years(args.years), set(args.roles.split(","))
     session = FnlttSession()
@@ -464,6 +566,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             aliases = load_corp_aliases(args.corp_alias)
             apply_sql_kubectl(alias_fill_sql(aliases))
             print(f"corp_code filled from {len(aliases)} aliases", flush=True)
+        apply_sql_kubectl(line_id_backfill_sql())
+        apply_sql_kubectl(summary_views_sql())
+        apply_sql_kubectl(refresh_summary_sql())
+        print("summary views refreshed", flush=True)
     return 0
 
 

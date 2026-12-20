@@ -110,6 +110,18 @@ TXT 규칙:
 
 인덱스: `(bsns_year, reprt_code, generated_on)`, `stock_code`, `corp_code`. PK 없음(원문에 같은 키·다른 값 행이 있을 수 있음).
 
+행 id(재무 상세 노드 키, 온톨로지 0.4.0 제안): `line_no`(int, TXT 멤버 안 순번, 중복 제거 후 1부터) · `line_id`(text, `{source_file}:{line_no}`, unique 인덱스). 계정명까지 넣은 자연 복합키도 겹치므로(2024 사업 손익 124,413행 중 671건) 순번이 필요하다. 새 적재는 파싱 시 붙이고, 이 열이 생기기 전 적재분은 `line_id IS NULL` 행만 `source_file`별 `ctid` 순으로 한 번 채운다(`corp_code` 채움과 무관).
+
+## 집계 view (재무제표 1장)
+
+materialized view `dart.fs_bs_summary` · `dart.fs_is_summary` · `dart.fs_cf_summary`. 행 = `(corp_code, bsns_year, reprt_code, fs_div)` 1장, `ext_id` = `corp_code|bsns_year|reprt_code|fs_div` (unique 인덱스 → `REFRESH … CONCURRENTLY`). `corp_code` 빈 행은 제외.
+
+- 값은 상세 합산이 아니라 **보고된 계정 행의 `amt_thstrm` 그대로**(상세는 계층이라 합산하면 이중 계산).
+- 한 장 안 같은 `account_id`가 여럿이면 `(source_file, line_no)` 첫 행 — 손익계산서(`02_`)가 포괄손익계산서(`03_`)보다 앞선다.
+- 속성 ↔ `account_id` 표는 `pipeline.opendart.fnltt.SUMMARY_ACCOUNTS`가 정본. 근거(출현율·DART 주요계정): 로컬 보고서 `data/opendart/reports/opendart-db.md` §6.
+- 갱신: 적재 끝(`corp_code` 채움 뒤)에 `REFRESH MATERIALIZED VIEW CONCURRENTLY`. `--views-only`는 다운로드 없이 열 추가·`line_id` 채움·view 생성/갱신만 한다.
+- 검증: 자산총계 = 부채총계 + 자본총계 (2024 사업 99.4%) — 불일치는 원천 품질로 기록.
+
 `corp_code`는 `stock_code`가 있을 때 `dart.corp_master.stock_code`로 붙인다(적재 시작 시 한 번 읽음). `[null]` 행은 `corp_name`만으로 마스터와 억지 매칭하지 않는다.
 
 비상장(`stock_code` 빈 값)은 회사 확장 계정 접두어로 붙인다. `account_id`·`component_id`의 `entity{8자리}_…`에서 8자리가 `corp_code`다(2026-12-18 상장사 3,670쌍 전부 일치). 적재 후 SQL로 채운다:
@@ -146,6 +158,7 @@ dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/{fl_nm}` 
 
 ```bash
 .venv/bin/python -m pipeline.opendart.fnltt --years 2015-2026 --apply-kubectl
+.venv/bin/python -m pipeline.opendart.fnltt --views-only --apply-kubectl   # line_id 채움 + 집계 view
 ```
 
 ## 결정
