@@ -628,6 +628,39 @@
                   "role": "안건대상"
                 },
                 "to": "event"
+              },
+              {
+                "as": "elected",
+                "each": "ELC_NM",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${val.ELC_BTH}",
+                  "ext_id": "${doc.corp_code}:${val.ELC_NM}:${val.ELC_BTH}",
+                  "name": "${val.ELC_NM}",
+                  "sex": "${text.ELC_SEX}"
+                }
+              },
+              {
+                "each": "ELC_NM",
+                "from": "elected",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "appointed_at": "${val.TRM_BGN_DT}",
+                  "position": "독립이사",
+                  "reason": "${text.ELC_GBN}",
+                  "source": "12020",
+                  "status": "현직"
+                },
+                "to": "org"
+              },
+              {
+                "each": "ELC_NM",
+                "from": "elected",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "선임"
+                },
+                "to": "event"
               }
             ],
             "title": "독립이사 선임·해임·중도퇴임"
@@ -664,7 +697,8 @@
                 "event",
                 "사건",
                 "결정"
-              ]
+              ],
+              "er_name_match": false
             },
             "id_keys": [
               "ext_id"

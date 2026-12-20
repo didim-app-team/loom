@@ -47,9 +47,12 @@ def _candidates(
     *,
     schema: Mapping[str, Any],
 ) -> dict[str, list[ActiveCandidate]]:
-    """Existing same-name nodes per label (only labels with a ``name`` property)."""
+    """Existing same-name nodes per label (skips ``extract_hints.er_name_match: false``)."""
     names: dict[str, set[str]] = {}
     for ent in entities:
+        hints = (schema["entities"].get(str(ent["type"])) or {}).get("extract_hints") or {}
+        if hints.get("er_name_match") is False:
+            continue
         name = (ent.get("properties") or {}).get("name")
         if name:
             names.setdefault(str(ent["type"]), set()).add(str(name))

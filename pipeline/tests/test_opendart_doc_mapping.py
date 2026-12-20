@@ -191,3 +191,37 @@ def test_organization_name_dropped_when_list_row_has_no_corp_name(artifacts: Map
     out = apply_document_mapping(spec, parse_filing(XML), row, schema=artifacts["extract_schema"])
     orgs = [r["fields"] for r in out if r["fields"].get("type") == "Organization"]
     assert orgs == [{"type": "Organization", "ext_id": "00138792"}]
+
+
+def test_elected_rows_emit_person_and_current_officer(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/e005_12020_elc.xml").read_text(encoding="utf-8")
+    filing = parse_filing(xml)
+    spec = artifacts["document_mappings"]["documents"][filing.acode]
+    rows = apply_document_mapping(spec, filing, LIST_ROW, schema=artifacts["extract_schema"])
+    fields = [r["fields"] for r in rows]
+    persons = [f for f in fields if f.get("type") == "Person"]
+    assert persons[0] == {
+        "type": "Person",
+        "ext_id": "00138792:김명운:196304",
+        "name": "김명운",
+        "birth_ym": "196304",
+        "sex": "남",
+    }
+    assert [p["name"] for p in persons] == ["김명운", "안승재"]
+    officer = [f for f in fields if f.get("rel_type") == "OFFICER_OF"]
+    assert officer[0] == {
+        "rel_type": "OFFICER_OF",
+        "from_type": "Person",
+        "to_type": "Organization",
+        "from_keys": {"ext_id": "00138792:김명운:196304"},
+        "to_keys": {"ext_id": "00138792"},
+        "position": "독립이사",
+        "appointed_at": "20261208",
+        "reason": "신규",
+        "status": "현직",
+        "source": "12020",
+    }
+    assert officer[1]["reason"] == "재선임"
+    pp = [f for f in fields if f.get("rel_type") == "PERSON_PARTICIPATES_IN"]
+    assert [p["role"] for p in pp] == ["선임", "선임"]
+    assert pp[0]["to_keys"] == {"ext_id": "독립이사변경|00138792|20261207"}

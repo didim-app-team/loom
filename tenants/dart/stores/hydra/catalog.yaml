@@ -31,7 +31,7 @@ mappings:
   relationships: {}
   # 문서 결정적 매핑 (모양: ARCHITECTURE §3). 코드 근거: data/opendart/reports/opendart-extraction.md §3.3
   documents:
-    "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 표본에는 해임 행만 있어 선임 행 코드는 미확인
+    "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:
         - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
@@ -72,3 +72,22 @@ mappings:
             status: 전직
             source: "12020"
         - {each: DSM_NM, relationship: PERSON_PARTICIPATES_IN, from: person, to: event, set: {role: 안건대상}}
+        - as: elected
+          each: ELC_NM
+          entity: Person
+          set:
+            ext_id: "${doc.corp_code}:${val.ELC_NM}:${val.ELC_BTH}"
+            name: "${val.ELC_NM}"
+            birth_ym: "${val.ELC_BTH}"
+            sex: "${text.ELC_SEX}"
+        - each: ELC_NM
+          relationship: OFFICER_OF
+          from: elected
+          to: org
+          set:
+            position: 독립이사
+            appointed_at: "${val.TRM_BGN_DT}"
+            reason: "${text.ELC_GBN}"
+            status: 현직
+            source: "12020"
+        - {each: ELC_NM, relationship: PERSON_PARTICIPATES_IN, from: elected, to: event, set: {role: 선임}}

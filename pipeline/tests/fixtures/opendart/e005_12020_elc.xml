@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+  <DOCUMENT-NAME ACODE="12020">독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00138792">테스트항공(주)</COMPANY-NAME>
+  <BODY>
+    <SECTION-1>
+      <TABLE-GROUP ACLASS="OSM_290">
+        <TABLE><TBODY>
+          <TR><TD>1. 독립이사 변경 발생일</TD><TU AUNIT="OSM_290_DT" AUNITVALUE="20261207">2026년 12월 7일</TU></TR>
+          <TR><TD>선임ㆍ재선임(명)</TD><TE ACODE="ELC_CNT">2</TE></TR>
+          <TR><TD>해임ㆍ중도퇴임(명)</TD><TE ACODE="DSM_CNT">-</TE></TR>
+        </TBODY></TABLE>
+      </TABLE-GROUP>
+      <LIBRARY><TABLE-GROUP ACLASS="TBL_ELC"><TABLE><TBODY>
+        <TR>
+          <TE ACODE="ELC_NM">김명운</TE>
+          <TU AUNIT="ELC_BTH" AUNITVALUE="196304">1963.04</TU>
+          <TU AUNIT="ELC_SEX" AUNITVALUE="1" ENG="Male">남</TU>
+          <TU AUNIT="ELC_GBN" AUNITVALUE="1" ENG="New">신규</TU>
+          <TU AUNIT="TRM_BGN_DT" AUNITVALUE="20261208">2026.12.08</TU>
+          <TE ACODE="EMP_TERM">2년</TE>
+          <TE ACODE="KEY_EXP">-(2000년~현재) (주)대명사 대표</TE>
+        </TR>
+        <TR>
+          <TE ACODE="ELC_NM">안승재</TE>
+          <TU AUNIT="ELC_BTH" AUNITVALUE="196801">1968.01</TU>
+          <TU AUNIT="ELC_SEX" AUNITVALUE="2" ENG="Female">여</TU>
+          <TU AUNIT="ELC_GBN" AUNITVALUE="2" ENG="Reappointment">재선임</TU>
+          <TU AUNIT="TRM_BGN_DT" AUNITVALUE="20261208">2026.12.08</TU>
+          <TE ACODE="EMP_TERM">2년</TE>
+          <TE ACODE="KEY_EXP">-</TE>
+        </TR>
+      </TBODY></TABLE></TABLE-GROUP></LIBRARY>
+    </SECTION-1>
+  </BODY>
+</DOCUMENT>

@@ -12,7 +12,7 @@ from pipeline.hydra_load import main, run_hydra_load
 from pipeline.types import BatchMeta
 
 
-def _schema() -> dict[str, Any]:
+def _schema(event_hints: dict[str, Any] | None = None) -> dict[str, Any]:
     props = [
         {"name": "ext_id", "type": "string", "required": True},
         {"name": "name", "type": "string"},
@@ -24,6 +24,12 @@ def _schema() -> dict[str, Any]:
         entities=[
             {"name": "Person", "id_keys": ["ext_id"], "properties": props},
             {"name": "Organization", "id_keys": ["ext_id"], "properties": props},
+            {
+                "name": "Event",
+                "id_keys": ["ext_id"],
+                "properties": props,
+                "extract_hints": event_hints or {},
+            },
         ],
         relationships=[
             {"name": "WORKS_AT", "from": "Person", "to": "Organization", "properties": []}
@@ -153,3 +159,16 @@ def test_cli_writes_summary_and_er_pending(tmp_path: Path, monkeypatch: Any) -> 
     summary = json.loads((tmp_path / "hydra_load.json").read_text(encoding="utf-8"))
     assert summary["er_pending_count"] == 1
     assert json.loads((tmp_path / "er_pending.json").read_text(encoding="utf-8"))[0]["label"] == "Person"
+
+
+def test_er_name_match_false_label_is_not_name_conflict_checked() -> None:
+    docs = [_node("e1", "Event", "ev1", "독립이사 변경")]
+    existing = {"Event": [["ev0", "독립이사 변경"]]}
+
+    blocked = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=FakeClient(existing))
+    assert [p["label"] for p in blocked.er_pending] == ["Event"]
+
+    client = FakeClient(existing)
+    res = run_hydra_load(docs, schema=_schema({"er_name_match": False}), meta=_meta(), client=client)
+    assert res.er_pending == [] and res.written["entities"] == 1
+    assert client.reads == []

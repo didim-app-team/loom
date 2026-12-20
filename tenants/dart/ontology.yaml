@@ -59,7 +59,7 @@ entities:
       - {name: event_date, type: string}
       - {name: status, type: string}
       - {name: amount, type: float}
-    extract_hints: {aliases: [event, 사건, 결정]}
+    extract_hints: {aliases: [event, 사건, 결정], er_name_match: false}   # 이름이 '독립이사 변경'처럼 일반적 → 이름 동일성으로 ER 충돌 판정 안 함
     search_hints: {filterable: [kind, event_date]}
 
   - name: Filing
