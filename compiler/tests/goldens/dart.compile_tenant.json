@@ -956,7 +956,16 @@
         ],
         "edge": [
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "rcept_no",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
@@ -982,6 +991,16 @@
               }
             ],
             "fromNodeLabel": "Filing",
+            "id": [
+              {
+                "name": "rcept_no",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "DISCLOSES",
             "toKey": [
               {
@@ -993,6 +1012,14 @@
           },
           {
             "attribute": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
               {
                 "name": "form",
                 "type": "STRING"
@@ -1027,6 +1054,16 @@
               }
             ],
             "fromNodeLabel": "Filing",
+            "id": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              }
+            ],
             "label": "FILED_BY",
             "toKey": [
               {
@@ -1037,7 +1074,28 @@
             "toNodeLabel": "Organization"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
@@ -1087,6 +1145,28 @@
               }
             ],
             "fromNodeLabel": "BalanceSheet",
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "HAS_BS_LINE",
             "toKey": [
               {
@@ -1097,7 +1177,28 @@
             "toNodeLabel": "BalanceSheetLine"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
@@ -1147,6 +1248,28 @@
               }
             ],
             "fromNodeLabel": "CashFlow",
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "HAS_CF_LINE",
             "toKey": [
               {
@@ -1157,7 +1280,28 @@
             "toNodeLabel": "CashFlowLine"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
@@ -1207,6 +1351,28 @@
               }
             ],
             "fromNodeLabel": "IncomeStatement",
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "HAS_IS_LINE",
             "toKey": [
               {
@@ -1218,6 +1384,14 @@
           },
           {
             "attribute": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              },
               {
                 "name": "ratio",
                 "type": "DOUBLE"
@@ -1292,6 +1466,16 @@
               }
             ],
             "fromNodeLabel": "Organization",
+            "id": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "HOLDS_STAKE",
             "toKey": [
               {
@@ -1303,6 +1487,14 @@
           },
           {
             "attribute": [
+              {
+                "name": "person_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              },
               {
                 "name": "position",
                 "type": "STRING"
@@ -1353,6 +1545,16 @@
               }
             ],
             "fromNodeLabel": "Person",
+            "id": [
+              {
+                "name": "person_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "OFFICER_OF",
             "toKey": [
               {
@@ -1364,6 +1566,14 @@
           },
           {
             "attribute": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "event_ext_id",
+                "type": "STRING"
+              },
               {
                 "name": "role",
                 "type": "STRING"
@@ -1414,6 +1624,16 @@
               }
             ],
             "fromNodeLabel": "Organization",
+            "id": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "event_ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "ORG_PARTICIPATES_IN",
             "toKey": [
               {
@@ -1425,6 +1645,14 @@
           },
           {
             "attribute": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              },
               {
                 "name": "ratio",
                 "type": "DOUBLE"
@@ -1499,6 +1727,16 @@
               }
             ],
             "fromNodeLabel": "Person",
+            "id": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "org_ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "PERSON_HOLDS_STAKE",
             "toKey": [
               {
@@ -1510,6 +1748,14 @@
           },
           {
             "attribute": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "event_ext_id",
+                "type": "STRING"
+              },
               {
                 "name": "role",
                 "type": "STRING"
@@ -1560,6 +1806,16 @@
               }
             ],
             "fromNodeLabel": "Person",
+            "id": [
+              {
+                "name": "holder_ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "event_ext_id",
+                "type": "STRING"
+              }
+            ],
             "label": "PERSON_PARTICIPATES_IN",
             "toKey": [
               {
@@ -1570,16 +1826,29 @@
             "toNodeLabel": "CorporateEvent"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
                 "enabled": true,
                 "mappedField": [
-                  {
-                    "sourceFieldName": "corp_code",
-                    "targetFieldName": "corp_code"
-                  },
                   {
                     "sourceFieldName": "corp_code",
                     "targetFieldName": "corp_code"
@@ -1608,6 +1877,24 @@
               }
             ],
             "fromNodeLabel": "Organization",
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
             "label": "REPORTS_BALANCE_SHEET",
             "toKey": [
               {
@@ -1630,16 +1917,29 @@
             "toNodeLabel": "BalanceSheet"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
                 "enabled": true,
                 "mappedField": [
-                  {
-                    "sourceFieldName": "corp_code",
-                    "targetFieldName": "corp_code"
-                  },
                   {
                     "sourceFieldName": "corp_code",
                     "targetFieldName": "corp_code"
@@ -1668,6 +1968,24 @@
               }
             ],
             "fromNodeLabel": "Organization",
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
             "label": "REPORTS_CASH_FLOW",
             "toKey": [
               {
@@ -1690,16 +2008,29 @@
             "toNodeLabel": "CashFlow"
           },
           {
-            "attribute": [],
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
             "dataSourceGroup": {
               "externalDataSource": {
                 "catalog": "primary",
                 "enabled": true,
                 "mappedField": [
-                  {
-                    "sourceFieldName": "corp_code",
-                    "targetFieldName": "corp_code"
-                  },
                   {
                     "sourceFieldName": "corp_code",
                     "targetFieldName": "corp_code"
@@ -1728,6 +2059,24 @@
               }
             ],
             "fromNodeLabel": "Organization",
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
             "label": "REPORTS_INCOME_STATEMENT",
             "toKey": [
               {

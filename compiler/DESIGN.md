@@ -68,6 +68,8 @@ SET n += row.keys, n += row.properties, n.store_id = $store_id
 catalog mappings → `node[]` / `edge[]`; sources → `catalog[]`.  
 **이름 정규화 계약:** node/edge `label` = 온톨로지 타입명, `id`/`attribute` 이름 = 온톨로지 속성명 (물리 컬럼은 `mappedField`에만). 따라서 MCP는 Hydra·Puppy에 같은 라벨·속성 Cypher를 보내고, Hydra에만 `store_id`를 추가한다.
 
+**엣지 id:** 엣지 `id` = `fromKey` + `toKey` 열(공유 열은 한 번만), `mappedField`·`attribute`에도 포함한다. 계약상 엣지는 `(타입, from 키, to 키)`가 유일하므로 별도 열 없이 id가 된다. id가 없으면 PuppyGraph가 같은 타입 엣지를 구별하려고 모든 열을 읽고 해시해 느려진다(업로드 경고).
+
 **타입 매핑:** 온톨로지 `string` → `STRING`, `float` → `DOUBLE`, `bool` → `BOOLEAN`. 원천 열 타입이 PuppyGraph 타입과 맞아야 업로드가 통과한다 — 금액은 `double precision`(정밀도 없는 `numeric`은 `String`으로 읽힘), 날짜 열은 `text`로 낸다. `int`는 puppy 호스팅 속성에 쓰일 때 추가한다.
 
 ### 4. `mcp_tool_descriptors` (테넌트 단위)

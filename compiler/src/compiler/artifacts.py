@@ -583,8 +583,15 @@ def puppy_schema(
         to_key_cols = [to_fields[k] for k in to_id_keys]
         # Edge mappedField: join columns + optional edge property columns.
         mapped: list[dict[str, str]] = []
-        for col in from_key_cols + to_key_cols:
-            mapped.append({"sourceFieldName": col, "targetFieldName": col})
+        # 엣지 id = fromKey + toKey 열 (계약: (type, from, to) 유일). 공유 열은 한 번만.
+        edge_id: list[dict[str, str]] = []
+        for k in from_id_keys:
+            edge_id.append({"name": from_fields[k], "type": _puppy_type(from_prop[k])})
+        for k in to_id_keys:
+            edge_id.append({"name": to_fields[k], "type": _puppy_type(to_prop[k])})
+        edge_id = list({c["name"]: c for c in edge_id}.values())
+        for col in edge_id:
+            mapped.append({"sourceFieldName": col["name"], "targetFieldName": col["name"]})
         for target, source in edge_fields.items():
             mapped.append({"sourceFieldName": source, "targetFieldName": target})
 
@@ -616,12 +623,13 @@ def puppy_schema(
                     }
                     for k in to_id_keys
                 ],
+                "id": edge_id,
                 "attribute": [
-                    {
-                        "name": target,
-                        "type": _puppy_type(rel_prop[target]),
-                    }
-                    for target in edge_fields
+                    *edge_id,
+                    *(
+                        {"name": target, "type": _puppy_type(rel_prop[target])}
+                        for target in edge_fields
+                    ),
                 ],
             }
         )

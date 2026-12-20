@@ -110,6 +110,12 @@ def test_puppy_schema_catalog_nodes_edges() -> None:
     assert edge["toNodeLabel"] == "Organization"
     assert edge["fromKey"] == [{"name": "person_id", "type": "STRING"}]
     assert edge["toKey"] == [{"name": "org_id", "type": "STRING"}]
+    # 엣지 id = fromKey + toKey 열 (계약: (type, from, to) 유일). 읽히도록 attribute에도 포함.
+    assert edge["id"] == [
+        {"name": "person_id", "type": "STRING"},
+        {"name": "org_id", "type": "STRING"},
+    ]
+    assert edge["attribute"][:2] == edge["id"]
     eeds = edge["dataSourceGroup"]["externalDataSource"]
     assert eeds["table"] == "works_at"
     assert eeds["mappedField"] == [
@@ -289,3 +295,64 @@ def test_puppy_bool_property_maps_to_boolean() -> None:
     }
     node = compile_artifacts(ontology, catalog)["puppy_schema"]["node"][0]
     assert {"name": "listed", "type": "BOOLEAN"} in node["attribute"]
+
+
+def test_puppy_edge_id_dedupes_shared_key_columns_and_keeps_property_attributes() -> None:
+    ontology = {
+        "ontology_version": "0.1.0",
+        "entities": [
+            {
+                "name": "Org",
+                "id_keys": ["ext_id"],
+                "properties": [{"name": "ext_id", "type": "string", "required": True}],
+            },
+            {
+                "name": "Stmt",
+                "id_keys": ["corp_code", "year"],
+                "properties": [
+                    {"name": "corp_code", "type": "string", "required": True},
+                    {"name": "year", "type": "string", "required": True},
+                ],
+            },
+        ],
+        "relationships": [
+            {
+                "name": "REPORTS",
+                "from": "Org",
+                "to": "Stmt",
+                "properties": [{"name": "note", "type": "string"}],
+            }
+        ],
+    }
+    mapping = {"catalog": "primary", "schema": "dart"}
+    catalog = {
+        **PUPPY_CATALOG,
+        "hosts": {"entities": ["Org", "Stmt"], "relationships": ["REPORTS"]},
+        "mappings": {
+            "entities": {
+                "Org": {**mapping, "table": "org", "fields": {"ext_id": "id"}},
+                "Stmt": {
+                    **mapping,
+                    "table": "stmt",
+                    "fields": {"corp_code": "corp_code", "year": "yr"},
+                },
+            },
+            "relationships": {
+                "REPORTS": {
+                    **mapping,
+                    "table": "stmt",
+                    "from_fields": {"ext_id": "corp_code"},
+                    "to_fields": {"corp_code": "corp_code", "year": "yr"},
+                    "fields": {"note": "note"},
+                }
+            },
+        },
+    }
+    edge = compile_artifacts(ontology, catalog)["puppy_schema"]["edge"][0]
+    assert [k["name"] for k in edge["id"]] == ["corp_code", "yr"]
+    assert [a["name"] for a in edge["attribute"]] == ["corp_code", "yr", "note"]
+    assert [m["targetFieldName"] for m in edge["dataSourceGroup"]["externalDataSource"]["mappedField"]] == [
+        "corp_code",
+        "yr",
+        "note",
+    ]
