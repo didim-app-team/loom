@@ -1,4 +1,4 @@
-# 그래프 view — 임원·지분·공시 (G4~G6 · 지분변동)
+# 그래프 view — 기업·임원·지분·공시 (G1 · G4~G6 · 지분변동)
 
 `dart.corp_profile` · `dart.exec_stock` · `dart.major_stock` 위에 일반 view를 만들어 puppy `catalog.yaml`이 매핑한다. 원천 적재는 [corp-profile.md](corp-profile.md) · [stake-filings.md](stake-filings.md). 적재 CLI는 `pipeline.opendart.graph_views`. 근거는 로컬 보고서 `data/opendart/reports/opendart-db.md` §5.
 
@@ -15,6 +15,7 @@
 
 | view | 그래프 | 원천·규칙 |
 |------|--------|-----------|
+| `dart.organization_v` | `Organization` | G1. `corp_master` 전체(기준 행) + `corp_profile` LEFT JOIN. `org_kind`←`corp_cls`(Y 유가증권·K 코스닥·N 코넥스·E 기타), `jurir_no` 13자리(자리표시 `0000000000000` 제외)·`bizr_no` 10자리·`acc_mt` 01~12 형식만, `established` `yyyy-mm-dd`, 빈 문자열은 null. 개황이 없는 회사는 `stock_code`·`name`만 채워진다 |
 | `dart.stake_report_v` | (중간) | 두 보고 테이블 합집합. `form` D001(`major_stock`)·D002(`exec_stock`), `ratio`·`ratio_change`·`amount`(증감 주식수)·`reason`·`contract_ratio`·`holder_role`, `holder_kind` (`org`/`person`/`pending`), `holder_corp_code`, `holder_person_ext_id` |
 | `dart.ceo_v` | (중간) | G4. `ceo_nm`을 `,`로 나누고 괄호 꼬리(`(각자대표)` 등) 제거·trim, 빈 항목 제외 |
 | `dart.person_v` | `Person` | `ceo_v` + 개인 보고자. `ext_id` 중복은 하나로 |
@@ -39,6 +40,7 @@
 
 ## 열어 둔 점
 
+- 개황(`corp_profile`) 수집 순서는 상장사 → 재무 보유사 → 나머지다(`pipeline.opendart.pg --corp-profile`). 전체 수집 전에는 분류 속성이 비는 회사가 있다.
 - 대표이사 칸에 법인명(펀드 운용사 등)이 들어간 행도 `Person`이 된다.
 - `FILED_BY`의 대상은 보고자가 아니라 대상 회사(`corp_code`)다(DART 공시 목록 기준).
 - hydra 문서 추출의 `Person`은 생년월이 있어 이 view의 `Person`과 `ext_id`가 다르다. 병합은 ER 단계.

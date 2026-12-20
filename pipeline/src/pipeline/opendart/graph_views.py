@@ -8,6 +8,20 @@ from __future__ import annotations
 import argparse
 from typing import Sequence
 
+_ORGANIZATION = r"""
+SELECT m.corp_code AS ext_id, btrim(m.corp_name) AS name,
+  CASE p.corp_cls WHEN 'Y' THEN '유가증권' WHEN 'K' THEN '코스닥' WHEN 'N' THEN '코넥스' WHEN 'E' THEN '기타' END AS org_kind,
+  nullif(btrim(p.adres), '') AS address,
+  CASE WHEN p.est_dt ~ '^[0-9]{8}$'
+       THEN substr(p.est_dt, 1, 4) || '-' || substr(p.est_dt, 5, 2) || '-' || substr(p.est_dt, 7, 2) END AS established,
+  nullif(btrim(m.stock_code), '') AS stock_code,
+  CASE WHEN p.jurir_no ~ '^[0-9]{13}$' AND p.jurir_no <> '0000000000000' THEN p.jurir_no END AS jurir_no,
+  CASE WHEN p.bizr_no ~ '^[0-9]{10}$' THEN p.bizr_no END AS bizr_no,
+  nullif(btrim(p.induty_code), '') AS induty_code,
+  CASE WHEN p.acc_mt ~ '^(0[1-9]|1[0-2])$' THEN p.acc_mt END AS acc_mt
+FROM dart.corp_master m LEFT JOIN dart.corp_profile p USING (corp_code)
+"""
+
 _STAKE_REPORT = r"""
 WITH r AS (
   SELECT rcept_no, rcept_dt, corp_code, btrim(repror) AS holder_name, 'D001' AS form,
@@ -111,6 +125,7 @@ def _stake_edge(holder: str, kind: str, extra: str = "") -> str:
 
 
 _BODIES: dict[str, str] = {
+    "organization_v": _ORGANIZATION,
     "stake_report_v": _STAKE_REPORT,
     "ceo_v": _CEO,
     "person_v": _PERSON,

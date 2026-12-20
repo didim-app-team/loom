@@ -16,6 +16,7 @@ def _view(sql: str, name: str) -> str:
 def test_views_created_in_dependency_order() -> None:
     sql = graph_views_sql()
     assert VIEWS == (
+        "organization_v",
         "stake_report_v",
         "ceo_v",
         "person_v",
@@ -37,6 +38,23 @@ def test_rebuild_drops_in_reverse_order() -> None:
     drops = [sql.index(f"DROP VIEW IF EXISTS dart.{v};") for v in reversed(VIEWS)]
     assert drops == sorted(drops)
     assert drops[-1] < sql.index("CREATE OR REPLACE VIEW dart.stake_report_v AS")
+
+
+def test_organization_view_normalizes_profile_over_master() -> None:
+    v = _view(graph_views_sql(), "organization_v")
+    assert "FROM dart.corp_master m LEFT JOIN dart.corp_profile p USING (corp_code)" in v
+    assert "m.corp_code AS ext_id" in v
+    assert "btrim(m.corp_name) AS name" in v
+    assert "WHEN 'Y' THEN '유가증권' WHEN 'K' THEN '코스닥' WHEN 'N' THEN '코넥스' WHEN 'E' THEN '기타'" in v
+    assert "AS org_kind" in v
+    assert "nullif(btrim(m.stock_code), '') AS stock_code" in v
+    assert "p.jurir_no ~ '^[0-9]{13}$' AND p.jurir_no <> '0000000000000'" in v
+    assert "p.bizr_no ~ '^[0-9]{10}$'" in v
+    assert "p.acc_mt ~ '^(0[1-9]|1[0-2])$'" in v
+    assert "nullif(btrim(p.induty_code), '') AS induty_code" in v
+    assert "nullif(btrim(p.adres), '') AS address" in v
+    assert "substr(p.est_dt, 1, 4) || '-' || substr(p.est_dt, 5, 2) || '-' || substr(p.est_dt, 7, 2)" in v
+    assert "p.est_dt ~ '^[0-9]{8}$'" in v
 
 
 def test_stake_report_unions_both_tables_and_classifies_holder() -> None:
@@ -138,3 +156,13 @@ def test_main_requires_apply_and_applies_rebuild_sql(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr("pipeline.opendart.pg.apply_sql_kubectl", applied.append)
     assert graph_views.main(["--apply-kubectl"]) == 0
     assert applied == [graph_views_sql(rebuild=True)]
+
+
+def test_profile_priority_orders_listed_then_financial_filers() -> None:
+    from pipeline.opendart.pg import profile_master_codes_sql
+
+    plain = profile_master_codes_sql(with_financials=False)
+    assert "ORDER BY (stock_code = ''), corp_code;" in plain
+    fin = profile_master_codes_sql(with_financials=True)
+    assert "FROM dart.fs_is_summary" in fin
+    assert fin.index("stock_code = ''") < fin.index("fs_is_summary") < fin.rindex("corp_code;")

@@ -44,12 +44,12 @@ Open DART 기업개황을 schema `dart`의 개황 테이블에 넣는 계획.
 - 테이블 이름은 `dart.corp_profile`. `corp_master` 5필드와 분리한다.
 - 하루 호출 상한 기본 **19,000**. 다른 Open DART 호출과 합쳐 20,000을 넘기지 않게 여유를 둔다.
 - 이미 `corp_profile`에 있는 `corp_code`는 건너뛴다. 다음 날은 남은 행만 이어 받는다.
-- `corp_code` 오름차순으로 받는다.
+- 순서: 상장사(`stock_code` 있음) → 재무 요약(`fs_is_summary`)이 있는 회사 → 나머지, 각 그룹 안은 `corp_code` 오름차순. `fs_is_summary`가 없으면 상장사 → 나머지.
 - `status` `000`만 필드를 채운다. `013`은 빈 필드 + `status=013`으로 남겨 재호출하지 않는다.
 - `020`(호출 한도)이면 그날은 멈추고, 받은 행은 유지한다. 다음 실행이 이어 간다.
 - 그 외 `status`는 실패다. 호출 사이 0.1초를 둬 분당 1,000회에 닿지 않게 한다.
 - JSON dump는 `data/opendart/raw/company/{corp_code}.json` (gitignore). 키는 파일에 넣지 않는다.
-- catalog mappings에는 넣지 않는다. 그래프 타입이 아니다.
+- catalog에는 직접 매핑하지 않는다. `Organization`은 `corp_master` + 이 테이블을 합친 view `dart.organization_v`로 나간다 — [graph-views.md](graph-views.md).
 
 ## 순서
 
@@ -82,4 +82,3 @@ Argo Cron에는 아직 넣지 않는다.
 ## 열어 둔 점
 
 - `modify_date`가 바뀐 회사만 개황을 다시 받을지. 1차는 없는 행만 채운다.
-- 상장(`stock_code` 있음)을 먼저 받을지. 1차는 `corp_code` 순이다.

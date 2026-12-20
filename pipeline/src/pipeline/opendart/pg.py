@@ -561,6 +561,14 @@ def _profile_secret(sources_path: Path | str) -> str:
     return resolve_secret_ref(str(dart.get("secret_ref") or ""))
 
 
+def profile_master_codes_sql(*, with_financials: bool) -> str:
+    """Profile fetch order: listed first, then financial filers (if fs_is_summary exists), then the rest."""
+    order = "(stock_code = '')"
+    if with_financials:
+        order += ", NOT EXISTS (SELECT 1 FROM dart.fs_is_summary f WHERE f.corp_code = corp_master.corp_code)"
+    return f"SELECT corp_code FROM dart.corp_master ORDER BY {order}, corp_code;"
+
+
 def load_corp_profile_kubectl(
     *,
     sources_path: Path | str,
@@ -570,7 +578,8 @@ def load_corp_profile_kubectl(
     gap_sec: float = PROFILE_REQUEST_GAP_SEC,
 ) -> tuple[int, int]:
     apply_sql_kubectl(corp_profile_schema_sql())
-    master_codes = query_sql_kubectl("SELECT corp_code FROM dart.corp_master ORDER BY corp_code;")
+    with_fs = query_sql_kubectl("SELECT to_regclass('dart.fs_is_summary') IS NOT NULL;") == ["t"]
+    master_codes = query_sql_kubectl(profile_master_codes_sql(with_financials=with_fs))
     loaded_codes = query_sql_kubectl("SELECT corp_code FROM dart.corp_profile ORDER BY corp_code;")
     pending = pending_profile_codes(
         master_codes=master_codes,

@@ -43,11 +43,18 @@ mappings:
     Organization:
       catalog: primary
       schema: dart
-      table: corp_master
+      table: organization_v
       fields:
-        ext_id: corp_code
-        name: corp_name
+        ext_id: ext_id
+        name: name
+        org_kind: org_kind
+        address: address
+        established: established
         stock_code: stock_code
+        jurir_no: jurir_no
+        bizr_no: bizr_no
+        induty_code: induty_code
+        acc_mt: acc_mt
     Person:
       catalog: primary
       schema: dart

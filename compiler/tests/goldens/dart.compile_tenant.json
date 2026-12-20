@@ -2875,7 +2875,35 @@
                 "type": "STRING"
               },
               {
+                "name": "org_kind",
+                "type": "STRING"
+              },
+              {
+                "name": "address",
+                "type": "STRING"
+              },
+              {
+                "name": "established",
+                "type": "STRING"
+              },
+              {
                 "name": "stock_code",
+                "type": "STRING"
+              },
+              {
+                "name": "jurir_no",
+                "type": "STRING"
+              },
+              {
+                "name": "bizr_no",
+                "type": "STRING"
+              },
+              {
+                "name": "induty_code",
+                "type": "STRING"
+              },
+              {
+                "name": "acc_mt",
                 "type": "STRING"
               }
             ],
@@ -2885,20 +2913,48 @@
                 "enabled": true,
                 "mappedField": [
                   {
-                    "sourceFieldName": "corp_code",
+                    "sourceFieldName": "ext_id",
                     "targetFieldName": "ext_id"
                   },
                   {
-                    "sourceFieldName": "corp_name",
+                    "sourceFieldName": "name",
                     "targetFieldName": "name"
+                  },
+                  {
+                    "sourceFieldName": "org_kind",
+                    "targetFieldName": "org_kind"
+                  },
+                  {
+                    "sourceFieldName": "address",
+                    "targetFieldName": "address"
+                  },
+                  {
+                    "sourceFieldName": "established",
+                    "targetFieldName": "established"
                   },
                   {
                     "sourceFieldName": "stock_code",
                     "targetFieldName": "stock_code"
+                  },
+                  {
+                    "sourceFieldName": "jurir_no",
+                    "targetFieldName": "jurir_no"
+                  },
+                  {
+                    "sourceFieldName": "bizr_no",
+                    "targetFieldName": "bizr_no"
+                  },
+                  {
+                    "sourceFieldName": "induty_code",
+                    "targetFieldName": "induty_code"
+                  },
+                  {
+                    "sourceFieldName": "acc_mt",
+                    "targetFieldName": "acc_mt"
                   }
                 ],
                 "schema": "dart",
-                "table": "corp_master"
+                "table": "organization_v"
               }
             },
             "id": [

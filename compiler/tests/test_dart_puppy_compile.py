@@ -20,11 +20,10 @@ def test_dart_puppy_schema_points_at_dart_tables() -> None:
     org = next(n for n in schema["node"] if n["label"] == "Organization")
     eds = org["dataSourceGroup"]["externalDataSource"]
     assert eds["schema"] == "dart"
-    assert eds["table"] == "corp_master"
-    assert {(f["targetFieldName"], f["sourceFieldName"]) for f in eds["mappedField"]} == {
-        ("ext_id", "corp_code"),
-        ("name", "corp_name"),
-        ("stock_code", "stock_code"),
+    assert eds["table"] == "organization_v"
+    assert {f["targetFieldName"] for f in eds["mappedField"]} == {
+        "ext_id", "name", "org_kind", "address", "established",
+        "stock_code", "jurir_no", "bizr_no", "induty_code", "acc_mt",
     }
     person = next(n for n in schema["node"] if n["label"] == "Person")
     assert person["dataSourceGroup"]["externalDataSource"]["table"] == "person_v"
