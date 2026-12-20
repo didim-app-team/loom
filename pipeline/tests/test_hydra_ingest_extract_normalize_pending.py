@@ -265,3 +265,43 @@ def test_rule_extract_hints_helper_builds_alias_map() -> None:
     assert hints.resolve_entity_type("employee") == "Person"
     assert hints.resolve_entity_type("company") == "Organization"
     assert hints.resolve_relationship_type("employed by") == "WORKS_AT"
+
+
+def _typed_schema() -> dict[str, Any]:
+    return extract_schema(
+        ontology_version="0.1.0",
+        store_id="hydra",
+        tenant_id="demo",
+        entities=[
+            {
+                "name": "Filing",
+                "id_keys": ["ext_id"],
+                "properties": [
+                    {"name": "ext_id", "type": "string", "required": True},
+                    {"name": "is_correction", "type": "bool"},
+                    {"name": "amount", "type": "float"},
+                ],
+            }
+        ],
+        relationships=[],
+    )
+
+
+@pytest.mark.parametrize(
+    "props, ok",
+    [
+        ({"ext_id": "1", "is_correction": False, "amount": 1.5}, True),
+        ({"ext_id": "1", "amount": 3}, True),
+        ({"ext_id": "1", "is_correction": "N"}, False),
+        ({"ext_id": "1", "amount": True}, False),
+        ({"ext_id": "1", "amount": "1.5"}, False),
+    ],
+)
+def test_normalize_accepts_bool_and_float_properties(props: dict[str, Any], ok: bool) -> None:
+    result = normalize_extract(
+        ExtractPayload(entities=[ExtractedEntity(type="Filing", properties=props)], relationships=[]),
+        schema=_typed_schema(),
+        meta=_meta(),
+        source_id="s",
+    )
+    assert (not result.pending) is ok

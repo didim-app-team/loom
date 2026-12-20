@@ -16,7 +16,7 @@ from typing import Any, Mapping, Protocol, Sequence
 
 import yaml
 
-from pipeline.paths import tenant_store_path
+from pipeline.paths import tenant_ontology_path, tenant_store_path
 
 
 class FetchSourceError(ValueError):
@@ -65,6 +65,7 @@ def run_fetch_source(
     out_dir: Path | str,
     getter: HttpJsonGetter | None = None,
     bytes_getter: Any = None,
+    artifacts: Mapping[str, Any] | None = None,
     fetched_at: str | None = None,
     corp_codes: Sequence[str] | None = None,
     fallback_source_version: str = "",
@@ -101,7 +102,7 @@ def run_fetch_source(
                     corp_codes=corp_codes,
                 )
             if doc_plan:
-                docs += _fetch_filing_documents(doc_plan, client, bytes_getter, secret, out)
+                docs += _fetch_filing_documents(doc_plan, client, bytes_getter, secret, out, artifacts)
             source_version = f"opendart:{year}:{reprt}:{stamp}"
 
     ingest_path = out / "ingest.jsonl"
@@ -116,7 +117,12 @@ def run_fetch_source(
 
 
 def _fetch_filing_documents(
-    plan: Any, client: HttpJsonGetter, bytes_getter: Any, secret: str, out: Path
+    plan: Any,
+    client: HttpJsonGetter,
+    bytes_getter: Any,
+    secret: str,
+    out: Path,
+    artifacts: Mapping[str, Any] | None,
 ) -> list[dict[str, Any]]:
     from pipeline.opendart.documents import (
         OpenDartQuotaError,
@@ -152,6 +158,8 @@ def _fetch_filing_documents(
         dump_dir=out / "raw" / "document",
         limit=int(limit) if limit is not None else None,
         gap_sec=gap,
+        document_mappings=((artifacts or {}).get("document_mappings") or {}).get("documents"),
+        schema=(artifacts or {}).get("extract_schema"),
     )
 
 
@@ -166,6 +174,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source-version", default="")
     parser.add_argument("--backend", default="hydra")
     parser.add_argument("--fetched-at", default="")
+    parser.add_argument("--ontology", default="")
+    parser.add_argument("--catalog", default="")
     return parser
 
 
@@ -175,9 +185,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise FetchSourceError("fetch-source is hydra-only")
     store_id = args.store_id or "hydra"
     sources = args.sources or tenant_store_path(args.tenant_id, store_id, "sources.yaml")
+    artifacts = None
+    catalog_path = args.catalog or tenant_store_path(args.tenant_id, store_id, "catalog.yaml")
+    if Path(catalog_path).is_file():
+        from compiler.compile import compile_artifacts
+        from compiler.load import load_catalog, load_ontology
+
+        ontology_path = args.ontology or tenant_ontology_path(args.tenant_id)
+        artifacts = compile_artifacts(load_ontology(ontology_path), load_catalog(catalog_path))
     result = run_fetch_source(
         sources_path=sources,
         out_dir=args.out_dir,
+        artifacts=artifacts,
         fetched_at=args.fetched_at or None,
         fallback_source_version=args.source_version,
     )

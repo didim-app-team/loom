@@ -12,8 +12,10 @@ from pipeline.types import (
     PendingReviewRecord,
 )
 
-_SUPPORTED_TYPES = {
+_SUPPORTED_TYPES: dict[str, type | tuple[type, ...]] = {
     "string": str,
+    "bool": bool,
+    "float": (int, float),
 }
 
 
@@ -36,7 +38,7 @@ def _validate_entity(
         py_type = _SUPPORTED_TYPES.get(expected)
         if py_type is None:
             return f"unsupported property type {expected!r} for {key!r}"
-        if not isinstance(value, py_type):
+        if not isinstance(value, py_type) or (expected == "float" and isinstance(value, bool)):
             return f"property {key!r} expected {expected}, got {type(value).__name__}"
     return None
 

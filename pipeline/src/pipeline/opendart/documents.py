@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from typing import Any, Mapping, Protocol, Sequence
@@ -100,15 +101,40 @@ def fetch_filing_list(
     return rows
 
 
-def document_text_from_zip(data: bytes, rcept_no: str) -> str:
-    """Body text of the filing XML (``{rcept_no}.xml`` first, else first ``.xml``); '' if none."""
+def document_xml_from_zip(data: bytes, rcept_no: str) -> str:
+    """Filing XML (``{rcept_no}.xml`` first, else first ``.xml``); '' if none."""
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         names = [n for n in zf.namelist() if n.lower().endswith(".xml")]
         if not names:
             return ""
         name = f"{rcept_no}.xml" if f"{rcept_no}.xml" in names else names[0]
-        raw = zf.read(name).decode("utf-8", errors="replace")
+        return zf.read(name).decode("utf-8", errors="replace")
+
+
+def document_text_from_zip(data: bytes, rcept_no: str) -> str:
+    """Body text of the filing XML; '' if none."""
+    raw = document_xml_from_zip(data, rcept_no)
     return _SPACE.sub(" ", html.unescape(_TAG.sub(" ", raw))).strip()
+
+
+def _mapped_rows(
+    data: bytes,
+    row: Mapping[str, str],
+    document_mappings: Mapping[str, Any] | None,
+    schema: Mapping[str, Any] | None,
+) -> list[dict[str, Any]] | None:
+    if not document_mappings or schema is None:
+        return None
+    from pipeline.opendart.doc_mapping import apply_document_mapping, parse_filing
+
+    try:
+        filing = parse_filing(document_xml_from_zip(data, str(row["rcept_no"])))
+    except ET.ParseError:
+        return None
+    spec = document_mappings.get(filing.acode)
+    if spec is None:
+        return None
+    return apply_document_mapping(spec, filing, row, schema=schema)
 
 
 def fetch_document_rows(
@@ -119,8 +145,13 @@ def fetch_document_rows(
     dump_dir: Path,
     limit: int | None = None,
     gap_sec: float = 0.0,
+    document_mappings: Mapping[str, Any] | None = None,
+    schema: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """document.xml ZIP per filing → ingest rows. Cached ZIPs are reused; 020 stops (progress kept)."""
+    """document.xml ZIP per filing → ingest rows. Cached ZIPs are reused; 020 stops (progress kept).
+
+    A form with a ``mappings.documents`` entry yields deterministic rows instead of a text row.
+    """
     docs: list[dict[str, Any]] = []
     dump_dir.mkdir(parents=True, exist_ok=True)
     for row in rows:
@@ -143,6 +174,10 @@ def fetch_document_rows(
             path.write_bytes(data)
             if gap_sec > 0:
                 time.sleep(gap_sec)
+        mapped = _mapped_rows(data, row, document_mappings, schema)
+        if mapped is not None:
+            docs.extend(mapped)
+            continue
         text = document_text_from_zip(data, rcept_no)
         if not text:
             continue

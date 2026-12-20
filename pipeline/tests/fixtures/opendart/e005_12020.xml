@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+  <DOCUMENT-NAME ACODE="12020">독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고</DOCUMENT-NAME>
+  <FORMULA-VERSION ADATE="20260101">1.0</FORMULA-VERSION>
+  <COMPANY-NAME AREGCIK="00138792">테스트항공(주)</COMPANY-NAME>
+  <BODY>
+    <SECTION-1>
+      <TITLE AASSOCNOTE="D-0-1-0-0">독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고</TITLE>
+      <TABLE-GROUP ACLASS="OSM_290">
+        <TABLE><TBODY>
+          <TR><TD>1. 독립이사 변경 발생일</TD><TU AUNIT="OSM_290_DT" AUNITVALUE="20261217">2026년 12월 17일</TU></TR>
+          <TR><TD>선임ㆍ재선임(명)</TD><TE ACODE="ELC_CNT">-</TE></TR>
+          <TR><TD>해임ㆍ중도퇴임(명)</TD><TE ACODE="DSM_CNT">3</TE></TR>
+        </TBODY></TABLE>
+      </TABLE-GROUP>
+      <LIBRARY><TABLE-GROUP ACLASS="TBL_DSM"><TABLE><TBODY>
+        <TR>
+          <TE ACODE="DSM_NM">홍길동</TE>
+          <TU AUNIT="DSM_BTH" AUNITVALUE="195109">1951.09</TU>
+          <TU AUNIT="DSM_SEX" AUNITVALUE="1" ENG="Male">남</TU>
+          <TU AUNIT="TRM_BGN_DT" AUNITVALUE="20250116">2025.01.16</TU>
+          <TE ACODE="EMP_TERM">3</TE>
+          <TU AUNIT="TRM_END_DT" AUNITVALUE="20261217">2026.12.17</TU>
+          <TU AUNIT="DSM_GBN" AUNITVALUE="3" ENG="Compulsory retirement">당연퇴임</TU>
+          <TE ACODE="DSM_RSN">합병으로 임기만료 전 퇴임함</TE>
+        </TR>
+        <TR>
+          <TE ACODE="DSM_NM">김영희</TE>
+          <TU AUNIT="DSM_BTH" AUNITVALUE="197205">1972.05</TU>
+          <TU AUNIT="DSM_SEX" AUNITVALUE="2" ENG="Female">여</TU>
+          <TU AUNIT="TRM_BGN_DT" AUNITVALUE="20250116">2025.01.16</TU>
+          <TE ACODE="EMP_TERM">3</TE>
+          <TU AUNIT="TRM_END_DT" AUNITVALUE="20261217">2026.12.17</TU>
+          <TU AUNIT="DSM_GBN" AUNITVALUE="3" ENG="Compulsory retirement">당연퇴임</TU>
+          <TE ACODE="DSM_RSN">-</TE>
+        </TR>
+        <TR>
+          <TE ACODE="DSM_NM">이철수</TE>
+          <TE ACODE="DSM_BTH">-</TE>
+          <TU AUNIT="DSM_SEX" AUNITVALUE="1">남</TU>
+          <TU AUNIT="TRM_END_DT" AUNITVALUE="20261217">2026.12.17</TU>
+          <TE ACODE="DSM_RSN">-</TE>
+        </TR>
+      </TBODY></TABLE></TABLE-GROUP></LIBRARY>
+    </SECTION-1>
+  </BODY>
+</DOCUMENT>

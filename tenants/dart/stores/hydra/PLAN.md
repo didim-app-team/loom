@@ -52,7 +52,7 @@
 | 단계 | 내용 | 완료 기준 (Step → Verify) |
 |------|------|--------------------------|
 | H0 | `fetch-source`에 `list`(기간·`corp_cls`·`pblntf_ty`)와 `document.xml` ZIP 연결. 이미 받은 `rcept_no`는 건너뛰고(재개), `020`이면 중단·보존 | fixture 테스트(목록 N건→ZIP dump N건, 재실행 시 0건 추가, `020` 중단) 통과 → live 소량 1회 |
-| H1 | 결정적 층: D002·E005(코드 매핑, LLM 없음) → `mappings` 작성 → 적재 | 표본 대조(교차검산)·compiler definition 통과 → hydra 업로드 후 CQ 질의 |
+| H1 | 결정적 층: D002·E005(코드 매핑, LLM 없음) → `mappings` 작성 → 적재. **진행: E005 매핑·해석기 완료(표본 2건 `DSM_CNT`=Person 수 일치, normalize 통과). 남음: Hydra 실적재·CQ, D002** | 표본 대조(교차검산)·compiler definition 통과 → hydra 업로드 후 CQ 질의 |
 | H2 | 표 파싱 층: J004·J001·A001~A003(임원·주주·계열·감사 장). 서식별 라벨 사전 | 서식별 표본 5건 이상으로 필드 존재율 확정(3단계 "표본 부족" 해소) |
 | H3 | LLM 층: 서술 장·B001·I001 등, 관계 프롬프트 "빠짐없이", pass 자동 + review 검수 큐(`:PendingReview`) | 확대 gold 재평가(pass 정밀도 ≥0.85 목표), 방향·role 오류율 측정 |
 | H4 | 개체 통합(ER)·Active 승격·`loom` 인덱스 동기화 | `er-org-gold` 대비 Organization ER 정밀도, puppy 교차 조인(`id_keys` 병합) 확인 |
