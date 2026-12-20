@@ -19,14 +19,14 @@ tenants/<tenant_id>/
     sources.yaml          # 선택
     PLAN.md / DESIGN.md   # 선택 (도메인 계획)
 skills/
-  ontology-authoring/     # 초안 (store-catalog-authoring 은 예약 — 미설계)
-  store-catalog-authoring/    # 예약 — 미설계
+  ontology-authoring/         # 초안
+  store-catalog-authoring/    # 초안
 ```
 
 파일럿: [dart/ontology.yaml](dart/ontology.yaml) · [demo/ontology.yaml](demo/ontology.yaml).  
 dart 스토어: [dart/stores/hydra/](dart/stores/hydra/) · [dart/stores/puppy/](dart/stores/puppy/).
 
-### 향후 skill — 미설계
+### 테넌트 skill
 
 | Skill | 역할 |
 |-------|------|
@@ -34,7 +34,7 @@ dart 스토어: [dart/stores/hydra/](dart/stores/hydra/) · [dart/stores/puppy/]
 | `skills/store-catalog-authoring/` | store catalog·매핑·백엔드 배치 |
 
 - 온톨로지 skill: 정본은 `tenants/<id>/ontology.yaml`. `backend` / `source_mapping` / `hosts` 금지.
-- provisioning skill: 논리 타입 정의 금지.
+- 스토어 skill(`store-catalog-authoring`): 논리 타입 정의 금지.
 - 빈 SKILL stub 금지.
 
 ## ontology.yaml 스키마 (논리만)

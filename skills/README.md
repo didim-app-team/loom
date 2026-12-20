@@ -8,7 +8,7 @@
 | `source-document-analysis/` | 문서 원천 프로파일링: 유형 체계·건수·층화 표본·형식/식별자 측정(`scripts/doc_profile.py`)·추출 경로 → 우선순위표 (도메인 무관) | 초안 |
 | `unstructured-ontology-extraction/` | 문서 프로파일 이후: CQ·결정적 층(`scripts/code_inventory.py`)·청킹(`scripts/chunk_plan.py`)·개방 추출(`scripts/open_extract.py`)·타입 통합·스키마 제약 추출+근거 게이트(`scripts/schema_extract.py`)·개체 통합(`scripts/er_resolve.py`)·gold 평가(`scripts/gold_eval.py`)로 추출 명세와 온톨로지 제안 작성 (도메인 무관) | 초안 |
 | `ontology-authoring/` | 후보·추출 어휘 → `tenants/<id>/ontology.yaml` **제안**(스키마 제약 맞춤, `scripts/onto_check.py`로 구조·어휘 정합·CQ 충족 검사, 채택 영향 목록). 채택은 사용자 승인 후 | 초안 |
-| `store-catalog-authoring/` | store catalog·매핑·백엔드 배치 (`tenants/<id>/stores/<store_id>/`) | 예약 · 미설계 |
+| `store-catalog-authoring/` | 채택 온톨로지 → 스토어 배치: 타입×스토어 결정, 원천을 타입당 view로 맞춤(파이프라인), `catalog.yaml`(hosts·mappings·핀), 3층 검증(컴파일 → 원천 SQL → 백엔드 업로드·CQ) | 초안 |
 
 흐름: `source-document-analysis` (프로파일·우선순위) / `source-db-analysis` (프로파일 + 후보) → `unstructured-ontology-extraction` (비정형 추출 명세·품질 검증) → `ontology-authoring` (Canonical) → `store-catalog-authoring` (스토어 배치). 정형(DB) 원천만 있으면 추출 skill은 건너뛴다.
 
