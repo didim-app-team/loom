@@ -44,7 +44,7 @@ Open DART 기업개황을 schema `dart`의 개황 테이블에 넣는 계획.
 - 테이블 이름은 `dart.corp_profile`. `corp_master` 5필드와 분리한다.
 - 하루 호출 상한 기본 **19,000**. 다른 Open DART 호출과 합쳐 20,000을 넘기지 않게 여유를 둔다.
 - 이미 `corp_profile`에 있는 `corp_code`는 건너뛴다. 다음 날은 남은 행만 이어 받는다.
-- 순서: 상장사(`stock_code` 있음) → 재무 요약(`fs_is_summary`)이 있는 회사 → 나머지, 각 그룹 안은 `corp_code` 오름차순. `fs_is_summary`가 없으면 상장사 → 나머지.
+- 순서: 대량보유 보고자 법인(`stake_report_v.holder_corp_code`, 뷰가 있을 때) → 상장사(`stock_code` 있음) → 재무 요약(`fs_is_summary`)이 있는 회사 → 나머지, 각 그룹 안은 `corp_code` 오름차순. `fs_is_summary`가 없으면 상장사 → 나머지.
 - `status` `000`만 필드를 채운다. `013`은 빈 필드 + `status=013`으로 남겨 재호출하지 않는다.
 - `020`(호출 한도)이면 그날은 멈추고, 받은 행은 유지한다. 다음 실행이 이어 간다.
 - 그 외 `status`는 실패다. 호출 사이 0.1초를 둬 분당 1,000회에 닿지 않게 한다.

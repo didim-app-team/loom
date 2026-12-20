@@ -561,12 +561,17 @@ def _profile_secret(sources_path: Path | str) -> str:
     return resolve_secret_ref(str(dart.get("secret_ref") or ""))
 
 
-def profile_master_codes_sql(*, with_financials: bool) -> str:
-    """Profile fetch order: listed first, then financial filers (if fs_is_summary exists), then the rest."""
-    order = "(stock_code = '')"
+def profile_master_codes_sql(*, with_financials: bool, with_holders: bool = False) -> str:
+    """Profile fetch order: stake holders (if stake_report_v exists), listed, financial filers (if fs_is_summary exists), rest."""
+    parts = []
+    if with_holders:
+        parts.append(
+            "corp_code NOT IN (SELECT holder_corp_code FROM dart.stake_report_v WHERE holder_corp_code IS NOT NULL)"
+        )
+    parts.append("(stock_code = '')")
     if with_financials:
-        order += ", NOT EXISTS (SELECT 1 FROM dart.fs_is_summary f WHERE f.corp_code = corp_master.corp_code)"
-    return f"SELECT corp_code FROM dart.corp_master ORDER BY {order}, corp_code;"
+        parts.append("NOT EXISTS (SELECT 1 FROM dart.fs_is_summary f WHERE f.corp_code = corp_master.corp_code)")
+    return f"SELECT corp_code FROM dart.corp_master ORDER BY {', '.join(parts)}, corp_code;"
 
 
 def load_corp_profile_kubectl(
@@ -579,7 +584,8 @@ def load_corp_profile_kubectl(
 ) -> tuple[int, int]:
     apply_sql_kubectl(corp_profile_schema_sql())
     with_fs = query_sql_kubectl("SELECT to_regclass('dart.fs_is_summary') IS NOT NULL;") == ["t"]
-    master_codes = query_sql_kubectl(profile_master_codes_sql(with_financials=with_fs))
+    with_holders = query_sql_kubectl("SELECT to_regclass('dart.stake_report_v') IS NOT NULL;") == ["t"]
+    master_codes = query_sql_kubectl(profile_master_codes_sql(with_financials=with_fs, with_holders=with_holders))
     loaded_codes = query_sql_kubectl("SELECT corp_code FROM dart.corp_profile ORDER BY corp_code;")
     pending = pending_profile_codes(
         master_codes=master_codes,

@@ -166,3 +166,6 @@ def test_profile_priority_orders_listed_then_financial_filers() -> None:
     fin = profile_master_codes_sql(with_financials=True)
     assert "FROM dart.fs_is_summary" in fin
     assert fin.index("stock_code = ''") < fin.index("fs_is_summary") < fin.rindex("corp_code;")
+    held = profile_master_codes_sql(with_financials=True, with_holders=True)
+    assert held.index("stake_report_v") < held.index("stock_code = ''")
+    assert "stake_report_v" not in fin
