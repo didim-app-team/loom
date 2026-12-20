@@ -47,7 +47,7 @@ def main() -> int:
     arch = arch_section3_example()
 
     errors: list[str] = []
-    # ARCHITECTURE §3 예제 = 최소 파일럿(demo). dart는 확장 온톨로지(0.3.0)라 예제와 같지 않다.
+    # ARCHITECTURE §3 예제 = 최소 파일럿(demo). dart는 확장 온톨로지(0.4.0)라 예제와 같지 않다.
     if arch != demo:
         errors.append("ARCHITECTURE §3 example != tenants/demo/ontology.yaml")
 
@@ -66,8 +66,12 @@ def main() -> int:
     dart_version = dart.get("ontology_version")
     dart_entities = {e["name"] for e in dart.get("entities") or []}
     dart_rels = {r["name"] for r in dart.get("relationships") or []}
-    if dart_version != "0.3.0":
-        errors.append(f"dart ontology_version want 0.3.0 got {dart_version!r}")
+    if dart_version != "0.4.0":
+        errors.append(f"dart ontology_version want 0.4.0 got {dart_version!r}")
+    fin = {"BalanceSheet", "IncomeStatement", "CashFlow"}
+    missing_fin = (fin | {f"{t}Line" for t in fin}) - dart_entities
+    if missing_fin:
+        errors.append(f"dart missing financial entities: {sorted(missing_fin)}")
     dart_org_props = {
         p["name"]
         for e in dart.get("entities") or []

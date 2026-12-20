@@ -38,6 +38,8 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-18 | 교차 조인=`id_keys`(복합 허용); 중복 `hosts`=양쪽 조회 후 `id_keys` 병합; `hosts.priority` Defer | ARCHITECTURE §1.14 |
 | 2026-12-19 | **dart 온톨로지 0.2.0 채택**: 엔티티 6(`Person`·`Organization`·`Security`·`CorporateEvent`·`Filing`·`BusinessGroup`) · 관계 15, `WORKS_AT` → `OFFICER_OF` 대체. 사람·법인 둘 다 주체인 관계는 `PERSON_*`/`ORG_*`로 분리(`from`/`to` 단일 엔티티 제약), 추출 어휘 이름은 `extract_hints.aliases`. puppy는 `OFFICER_OF`(`dart.officer_of`)만 호스팅, 나머지는 hydra. demo는 0.1.0 유지 | tenants/dart/ontology.yaml · skills/ontology-authoring |
 | 2026-12-20 | **dart 온톨로지 0.3.0 채택**: Organization에 `stock_code`·`jurir_no`·`bizr_no`·`induty_code`·`acc_mt` 추가, Person `ext_id` 주석을 `keys.py` 규칙으로 정정(PG 분석 G1·G2). 재무 6타입(집계/상세)은 view·`line_id` 구현과 함께 **0.4.0**으로 분리 채택. puppy `Organization` 매핑의 신규 컬럼은 파이프라인 적재 구현 시 추가 | tenants/dart/ontology.yaml · data/opendart/reports/opendart-db.md |
+| 2026-12-20 | puppy `Organization` 원천 = **`dart.corp_master`** (`ext_id`←`corp_code`, `name`←`corp_name`, `stock_code`←`stock_code`). 전체 기업이 라이브에 있고 재무 view `corp_code`와 키가 같다. `dart.organizations`는 샘플 로더의 `officer_of` FK용으로만 남는다 | tenants/dart/stores/puppy/catalog.yaml |
+| 2026-12-20 | **dart 온톨로지 0.4.0 채택**(추가만): 재무 집계 `BalanceSheet`·`IncomeStatement`·`CashFlow`(복합 id `corp_code·year·report_code·fs_div`)·상세 `…Line`(`ext_id`=`line_id`), 관계 `REPORTS_*`·`HAS_*_LINE` — 모두 puppy 호스팅(`fs_*_summary`·`fs_*_line`). 지분 엣지 `contract_ratio`, 참여 엣지 `ratio_change`·role `보고자`, 지분변동 = `CorporateEvent{kind=지분변동}`(적재는 후속) | tenants/dart/ontology.yaml · tenants/dart/stores/puppy/catalog.yaml |
 | 2026-12-20 | dart 재무(`fs_*`)는 **집계/상세 분리**: 집계=재무제표 1장 노드(손익·재무상태·현금흐름별, 주요 계정=속성, 값은 보고된 합계 행 그대로; 원천=파이프라인이 갱신하는 materialized view), 상세=재무 1행 노드(`fs_*` 원본+적재 시 `line_id`). `Organization –REPORTED→ 집계 –HAS_LINE→ 상세`, puppy 매핑. 속성 확정은 온톨로지 반영 시 | data/opendart/reports/opendart-db.md |
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
 | 2026-12-18 | MCP 페더레이션 세부: 조인·시드 = `id_keys` 속성 맵(`search_entities.keys`; `id` 문자열 파싱 조인 금지) · 중간행 상한 초과 = `intermediate_limit_exceeded`(부분 결과 없음) · 예약 params(`store_id`/`bindings`/`tenant_id`) = `reserved_param` · filters+query → query 드롭, `eq` 외 = `unsupported_filter_operator` · OPTIONAL = left bind join · descriptors에 `id_keys`/properties/관계 endpoint 포함 | mcp/DESIGN §6–§9 · pipeline/DESIGN MCP 소비 계약 |
@@ -194,7 +196,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ## 이후 (Defer)
 
-- [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안. 초안 + `onto_check.py` (2026-12-19). dart 0.3.0 채택 완료 ([skills/README.md](skills/README.md))
+- [~] `skills/ontology-authoring/` — 테넌트 `ontology.yaml`(`tenants/<id>/ontology.yaml` SSOT) 작성·검증·제안. 초안 + `onto_check.py` (2026-12-19). dart 0.4.0 채택 완료 ([skills/README.md](skills/README.md))
 - [~] `skills/store-catalog-authoring/` — store catalog·매핑·백엔드 배치 (설계 미착수; 경로=`tenants/<id>/stores/<store_id>/`)
 - [ ] **분석·추출 skill 규모 확장** (착수 조건: 유형당 표본 ~100건 수집 시. 근거: 102건 측정 — 도구 2~3초·~170MB, LLM 후보 청크 2,274개 → 4,600건이면 ~10만 청크·입력 1.25억~2.5억 토큰)
   - [ ] 표본 **포화 기준**: 문서 추가 시 새 코드·라벨 수 곡선(`code_inventory`) — 0에 수렴하면 중단

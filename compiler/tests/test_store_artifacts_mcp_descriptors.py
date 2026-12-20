@@ -142,9 +142,15 @@ def test_compile_tenant_demo_and_dart() -> None:
         "puppy",
     ]
     assert dart["mcp_tool_descriptors"]["allowed_entity_types"] == [
+        "BalanceSheet",
+        "BalanceSheetLine",
         "BusinessGroup",
+        "CashFlow",
+        "CashFlowLine",
         "CorporateEvent",
         "Filing",
+        "IncomeStatement",
+        "IncomeStatementLine",
         "Organization",
         "Person",
         "Security",

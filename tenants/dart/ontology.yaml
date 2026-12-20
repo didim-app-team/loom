@@ -1,11 +1,13 @@
 # 테넌트 dart Canonical Ontology (SSOT). backend/hosts/source_mapping 없음.
 # 스토어 배치는 stores/<store_id>/catalog.yaml.
+# 0.4.0 (2026-12-20): 재무 집계/상세 6타입(CQ-25~35), 지분 보고 = CorporateEvent{kind=지분변동}(CQ-37 이력), 지분 엣지 contract_ratio(CQ-39).
+# 근거: 로컬 보고서 data/opendart/reports/opendart-db.md §6·§7.
 # 0.3.0 (2026-12-20): Organization 식별·분류 속성(G1: stock_code·jurir_no·bizr_no·induty_code·acc_mt), Person ext_id 주석을 pipeline keys.py 규칙으로 정정(G2). 근거: 로컬 보고서 data/opendart/reports/opendart-db.md §4. 재무 타입은 view 구현과 함께 0.4.0.
 # 0.2.0 (2026-12-19): CQ 24개·추출 어휘(schema-v2)·gold 평가 기반 확장. WORKS_AT → OFFICER_OF 대체.
 # 관계 from/to 는 엔티티 하나라 사람·법인 둘 다 주체인 관계는 PERSON_*/ORG_* 접두어로 나누고 extract_hints.aliases 에 추출 어휘 이름을 둔다.
 # 근거와 결정: skills/ontology-authoring/SKILL.md · 로컬 보고서 data/opendart/reports/opendart-extraction.md (3C·3H).
 
-ontology_version: "0.3.0"
+ontology_version: "0.4.0"
 
 entities:
   - name: Person
@@ -49,7 +51,7 @@ entities:
     search_hints: {filterable: [name, kind]}
 
   - name: CorporateEvent
-    id_keys: [ext_id]            # ext_id = "kind|주관 corp_code|event_date" (여러 공시에 걸친 같은 사건은 9단계 판정 후 하나로)
+    id_keys: [ext_id]            # ext_id = "kind|주관 corp_code|event_date" (여러 공시에 걸친 같은 사건은 9단계 판정 후 하나로). kind=지분변동은 "지분변동|rcept_no" (CQ-37: 보고 1건 = 이벤트 1개, amount = 증감 주식수)
     properties:
       - {name: ext_id, type: string, required: true}
       - {name: name, type: string}
@@ -77,6 +79,99 @@ entities:
       - {name: name, type: string}
     extract_hints: {aliases: [group, 기업집단]}
     search_hints: {filterable: [name]}
+
+  # --- 재무: 집계 = 재무제표 1장, 상세 = 재무 1행. 원천 puppy (materialized view / fs_* + line_id) ---
+  - name: BalanceSheet
+    id_keys: [corp_code, year, report_code, fs_div]   # 재무제표 1장 (복합 id; 값은 보고된 합계 행)
+    properties:
+      - {name: corp_code, type: string, required: true}
+      - {name: year, type: string, required: true}
+      - {name: report_code, type: string, required: true}  # 11011 사업 | 11012 반기 | 11013 1분기 | 11014 3분기
+      - {name: fs_div, type: string, required: true}       # CFS 연결 | OFS 별도
+      - {name: currency, type: string}
+      - {name: settle_dt, type: string}
+      - {name: current_assets, type: float}
+      - {name: noncurrent_assets, type: float}
+      - {name: total_assets, type: float}
+      - {name: current_liabilities, type: float}
+      - {name: noncurrent_liabilities, type: float}
+      - {name: total_liabilities, type: float}
+      - {name: issued_capital, type: float}
+      - {name: retained_earnings, type: float}
+      - {name: total_equity, type: float}
+      - {name: cash_and_equivalents, type: float}
+      - {name: ppe, type: float}
+      - {name: inventories, type: float}
+      - {name: equity_owners_of_parent, type: float}
+    search_hints: {filterable: [year, report_code, fs_div]}
+
+  - name: IncomeStatement
+    id_keys: [corp_code, year, report_code, fs_div]   # 재무제표 1장 (복합 id; 값은 보고된 합계 행)
+    properties:
+      - {name: corp_code, type: string, required: true}
+      - {name: year, type: string, required: true}
+      - {name: report_code, type: string, required: true}  # 11011 사업 | 11012 반기 | 11013 1분기 | 11014 3분기
+      - {name: fs_div, type: string, required: true}       # CFS 연결 | OFS 별도
+      - {name: currency, type: string}
+      - {name: settle_dt, type: string}
+      - {name: revenue, type: float}
+      - {name: operating_income, type: float}
+      - {name: profit_before_tax, type: float}
+      - {name: net_income, type: float}
+      - {name: cost_of_sales, type: float}
+      - {name: gross_profit, type: float}
+      - {name: sga, type: float}
+      - {name: income_tax, type: float}
+      - {name: comprehensive_income, type: float}
+      - {name: basic_eps, type: float}
+      - {name: net_income_owners_of_parent, type: float}
+      - {name: finance_costs, type: float}
+    search_hints: {filterable: [year, report_code, fs_div]}
+
+  - name: CashFlow
+    id_keys: [corp_code, year, report_code, fs_div]   # 재무제표 1장 (복합 id; 값은 보고된 합계 행)
+    properties:
+      - {name: corp_code, type: string, required: true}
+      - {name: year, type: string, required: true}
+      - {name: report_code, type: string, required: true}  # 11011 사업 | 11012 반기 | 11013 1분기 | 11014 3분기
+      - {name: fs_div, type: string, required: true}       # CFS 연결 | OFS 별도
+      - {name: currency, type: string}
+      - {name: settle_dt, type: string}
+      - {name: operating_cf, type: float}
+      - {name: investing_cf, type: float}
+      - {name: financing_cf, type: float}
+      - {name: cash_begin, type: float}
+      - {name: cash_end, type: float}
+      - {name: capex, type: float}
+      - {name: dividends_paid, type: float}
+    search_hints: {filterable: [year, report_code, fs_div]}
+
+  - name: BalanceSheetLine
+    id_keys: [ext_id]            # ext_id = line_id (source_file:순번) (CQ-35)
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: account_id, type: string}
+      - {name: account_nm, type: string}
+      - {name: amount, type: float}        # 당기금액 (thstrm)
+    search_hints: {filterable: [account_id]}
+
+  - name: IncomeStatementLine
+    id_keys: [ext_id]            # ext_id = line_id (source_file:순번) (상세 조회)
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: account_id, type: string}
+      - {name: account_nm, type: string}
+      - {name: amount, type: float}        # 당기금액 (thstrm)
+    search_hints: {filterable: [account_id]}
+
+  - name: CashFlowLine
+    id_keys: [ext_id]            # ext_id = line_id (source_file:순번) (CQ-34 상세)
+    properties:
+      - {name: ext_id, type: string, required: true}
+      - {name: account_id, type: string}
+      - {name: account_nm, type: string}
+      - {name: amount, type: float}        # 당기금액 (thstrm)
+    search_hints: {filterable: [account_id]}
 
 relationships:
   - name: OFFICER_OF
@@ -113,6 +208,7 @@ relationships:
       - {name: canonical_source, type: string}
       - {name: holder_role, type: string}   # 최대주주 | 특별관계자 | 주요주주 (CQ-14)
       - {name: reason, type: string}        # 보고 사유 (CQ-14)
+      - {name: contract_ratio, type: float} # 담보·주요계약 주식 비율 ctr_stkrt (CQ-39)
     extract_hints: {aliases: [HOLDS_STAKE]}
 
   - name: PERSON_HOLDS_STAKE
@@ -158,10 +254,11 @@ relationships:
     to: CorporateEvent
     properties: &role_props
       - {name: role, type: string}
-      - {name: ratio, type: float}
+      - {name: ratio, type: float}          # kind=지분변동이면 보고 후 지분율 (CQ-37)
+      - {name: ratio_change, type: float}   # kind=지분변동의 지분율 증감 (CQ-37)
     extract_hints:
       aliases: [PARTICIPATES_IN]
-      role_values: [존속, 소멸, 계약당사자, 양도, 양수, 보증인, 피보증인, 채권자, 채무자, 원고, 피고, 신청인, 결의기관, 안건대상, 수탁, 위탁]
+      role_values: [존속, 소멸, 계약당사자, 양도, 양수, 보증인, 피보증인, 채권자, 채무자, 원고, 피고, 신청인, 결의기관, 안건대상, 수탁, 위탁, 보고자]
 
   - name: PERSON_PARTICIPATES_IN
     from: Person
@@ -169,7 +266,7 @@ relationships:
     properties: *role_props
     extract_hints:
       aliases: [PARTICIPATES_IN]
-      role_values: [존속, 소멸, 계약당사자, 양도, 양수, 보증인, 피보증인, 채권자, 채무자, 원고, 피고, 신청인, 결의기관, 안건대상, 수탁, 위탁]
+      role_values: [존속, 소멸, 계약당사자, 양도, 양수, 보증인, 피보증인, 채권자, 채무자, 원고, 피고, 신청인, 결의기관, 안건대상, 수탁, 위탁, 보고자]
 
   - name: CONCERNS_SECURITY
     from: CorporateEvent
@@ -197,4 +294,34 @@ relationships:
   - name: DISCLOSES
     from: Filing
     to: CorporateEvent
+    properties: []
+
+  - name: REPORTS_BALANCE_SHEET
+    from: Organization
+    to: BalanceSheet
+    properties: []
+
+  - name: REPORTS_INCOME_STATEMENT
+    from: Organization
+    to: IncomeStatement
+    properties: []
+
+  - name: REPORTS_CASH_FLOW
+    from: Organization
+    to: CashFlow
+    properties: []
+
+  - name: HAS_BS_LINE
+    from: BalanceSheet
+    to: BalanceSheetLine
+    properties: []
+
+  - name: HAS_IS_LINE
+    from: IncomeStatement
+    to: IncomeStatementLine
+    properties: []
+
+  - name: HAS_CF_LINE
+    from: CashFlow
+    to: CashFlowLine
     properties: []

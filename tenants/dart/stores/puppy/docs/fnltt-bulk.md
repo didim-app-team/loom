@@ -110,7 +110,7 @@ TXT 규칙:
 
 인덱스: `(bsns_year, reprt_code, generated_on)`, `stock_code`, `corp_code`. PK 없음(원문에 같은 키·다른 값 행이 있을 수 있음).
 
-행 id(재무 상세 노드 키, 온톨로지 0.4.0 제안): `line_no`(int, TXT 멤버 안 순번, 중복 제거 후 1부터) · `line_id`(text, `{source_file}:{line_no}`, unique 인덱스). 계정명까지 넣은 자연 복합키도 겹치므로(2024 사업 손익 124,413행 중 671건) 순번이 필요하다. 새 적재는 파싱 시 붙이고, 이 열이 생기기 전 적재분은 `line_id IS NULL` 행만 `source_file`별 `ctid` 순으로 한 번 채운다(`corp_code` 채움과 무관).
+행 id(재무 상세 노드 키, 온톨로지 0.4.0): `line_no`(int, TXT 멤버 안 순번, 중복 제거 후 1부터) · `line_id`(text, `{source_file}:{line_no}`, unique 인덱스). 계정명까지 넣은 자연 복합키도 겹치므로(2024 사업 손익 124,413행 중 671건) 순번이 필요하다. 새 적재는 파싱 시 붙이고, 이 열이 생기기 전 적재분은 `line_id IS NULL` 행만 `source_file`별 `ctid` 순으로 한 번 채운다(`corp_code` 채움과 무관).
 
 ## 집계 view (재무제표 1장)
 

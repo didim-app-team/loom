@@ -1,9 +1,15 @@
 {
   "mcp_tool_descriptors": {
     "allowed_entity_types": [
+      "BalanceSheet",
+      "BalanceSheetLine",
       "BusinessGroup",
+      "CashFlow",
+      "CashFlowLine",
       "CorporateEvent",
       "Filing",
+      "IncomeStatement",
+      "IncomeStatementLine",
       "Organization",
       "Person",
       "Security"
@@ -15,6 +21,9 @@
       "CONCERNS_SECURITY",
       "DISCLOSES",
       "FILED_BY",
+      "HAS_BS_LINE",
+      "HAS_CF_LINE",
+      "HAS_IS_LINE",
       "HOLDS_STAKE",
       "ISSUED",
       "MEMBER_OF_GROUP",
@@ -23,9 +32,60 @@
       "PERSON_HOLDS_STAKE",
       "PERSON_PARTICIPATES_IN",
       "RELATED_PERSON",
+      "REPORTS_BALANCE_SHEET",
+      "REPORTS_CASH_FLOW",
+      "REPORTS_INCOME_STATEMENT",
       "SUBSIDIARY_OF"
     ],
     "entities": {
+      "BalanceSheet": {
+        "filterable": [
+          "year",
+          "report_code",
+          "fs_div"
+        ],
+        "id_keys": [
+          "corp_code",
+          "year",
+          "report_code",
+          "fs_div"
+        ],
+        "properties": [
+          "corp_code",
+          "year",
+          "report_code",
+          "fs_div",
+          "currency",
+          "settle_dt",
+          "current_assets",
+          "noncurrent_assets",
+          "total_assets",
+          "current_liabilities",
+          "noncurrent_liabilities",
+          "total_liabilities",
+          "issued_capital",
+          "retained_earnings",
+          "total_equity",
+          "cash_and_equivalents",
+          "ppe",
+          "inventories",
+          "equity_owners_of_parent"
+        ]
+      },
+      "BalanceSheetLine": {
+        "filterable": [
+          "account_id"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "account_id",
+          "account_nm",
+          "amount"
+        ]
+      },
       "BusinessGroup": {
         "filterable": [
           "name"
@@ -36,6 +96,48 @@
         "properties": [
           "ext_id",
           "name"
+        ]
+      },
+      "CashFlow": {
+        "filterable": [
+          "year",
+          "report_code",
+          "fs_div"
+        ],
+        "id_keys": [
+          "corp_code",
+          "year",
+          "report_code",
+          "fs_div"
+        ],
+        "properties": [
+          "corp_code",
+          "year",
+          "report_code",
+          "fs_div",
+          "currency",
+          "settle_dt",
+          "operating_cf",
+          "investing_cf",
+          "financing_cf",
+          "cash_begin",
+          "cash_end",
+          "capex",
+          "dividends_paid"
+        ]
+      },
+      "CashFlowLine": {
+        "filterable": [
+          "account_id"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "account_id",
+          "account_nm",
+          "amount"
         ]
       },
       "CorporateEvent": {
@@ -68,6 +170,53 @@
           "form",
           "filed_at",
           "is_correction"
+        ]
+      },
+      "IncomeStatement": {
+        "filterable": [
+          "year",
+          "report_code",
+          "fs_div"
+        ],
+        "id_keys": [
+          "corp_code",
+          "year",
+          "report_code",
+          "fs_div"
+        ],
+        "properties": [
+          "corp_code",
+          "year",
+          "report_code",
+          "fs_div",
+          "currency",
+          "settle_dt",
+          "revenue",
+          "operating_income",
+          "profit_before_tax",
+          "net_income",
+          "cost_of_sales",
+          "gross_profit",
+          "sga",
+          "income_tax",
+          "comprehensive_income",
+          "basic_eps",
+          "net_income_owners_of_parent",
+          "finance_costs"
+        ]
+      },
+      "IncomeStatementLine": {
+        "filterable": [
+          "account_id"
+        ],
+        "id_keys": [
+          "ext_id"
+        ],
+        "properties": [
+          "ext_id",
+          "account_id",
+          "account_nm",
+          "amount"
         ]
       },
       "Organization": {
@@ -128,7 +277,7 @@
     "filter_operators": [
       "eq"
     ],
-    "ontology_version": "0.3.0",
+    "ontology_version": "0.4.0",
     "relationships": {
       "ABSORBED_BY": {
         "default_direction": "out",
@@ -182,6 +331,24 @@
         ],
         "to": "Organization"
       },
+      "HAS_BS_LINE": {
+        "default_direction": "out",
+        "from": "BalanceSheet",
+        "properties": [],
+        "to": "BalanceSheetLine"
+      },
+      "HAS_CF_LINE": {
+        "default_direction": "out",
+        "from": "CashFlow",
+        "properties": [],
+        "to": "CashFlowLine"
+      },
+      "HAS_IS_LINE": {
+        "default_direction": "out",
+        "from": "IncomeStatement",
+        "properties": [],
+        "to": "IncomeStatementLine"
+      },
       "HOLDS_STAKE": {
         "default_direction": "out",
         "from": "Organization",
@@ -191,7 +358,8 @@
           "as_of",
           "canonical_source",
           "holder_role",
-          "reason"
+          "reason",
+          "contract_ratio"
         ],
         "to": "Organization"
       },
@@ -232,7 +400,8 @@
         "from": "Organization",
         "properties": [
           "role",
-          "ratio"
+          "ratio",
+          "ratio_change"
         ],
         "to": "CorporateEvent"
       },
@@ -245,7 +414,8 @@
           "as_of",
           "canonical_source",
           "holder_role",
-          "reason"
+          "reason",
+          "contract_ratio"
         ],
         "to": "Organization"
       },
@@ -254,7 +424,8 @@
         "from": "Person",
         "properties": [
           "role",
-          "ratio"
+          "ratio",
+          "ratio_change"
         ],
         "to": "CorporateEvent"
       },
@@ -265,6 +436,24 @@
           "relation"
         ],
         "to": "Person"
+      },
+      "REPORTS_BALANCE_SHEET": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [],
+        "to": "BalanceSheet"
+      },
+      "REPORTS_CASH_FLOW": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [],
+        "to": "CashFlow"
+      },
+      "REPORTS_INCOME_STATEMENT": {
+        "default_direction": "out",
+        "from": "Organization",
+        "properties": [],
+        "to": "IncomeStatement"
       },
       "SUBSIDIARY_OF": {
         "default_direction": "out",
@@ -312,11 +501,23 @@
         "backend": "puppy",
         "hosts": {
           "entities": [
+            "BalanceSheet",
+            "BalanceSheetLine",
+            "CashFlow",
+            "CashFlowLine",
+            "IncomeStatement",
+            "IncomeStatementLine",
             "Organization",
             "Person"
           ],
           "relationships": [
-            "OFFICER_OF"
+            "HAS_BS_LINE",
+            "HAS_CF_LINE",
+            "HAS_IS_LINE",
+            "OFFICER_OF",
+            "REPORTS_BALANCE_SHEET",
+            "REPORTS_CASH_FLOW",
+            "REPORTS_INCOME_STATEMENT"
           ]
         },
         "store_id": "puppy"
@@ -476,7 +677,7 @@
             ]
           }
         },
-        "ontology_version": "0.3.0",
+        "ontology_version": "0.4.0",
         "pending_review_policy": {
           "discard": false,
           "identity_ambiguous": "er_pending",
@@ -548,6 +749,7 @@
               "as_of": "string",
               "canonical_source": "string",
               "class": "string",
+              "contract_ratio": "float",
               "holder_role": "string",
               "ratio": "float",
               "reason": "string"
@@ -615,12 +817,14 @@
                 "결의기관",
                 "안건대상",
                 "수탁",
-                "위탁"
+                "위탁",
+                "보고자"
               ]
             },
             "from": "Organization",
             "properties": {
               "ratio": "float",
+              "ratio_change": "float",
               "role": "string"
             },
             "to": "CorporateEvent"
@@ -636,6 +840,7 @@
               "as_of": "string",
               "canonical_source": "string",
               "class": "string",
+              "contract_ratio": "float",
               "holder_role": "string",
               "ratio": "float",
               "reason": "string"
@@ -663,12 +868,14 @@
                 "결의기관",
                 "안건대상",
                 "수탁",
-                "위탁"
+                "위탁",
+                "보고자"
               ]
             },
             "from": "Person",
             "properties": {
               "ratio": "float",
+              "ratio_change": "float",
               "role": "string"
             },
             "to": "CorporateEvent"
@@ -696,7 +903,7 @@
       },
       "hydra_load_templates": {
         "backend": "hydra",
-        "ontology_version": "0.3.0",
+        "ontology_version": "0.4.0",
         "store_id": "hydra",
         "templates": {
           "entities": {
@@ -748,6 +955,186 @@
                 "enabled": true,
                 "mappedField": [
                   {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "bsns_year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "reprt_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  },
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_bs_line"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "BalanceSheet",
+            "label": "HAS_BS_LINE",
+            "toKey": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "BalanceSheetLine"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "bsns_year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "reprt_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  },
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_cf_line"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "CashFlow",
+            "label": "HAS_CF_LINE",
+            "toKey": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "CashFlowLine"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "bsns_year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "reprt_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  },
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_is_line"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "IncomeStatement",
+            "label": "HAS_IS_LINE",
+            "toKey": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "IncomeStatementLine"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
                     "sourceFieldName": "person_ext_id",
                     "targetFieldName": "person_ext_id"
                   },
@@ -775,9 +1162,374 @@
               }
             ],
             "toNodeLabel": "Organization"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "bsns_year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "reprt_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_bs_summary"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Organization",
+            "label": "REPORTS_BALANCE_SHEET",
+            "toKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "BalanceSheet"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "bsns_year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "reprt_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_cf_summary"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Organization",
+            "label": "REPORTS_CASH_FLOW",
+            "toKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "CashFlow"
+          },
+          {
+            "attribute": [],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "bsns_year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "reprt_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_is_summary"
+              }
+            },
+            "fromKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              }
+            ],
+            "fromNodeLabel": "Organization",
+            "label": "REPORTS_INCOME_STATEMENT",
+            "toKey": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "bsns_year",
+                "type": "STRING"
+              },
+              {
+                "name": "reprt_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "toNodeLabel": "IncomeStatement"
           }
         ],
         "node": [
+          {
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "year",
+                "type": "STRING"
+              },
+              {
+                "name": "report_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "currency",
+                "type": "STRING"
+              },
+              {
+                "name": "settle_dt",
+                "type": "STRING"
+              },
+              {
+                "name": "current_assets",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "noncurrent_assets",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "total_assets",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "current_liabilities",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "noncurrent_liabilities",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "total_liabilities",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "issued_capital",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "retained_earnings",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "total_equity",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "cash_and_equivalents",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "ppe",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "inventories",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "equity_owners_of_parent",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "report_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  },
+                  {
+                    "sourceFieldName": "currency",
+                    "targetFieldName": "currency"
+                  },
+                  {
+                    "sourceFieldName": "settle_dt",
+                    "targetFieldName": "settle_dt"
+                  },
+                  {
+                    "sourceFieldName": "current_assets",
+                    "targetFieldName": "current_assets"
+                  },
+                  {
+                    "sourceFieldName": "noncurrent_assets",
+                    "targetFieldName": "noncurrent_assets"
+                  },
+                  {
+                    "sourceFieldName": "total_assets",
+                    "targetFieldName": "total_assets"
+                  },
+                  {
+                    "sourceFieldName": "current_liabilities",
+                    "targetFieldName": "current_liabilities"
+                  },
+                  {
+                    "sourceFieldName": "noncurrent_liabilities",
+                    "targetFieldName": "noncurrent_liabilities"
+                  },
+                  {
+                    "sourceFieldName": "total_liabilities",
+                    "targetFieldName": "total_liabilities"
+                  },
+                  {
+                    "sourceFieldName": "issued_capital",
+                    "targetFieldName": "issued_capital"
+                  },
+                  {
+                    "sourceFieldName": "retained_earnings",
+                    "targetFieldName": "retained_earnings"
+                  },
+                  {
+                    "sourceFieldName": "total_equity",
+                    "targetFieldName": "total_equity"
+                  },
+                  {
+                    "sourceFieldName": "cash_and_equivalents",
+                    "targetFieldName": "cash_and_equivalents"
+                  },
+                  {
+                    "sourceFieldName": "ppe",
+                    "targetFieldName": "ppe"
+                  },
+                  {
+                    "sourceFieldName": "inventories",
+                    "targetFieldName": "inventories"
+                  },
+                  {
+                    "sourceFieldName": "equity_owners_of_parent",
+                    "targetFieldName": "equity_owners_of_parent"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_bs_summary"
+              }
+            },
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "year",
+                "type": "STRING"
+              },
+              {
+                "name": "report_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "label": "BalanceSheet"
+          },
           {
             "attribute": [
               {
@@ -785,8 +1537,16 @@
                 "type": "STRING"
               },
               {
-                "name": "name",
+                "name": "account_id",
                 "type": "STRING"
+              },
+              {
+                "name": "account_nm",
+                "type": "STRING"
+              },
+              {
+                "name": "amount",
+                "type": "DOUBLE"
               }
             ],
             "dataSourceGroup": {
@@ -799,12 +1559,485 @@
                     "targetFieldName": "ext_id"
                   },
                   {
-                    "sourceFieldName": "name",
-                    "targetFieldName": "name"
+                    "sourceFieldName": "account_id",
+                    "targetFieldName": "account_id"
+                  },
+                  {
+                    "sourceFieldName": "account_nm",
+                    "targetFieldName": "account_nm"
+                  },
+                  {
+                    "sourceFieldName": "amount",
+                    "targetFieldName": "amount"
                   }
                 ],
                 "schema": "dart",
-                "table": "organizations"
+                "table": "fs_bs_line"
+              }
+            },
+            "id": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "label": "BalanceSheetLine"
+          },
+          {
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "year",
+                "type": "STRING"
+              },
+              {
+                "name": "report_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "currency",
+                "type": "STRING"
+              },
+              {
+                "name": "settle_dt",
+                "type": "STRING"
+              },
+              {
+                "name": "operating_cf",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "investing_cf",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "financing_cf",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "cash_begin",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "cash_end",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "capex",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "dividends_paid",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "report_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  },
+                  {
+                    "sourceFieldName": "currency",
+                    "targetFieldName": "currency"
+                  },
+                  {
+                    "sourceFieldName": "settle_dt",
+                    "targetFieldName": "settle_dt"
+                  },
+                  {
+                    "sourceFieldName": "operating_cf",
+                    "targetFieldName": "operating_cf"
+                  },
+                  {
+                    "sourceFieldName": "investing_cf",
+                    "targetFieldName": "investing_cf"
+                  },
+                  {
+                    "sourceFieldName": "financing_cf",
+                    "targetFieldName": "financing_cf"
+                  },
+                  {
+                    "sourceFieldName": "cash_begin",
+                    "targetFieldName": "cash_begin"
+                  },
+                  {
+                    "sourceFieldName": "cash_end",
+                    "targetFieldName": "cash_end"
+                  },
+                  {
+                    "sourceFieldName": "capex",
+                    "targetFieldName": "capex"
+                  },
+                  {
+                    "sourceFieldName": "dividends_paid",
+                    "targetFieldName": "dividends_paid"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_cf_summary"
+              }
+            },
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "year",
+                "type": "STRING"
+              },
+              {
+                "name": "report_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "label": "CashFlow"
+          },
+          {
+            "attribute": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "account_id",
+                "type": "STRING"
+              },
+              {
+                "name": "account_nm",
+                "type": "STRING"
+              },
+              {
+                "name": "amount",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  },
+                  {
+                    "sourceFieldName": "account_id",
+                    "targetFieldName": "account_id"
+                  },
+                  {
+                    "sourceFieldName": "account_nm",
+                    "targetFieldName": "account_nm"
+                  },
+                  {
+                    "sourceFieldName": "amount",
+                    "targetFieldName": "amount"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_cf_line"
+              }
+            },
+            "id": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "label": "CashFlowLine"
+          },
+          {
+            "attribute": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "year",
+                "type": "STRING"
+              },
+              {
+                "name": "report_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              },
+              {
+                "name": "currency",
+                "type": "STRING"
+              },
+              {
+                "name": "settle_dt",
+                "type": "STRING"
+              },
+              {
+                "name": "revenue",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "operating_income",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "profit_before_tax",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "net_income",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "cost_of_sales",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "gross_profit",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "sga",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "income_tax",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "comprehensive_income",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "basic_eps",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "net_income_owners_of_parent",
+                "type": "DOUBLE"
+              },
+              {
+                "name": "finance_costs",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "corp_code"
+                  },
+                  {
+                    "sourceFieldName": "bsns_year",
+                    "targetFieldName": "year"
+                  },
+                  {
+                    "sourceFieldName": "reprt_code",
+                    "targetFieldName": "report_code"
+                  },
+                  {
+                    "sourceFieldName": "fs_div",
+                    "targetFieldName": "fs_div"
+                  },
+                  {
+                    "sourceFieldName": "currency",
+                    "targetFieldName": "currency"
+                  },
+                  {
+                    "sourceFieldName": "settle_dt",
+                    "targetFieldName": "settle_dt"
+                  },
+                  {
+                    "sourceFieldName": "revenue",
+                    "targetFieldName": "revenue"
+                  },
+                  {
+                    "sourceFieldName": "operating_income",
+                    "targetFieldName": "operating_income"
+                  },
+                  {
+                    "sourceFieldName": "profit_before_tax",
+                    "targetFieldName": "profit_before_tax"
+                  },
+                  {
+                    "sourceFieldName": "net_income",
+                    "targetFieldName": "net_income"
+                  },
+                  {
+                    "sourceFieldName": "cost_of_sales",
+                    "targetFieldName": "cost_of_sales"
+                  },
+                  {
+                    "sourceFieldName": "gross_profit",
+                    "targetFieldName": "gross_profit"
+                  },
+                  {
+                    "sourceFieldName": "sga",
+                    "targetFieldName": "sga"
+                  },
+                  {
+                    "sourceFieldName": "income_tax",
+                    "targetFieldName": "income_tax"
+                  },
+                  {
+                    "sourceFieldName": "comprehensive_income",
+                    "targetFieldName": "comprehensive_income"
+                  },
+                  {
+                    "sourceFieldName": "basic_eps",
+                    "targetFieldName": "basic_eps"
+                  },
+                  {
+                    "sourceFieldName": "net_income_owners_of_parent",
+                    "targetFieldName": "net_income_owners_of_parent"
+                  },
+                  {
+                    "sourceFieldName": "finance_costs",
+                    "targetFieldName": "finance_costs"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_is_summary"
+              }
+            },
+            "id": [
+              {
+                "name": "corp_code",
+                "type": "STRING"
+              },
+              {
+                "name": "year",
+                "type": "STRING"
+              },
+              {
+                "name": "report_code",
+                "type": "STRING"
+              },
+              {
+                "name": "fs_div",
+                "type": "STRING"
+              }
+            ],
+            "label": "IncomeStatement"
+          },
+          {
+            "attribute": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "account_id",
+                "type": "STRING"
+              },
+              {
+                "name": "account_nm",
+                "type": "STRING"
+              },
+              {
+                "name": "amount",
+                "type": "DOUBLE"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "ext_id",
+                    "targetFieldName": "ext_id"
+                  },
+                  {
+                    "sourceFieldName": "account_id",
+                    "targetFieldName": "account_id"
+                  },
+                  {
+                    "sourceFieldName": "account_nm",
+                    "targetFieldName": "account_nm"
+                  },
+                  {
+                    "sourceFieldName": "amount",
+                    "targetFieldName": "amount"
+                  }
+                ],
+                "schema": "dart",
+                "table": "fs_is_line"
+              }
+            },
+            "id": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              }
+            ],
+            "label": "IncomeStatementLine"
+          },
+          {
+            "attribute": [
+              {
+                "name": "ext_id",
+                "type": "STRING"
+              },
+              {
+                "name": "name",
+                "type": "STRING"
+              },
+              {
+                "name": "stock_code",
+                "type": "STRING"
+              }
+            ],
+            "dataSourceGroup": {
+              "externalDataSource": {
+                "catalog": "primary",
+                "enabled": true,
+                "mappedField": [
+                  {
+                    "sourceFieldName": "corp_code",
+                    "targetFieldName": "ext_id"
+                  },
+                  {
+                    "sourceFieldName": "corp_name",
+                    "targetFieldName": "name"
+                  },
+                  {
+                    "sourceFieldName": "stock_code",
+                    "targetFieldName": "stock_code"
+                  }
+                ],
+                "schema": "dart",
+                "table": "corp_master"
               }
             },
             "id": [
@@ -853,7 +2086,7 @@
             "label": "Person"
           }
         ],
-        "ontology_version": "0.3.0",
+        "ontology_version": "0.4.0",
         "store_id": "puppy",
         "tenant_id": "dart"
       }

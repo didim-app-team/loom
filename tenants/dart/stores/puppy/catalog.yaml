@@ -7,10 +7,25 @@
 store_id: puppy
 tenant_id: dart   # 소속 메타(디렉터리와 일치). Hydra/PG 격리 키 아님 — 격리는 store_id
 backend: puppy
-ontology_version: "0.3.0"
+ontology_version: "0.4.0"
 hosts:
-  entities: [Person, Organization]
-  relationships: [OFFICER_OF]
+  entities:
+    - Person
+    - Organization
+    - BalanceSheet
+    - IncomeStatement
+    - CashFlow
+    - BalanceSheetLine
+    - IncomeStatementLine
+    - CashFlowLine
+  relationships:
+    - OFFICER_OF
+    - REPORTS_BALANCE_SHEET
+    - REPORTS_INCOME_STATEMENT
+    - REPORTS_CASH_FLOW
+    - HAS_BS_LINE
+    - HAS_IS_LINE
+    - HAS_CF_LINE
 sources:
   - name: primary
     type: postgresql
@@ -20,10 +35,11 @@ mappings:
     Organization:
       catalog: primary
       schema: dart
-      table: organizations
+      table: corp_master
       fields:
-        ext_id: ext_id
-        name: name
+        ext_id: corp_code
+        name: corp_name
+        stock_code: stock_code
     Person:
       catalog: primary
       schema: dart
@@ -31,6 +47,91 @@ mappings:
       fields:
         ext_id: ext_id
         name: name
+    # 재무 집계 = materialized view fs_*_summary, 상세 = view fs_*_line (pipeline.opendart.fnltt)
+    BalanceSheet:
+      catalog: primary
+      schema: dart
+      table: fs_bs_summary
+      fields:
+        corp_code: corp_code
+        year: bsns_year
+        report_code: reprt_code
+        fs_div: fs_div
+        currency: currency
+        settle_dt: settle_dt
+        current_assets: current_assets
+        noncurrent_assets: noncurrent_assets
+        total_assets: total_assets
+        current_liabilities: current_liabilities
+        noncurrent_liabilities: noncurrent_liabilities
+        total_liabilities: total_liabilities
+        issued_capital: issued_capital
+        retained_earnings: retained_earnings
+        total_equity: total_equity
+        cash_and_equivalents: cash_and_equivalents
+        ppe: ppe
+        inventories: inventories
+        equity_owners_of_parent: equity_owners_of_parent
+    IncomeStatement:
+      catalog: primary
+      schema: dart
+      table: fs_is_summary
+      fields:
+        corp_code: corp_code
+        year: bsns_year
+        report_code: reprt_code
+        fs_div: fs_div
+        currency: currency
+        settle_dt: settle_dt
+        revenue: revenue
+        operating_income: operating_income
+        profit_before_tax: profit_before_tax
+        net_income: net_income
+        cost_of_sales: cost_of_sales
+        gross_profit: gross_profit
+        sga: sga
+        income_tax: income_tax
+        comprehensive_income: comprehensive_income
+        basic_eps: basic_eps
+        net_income_owners_of_parent: net_income_owners_of_parent
+        finance_costs: finance_costs
+    CashFlow:
+      catalog: primary
+      schema: dart
+      table: fs_cf_summary
+      fields:
+        corp_code: corp_code
+        year: bsns_year
+        report_code: reprt_code
+        fs_div: fs_div
+        currency: currency
+        settle_dt: settle_dt
+        operating_cf: operating_cf
+        investing_cf: investing_cf
+        financing_cf: financing_cf
+        cash_begin: cash_begin
+        cash_end: cash_end
+        capex: capex
+        dividends_paid: dividends_paid
+    BalanceSheetLine:
+      catalog: primary
+      schema: dart
+      table: fs_bs_line
+      fields: &line_fields
+        ext_id: ext_id
+        account_id: account_id
+        account_nm: account_nm
+        amount: amount
+    IncomeStatementLine:
+      catalog: primary
+      schema: dart
+      table: fs_is_line
+      fields: *line_fields
+    CashFlowLine:
+      catalog: primary
+      schema: dart
+      table: fs_cf_line
+      fields: *line_fields
   relationships:
     OFFICER_OF:
       catalog: primary
@@ -40,4 +141,56 @@ mappings:
         ext_id: person_ext_id
       to_fields:
         ext_id: org_ext_id
+      fields: {}
+    REPORTS_BALANCE_SHEET:
+      catalog: primary
+      schema: dart
+      table: fs_bs_summary
+      from_fields:
+        ext_id: corp_code
+      to_fields: &statement_key
+        corp_code: corp_code
+        year: bsns_year
+        report_code: reprt_code
+        fs_div: fs_div
+      fields: {}
+    REPORTS_INCOME_STATEMENT:
+      catalog: primary
+      schema: dart
+      table: fs_is_summary
+      from_fields:
+        ext_id: corp_code
+      to_fields: *statement_key
+      fields: {}
+    REPORTS_CASH_FLOW:
+      catalog: primary
+      schema: dart
+      table: fs_cf_summary
+      from_fields:
+        ext_id: corp_code
+      to_fields: *statement_key
+      fields: {}
+    HAS_BS_LINE:
+      catalog: primary
+      schema: dart
+      table: fs_bs_line
+      from_fields: *statement_key
+      to_fields:
+        ext_id: ext_id
+      fields: {}
+    HAS_IS_LINE:
+      catalog: primary
+      schema: dart
+      table: fs_is_line
+      from_fields: *statement_key
+      to_fields:
+        ext_id: ext_id
+      fields: {}
+    HAS_CF_LINE:
+      catalog: primary
+      schema: dart
+      table: fs_cf_line
+      from_fields: *statement_key
+      to_fields:
+        ext_id: ext_id
       fields: {}
