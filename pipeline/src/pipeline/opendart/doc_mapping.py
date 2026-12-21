@@ -117,7 +117,7 @@ def _grid(trs: list[ET.Element]) -> list[list[str]]:
 
 
 _UNIT = re.compile(r"단위\s*:\s*([^)\]\n]+)")
-_ENUM = re.compile(r"^(?:\(\d+\)|\d+\.|[가-하]\.|-|※)")
+_ENUM = re.compile(r"^(?:\(\d+\)|\d*\.|[가-하]\.|-|※)")
 
 
 def _label_key(text: str) -> str:
@@ -163,7 +163,7 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
     found: dict[str, tuple[str, str]] = {}
     for code, label in (spec.get("labels") or {}).items():
         for alt in label if isinstance(label, list) else [label]:
-            if _label_key(alt) in first_value:
+            if first_value.get(_label_key(alt), "") not in _NULLS:
                 found[code] = (first_value[_label_key(alt)],) * 2
                 break
     doc_unit = spec.get("amount_unit") or {}
@@ -245,7 +245,7 @@ _YYYYMM = re.compile(r"^(?:19|20)\d{2}(?:0[1-9]|1[0-2])$")
 _YYMMDD = re.compile(r"^(\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
 _BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
 _JURIR = re.compile(r"^(\d{6})-?(\d{7})$")
-_DATE = re.compile(r"^(\d{4}|'\d{2})[.\-년](\d{1,2})[.\-월](\d{1,2})[일.]?$")
+_DATE = re.compile(r"^(\d{4}|'?\d{2})[.\-년](\d{1,2})[.\-월](\d{1,2})[일.]?$")
 
 
 def to_ymd(text: str) -> str | None:
@@ -253,7 +253,7 @@ def to_ymd(text: str) -> str | None:
     if not m:
         return None
     year, month, day = m.groups()
-    year = "20" + year[1:] if year.startswith("'") else year
+    year = "20" + year.lstrip("'") if len(year.lstrip("'")) == 2 else year
     return f"{year}{int(month):02d}{int(day):02d}"
 
 

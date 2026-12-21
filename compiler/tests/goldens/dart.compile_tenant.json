@@ -2627,7 +2627,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -2706,6 +2706,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -2771,7 +2777,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -2850,6 +2856,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -2915,7 +2927,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -2994,6 +3006,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3059,7 +3077,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -3138,6 +3156,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3203,7 +3227,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -3282,6 +3306,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3347,7 +3377,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -3426,6 +3456,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3491,7 +3527,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -3570,6 +3606,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3635,7 +3677,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -3714,6 +3756,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3779,7 +3827,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -3858,6 +3906,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -3923,7 +3977,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4002,6 +4056,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4067,7 +4127,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4146,6 +4206,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4211,7 +4277,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4290,6 +4356,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4355,7 +4427,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4434,6 +4506,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4499,7 +4577,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4578,6 +4656,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4643,7 +4727,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4722,6 +4806,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4787,7 +4877,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -4866,6 +4956,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -4931,7 +5027,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5010,6 +5106,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5075,7 +5177,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5154,6 +5256,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5219,7 +5327,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5298,6 +5406,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5363,7 +5477,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5442,6 +5556,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5507,7 +5627,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5586,6 +5706,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5651,7 +5777,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5730,6 +5856,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5795,7 +5927,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -5874,6 +6006,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -5939,7 +6077,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -6018,6 +6156,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -6083,7 +6227,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -6162,6 +6306,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -6227,7 +6377,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -6306,6 +6456,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
@@ -6371,7 +6527,7 @@
                 "set": {
                   "amount": "${val.J1_AMT}",
                   "event_date": "${date.J1_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}",
                   "kind": "${doc.form_name}",
                   "name": "${doc.form_name}"
                 }
@@ -6450,6 +6606,12 @@
                 "원채무자"
               ],
               "J1_DT": "이사회의결일",
+              "J1_KEY_DT": [
+                "이사회의결일",
+                "거래일자",
+                "계약체결일",
+                "공시일자"
+              ],
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"

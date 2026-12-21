@@ -343,6 +343,7 @@ mappings:
         J1_REL: 회사와의관계
         J1_AMT: [거래금액, 차입금액, 출자금액, 보험료, 담보금액, 취득금액, 처분금액, 증여가액, 양도가액, 양수가액, 인수금액, 인계금액, 면제금액, 예ㆍ적금금액]
         J1_DT: 이사회의결일
+        J1_KEY_DT: [이사회의결일, 거래일자, 계약체결일, 공시일자]    # 이벤트 키용. 이사회 없는 회사(`-`)는 다음 날짜
       amount_unit: {codes: [J1_AMT], units: {백만원: 1000000, 억원: 100000000, 천원: 1000, 원: 1}}
       emit:
         - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
@@ -356,11 +357,11 @@ mappings:
         - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
         - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.J1_BG_NM}", name: "${val.J1_BG_NM}"}}
         - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
-        # 이사회 의결일이 없으면(`-`, 이사회 없는 회사) 이벤트 키가 null → 거래는 건너뜀
+        # event_date = 이사회 의결일(없으면 null). 키 날짜는 J1_KEY_DT
         - as: event
           entity: CorporateEvent
           set:
-            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}"
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_KEY_DT}"
             name: "${doc.form_name}"
             kind: "${doc.form_name}"
             event_date: "${date.J1_DT}"

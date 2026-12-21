@@ -714,7 +714,7 @@ def test_labels_ignore_numbering_use_physical_next_cell_and_priority() -> None:
 @pytest.mark.parametrize(
     ("raw", "ymd"),
     [("2026.12.04", "20261204"), ("2026.1.4.", "20260104"), ("2026-12-04", "20261204"), ("2026 년 11 월 18 일", "20261118"),
-     ("'26.12.04", "20261204"), ("-", None), ("2027.01.15.(예정)", None)],
+     ("'26.12.04", "20261204"), ("26.12.17", "20261217"), ("-", None), ("2027.01.15.(예정)", None)],
 )
 def test_date_interpolation(raw: str, ymd: str | None) -> None:
     from pipeline.opendart.doc_mapping import to_ymd
@@ -802,3 +802,28 @@ def test_goods_services_without_board_date_keeps_event(artifacts: Mapping[str, A
     fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), J001_ROW, schema=artifacts["extract_schema"])]
     events = [f for f in fields if f.get("type") == "CorporateEvent"]
     assert len(events) == 2 and not any("event_date" in f for f in events)
+
+
+def test_label_alternatives_skip_null_values() -> None:
+    from pipeline.opendart.doc_mapping import virtual_rows
+
+    xml = J001_XML.replace("'26.12.04", "-")
+    spec = {"labels": {"J1_KEY": ["이사회의결일", "계약체결일"]}, "emit": []}
+    assert virtual_rows(spec, parse_filing(xml)) == [{"J1_KEY": ("2026.12.07", "2026.12.07")}]
+
+
+def test_j001_without_board_date_keeps_event_without_date(artifacts: Mapping[str, Any]) -> None:
+    spec = artifacts["document_mappings"]["documents"]["80718"]
+    xml = J001_XML.replace("'26.12.04", "-")
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), J001_ROW, schema=artifacts["extract_schema"])]
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": "특수관계인으로부터자금차입|00888888|가나홀딩스|20261207",
+         "name": "특수관계인으로부터자금차입", "kind": "특수관계인으로부터자금차입", "amount": 5500000000.0}
+    ]
+
+
+@pytest.mark.parametrize("raw", ["거래상대방", "1. 거래상대방", ". 거래상대방", "가. 거래상대방", "(1) 거래상대방", "- 거래상대방", "※ 거래상대방 :"])
+def test_label_key_ignores_numbering(raw: str) -> None:
+    from pipeline.opendart.doc_mapping import _label_key
+
+    assert _label_key(raw) == "거래상대방"
