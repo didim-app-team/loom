@@ -201,3 +201,36 @@ def test_candidates_paginates_when_hydra_caps_return_at_1024() -> None:
     assert res.er_pending == []
     assert res.planned["entities"] == 1
     assert len(client.reads) == 2
+
+
+def test_er_distinct_by_reads_attr_and_loads_different_person_without_conflict() -> None:
+    schema = extract_schema(
+        ontology_version="0.1.0",
+        store_id="hydra",
+        tenant_id="demo",
+        entities=[
+            {
+                "name": "Person",
+                "id_keys": ["ext_id"],
+                "properties": [
+                    {"name": "ext_id", "type": "string", "required": True},
+                    {"name": "name", "type": "string"},
+                    {"name": "birth_ym", "type": "string"},
+                ],
+                "extract_hints": {"er_distinct_by": ["birth_ym"]},
+            }
+        ],
+        relationships=[],
+    )
+
+    def doc(birth: str) -> dict[str, Any]:
+        return {"source_id": "s", "text": "", "fields": {"type": "Person", "ext_id": "p1", "name": "Ada", "birth_ym": birth}}
+
+    existing = {"Person": [["other", "Ada", "196212"]]}
+    client = FakeClient(existing)
+    res = run_hydra_load([doc("196702")], schema=schema, meta=_meta(), client=client)
+    assert res.er_pending == [] and res.written["entities"] == 1
+    assert "n.birth_ym" in client.reads[0]
+
+    same = run_hydra_load([doc("196212")], schema=schema, meta=_meta(), client=FakeClient(existing))
+    assert [p["label"] for p in same.er_pending] == ["Person"]

@@ -59,6 +59,22 @@ def _normalize_name(value: Any) -> str | None:
     return text or None
 
 
+def _is_distinct(
+    label: str,
+    incoming: Mapping[str, Any],
+    candidate: Mapping[str, Any],
+    *,
+    schema: Mapping[str, Any],
+) -> bool:
+    """``extract_hints.er_distinct_by`` 속성이 양쪽에 있고 다르면 같은 이름이어도 다른 개체."""
+    hints = ((schema.get("entities") or {}).get(label) or {}).get("extract_hints") or {}
+    for attr in hints.get("er_distinct_by") or ():
+        a, b = incoming.get(attr), candidate.get(attr)
+        if a not in (None, "") and b not in (None, "") and str(a) != str(b):
+            return True
+    return False
+
+
 def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
     if len(a) != len(b) or not a:
         raise ValueError("embedding length mismatch or empty")
@@ -119,6 +135,8 @@ def resolve_entity(
         for cand in same_label:
             cand_name = _normalize_name(cand.properties.get("name"))
             if cand_name is None or cand_name != incoming_name:
+                continue
+            if _is_distinct(label, props, cand.properties, schema=schema):
                 continue
             cand_keys = _id_key_values(cand.label, cand.properties, schema=schema)
             if cand_keys != incoming_keys:

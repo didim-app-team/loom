@@ -17,7 +17,7 @@ entities:
       - {name: name, type: string}
       - {name: birth_ym, type: string}
       - {name: sex, type: string}
-    extract_hints: {aliases: [person, 임원, 주주]}
+    extract_hints: {aliases: [person, 임원, 주주], er_distinct_by: [birth_ym]}   # 같은 이름이어도 생년월이 다르면 다른 사람(ER 충돌 아님)
     search_hints: {filterable: [name]}
 
   - name: Organization

@@ -7134,6 +7134,9 @@
                 "person",
                 "임원",
                 "주주"
+              ],
+              "er_distinct_by": [
+                "birth_ym"
               ]
             },
             "id_keys": [

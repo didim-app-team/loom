@@ -56,7 +56,7 @@ dart 스토어: [dart/stores/hydra/](dart/stores/hydra/) · [dart/stores/puppy/]
 | `properties` | list | yes | |
 | `properties[].type` | `string` \| `int` \| `float` \| `bool` | yes | `date`/`datetime`/`string[]` Defer |
 | `properties[].required` | bool | no | `id_keys` 멤버는 **`required: true` 필수** |
-| `extract_hints` | object | no | 추출 별칭 등 (Pipeline). `er_name_match: false` = 이름이 일반적인 타입(사건 등)이라 `hydra_load`의 이름 기반 ER 충돌 판정에서 제외 |
+| `extract_hints` | object | no | 추출 별칭 등 (Pipeline). `er_name_match: false` = 이름이 일반적인 타입(사건 등)이라 `hydra_load`의 이름 기반 ER 충돌 판정에서 제외. `er_distinct_by: [속성…]` = 이름이 같아도 이 속성이 양쪽에 있고 다르면 **다른 개체**(충돌 아님, 예: Person `birth_ym`) |
 | `search_hints.filterable` | string[] | no | MCP `search_entities` filters 허용 속성 (`id_keys`는 항상 허용) |
 
 **넣지 않음:** `backend`, `source_mapping`, `hosts` — store `catalog.yaml`.

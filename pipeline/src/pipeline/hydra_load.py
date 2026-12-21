@@ -65,7 +65,9 @@ def _candidates(
     out: dict[str, list[ActiveCandidate]] = {}
     for label, wanted in names.items():
         id_keys = _entity_id_keys(label, schema)
-        cols = ", ".join(f"n.{c}" for c in [*id_keys, "name"])
+        distinct = [a for a in ((schema["entities"].get(label) or {}).get("extract_hints") or {}).get("er_distinct_by") or () if a not in id_keys]
+        columns = [*id_keys, "name", *distinct]
+        cols = ", ".join(f"n.{c}" for c in columns)
         ordered = sorted(wanted)
         for start in range(0, len(ordered), DEFAULT_BATCH_SIZE):
             chunk = ordered[start : start + DEFAULT_BATCH_SIZE]
@@ -77,7 +79,7 @@ def _candidates(
                 )
                 rows = decode_rows(result)
                 for row in rows:
-                    props = dict(zip([*id_keys, "name"], row))
+                    props = dict(zip(columns, row))
                     out.setdefault(label, []).append(
                         ActiveCandidate(
                             id=f"{label}:{'|'.join(str(props[k]) for k in id_keys)}",

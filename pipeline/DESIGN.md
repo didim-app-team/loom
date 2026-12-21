@@ -106,7 +106,7 @@ flowchart TD
 판정은 벡터 유사도만으로 끝내지 않는다. 권장 순서(`pipeline.er`):
 
 1. `id_keys` 정확 매칭(동일 label) → Active 병합 (`active_merge`, `match_via=id_keys`)
-2. 이름 등 어휘 후보(동일 label · 비어 있지 않은 `name` 정규화 일치)
+2. 이름 등 어휘 후보(동일 label · 비어 있지 않은 `name` 정규화 일치). 단 `extract_hints.er_distinct_by` 속성(예: `birth_ym`)이 양쪽에 있고 다르면 **다른 개체**라 후보에서 제외한다(충돌 아님 → 신규 Active)
 3. 컨텍스트 임베딩 코사인 유사도 + 타입(label) 일치. 밴드 임계: 상한 ≈ **0.75** (`ER_HIGH_SIMILARITY`), 하한 **0.55** (`ER_LOW_SIMILARITY`) — ROADMAP 결정 로그
 4. **hard conflict** — 이름 일치 또는 고밴드(`score >= 0.75`) 임베딩이 기존 Active를 가리키지만 `id_keys`가 다르면 **Active 병합 금지** (`hard_conflict` → `identity_ambiguous` / ER Pending). 벡터만으로 충돌을 덮어 Active MERGE 하지 않는다.
 5. **중간 밴드** (`0.55 <= score < 0.75`) → `mid_band` / `identity_ambiguous` → Postgres ER Pending (`make_er_pending`)
