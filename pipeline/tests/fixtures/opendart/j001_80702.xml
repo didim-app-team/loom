@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT>
+<DOCUMENT-NAME ACODE="80702">동일인등출자계열회사와의상품ㆍ용역거래</DOCUMENT-NAME>
+<COMPANY-NAME AREGCIK="00777777">가나솔루션(주)</COMPANY-NAME>
+<BODY>
+<SECTION-1>
+<TITLE AASSOCNOTE="D-0-1-0-0">동일인등출자계열회사와의 상품ㆍ용역거래</TITLE>
+<TABLE><TBODY>
+<TR><TD>기업집단명</TD><TD>가나</TD><TD>회사명</TD><TD>가나솔루션(주)</TD></TR>
+</TBODY></TABLE>
+<TABLE><TBODY><TR><TD>(단위 : 백만 원)</TD></TR></TBODY></TABLE>
+<TABLE><TBODY>
+<TR><TD COLSPAN="3">1. 해당회사의 직전사업연도매출액(A)</TD><TD COLSPAN="3">100,000</TD></TR>
+<TR><TD COLSPAN="3">2. 거래상대방(동일인등출자계열회사)</TD><TD COLSPAN="3">가나홀딩스(주)</TD></TR>
+<TR><TD COLSPAN="3">3. 이사회의결일</TD><TD COLSPAN="3">2026.12.16</TD></TR>
+<TR><TD COLSPAN="6">4. 동일인 등 출자 계열회사와의 상품ㆍ용역 거래금액</TD></TR>
+<TR><TD>년도</TD><TD>거래기간</TD><TD>매출액(B)</TD><TD>매입액(C)</TD><TD>합계액(D=B+C)</TD><TD>매출액대비(D/A, %)</TD></TR>
+<TR><TD ROWSPAN="2">2027년</TD><TD>1/4 분기</TD><TD>1,275</TD><TD>12,428</TD><TD>13,703</TD><TD>13.70</TD></TR>
+<TR><TD>2/4 분기</TD><TD>1,345</TD><TD>14,703</TD><TD>16,048</TD><TD>16.05</TD></TR>
+<TR><TD COLSPAN="6">5. 상품ㆍ용역 거래내역</TD></TR>
+<TR><TD>거래기간</TD><TD>상품ㆍ용역계약명</TD><TD>거래금액</TD><TD>-</TD><TD>-</TD><TD>-</TD></TR>
+</TBODY></TABLE>
+</SECTION-1>
+</BODY>
+</DOCUMENT>

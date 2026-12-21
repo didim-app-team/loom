@@ -185,20 +185,28 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
         for table in scope.iter("TABLE"):
             trs = list(table.iter("TR"))
             heads = [tr for tr in trs if any(c.tag == "TH" for c in tr)]
-            body = [tr for tr in trs if tr not in heads]
-            if not heads:
-                continue
-            head_grid = _grid(heads)
-            head_texts = {_key(t) for row in head_grid for t in row}
-            if not all(_key(h) in head_texts for h in table_spec["header"]):
-                continue
+            wanted = {_key(h) for h in table_spec["header"]}
+            if heads:
+                head_grid = _grid(heads)
+                body_grid = _grid([tr for tr in trs if tr not in heads])
+                if not wanted <= {_key(t) for row in head_grid for t in row}:
+                    continue
+            else:
+                grid = _grid(trs)
+                at = next((i for i, row in enumerate(grid) if wanted <= {_key(t) for t in row}), None)
+                if at is None:
+                    continue
+                head_grid, body_grid = [grid[at]], grid[at + 1 :]
+            until = {_label_key(u) for u in table_spec.get("until") or []}
+            end = next((i for i, row in enumerate(body_grid) if any(_label_key(t) in until for t in row)), None)
+            body_grid = body_grid if end is None else body_grid[:end]
             positions: dict[str, int] = {}
             for code, ref in table_spec["columns"].items():
                 name, _, nth = ref.rpartition("#") if re.search(r"#\d+$", ref) else (ref, "", "1")
                 hits = sorted({c for row in head_grid for c, t in enumerate(row) if _key(t) == _key(name)})
                 if len(hits) >= int(nth):
                     positions[code] = hits[int(nth) - 1]
-            for row in _grid(body):
+            for row in body_grid:
                 if any(_key(t) in skip for t in row):
                     continue
                 cells: dict[str, tuple[str, str]] = {}

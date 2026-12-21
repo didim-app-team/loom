@@ -741,3 +741,64 @@ def test_j001_non_affiliate_counterparty_has_no_membership(artifacts: Mapping[st
     xml = J001_XML.replace("<TD>계열회사</TD>", "<TD>비계열회사</TD>")
     fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), J001_ROW, schema=artifacts["extract_schema"])]
     assert _edge(fields, "MEMBER_OF_GROUP") == [("00888888", "가나", {"as_of": "20261208"})]
+
+
+def _j001_goods_fields(artifacts: Mapping[str, Any], acode: str) -> list[dict[str, Any]]:
+    xml = (ROOT / f"pipeline/tests/fixtures/opendart/j001_{acode}.xml").read_text(encoding="utf-8")
+    spec = artifacts["document_mappings"]["documents"][acode]
+    row = {**J001_ROW, "rcept_no": "20261216000001", "rcept_dt": "20261216"}
+    return [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"])]
+
+
+def test_td_header_table_stops_at_until_row() -> None:
+    from pipeline.opendart.doc_mapping import virtual_rows
+
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/j001_80703.xml").read_text(encoding="utf-8")
+    spec = {
+        "tables": [
+            {
+                "header": ["거래상대방(동일인 등 출자계열회사)", "합계액(D=B+C)"],
+                "columns": {"J2_CP": "거래상대방(동일인 등 출자계열회사)", "J2_AMT": "합계액(D=B+C)"},
+                "until": ["상품ㆍ용역 거래내역"],
+            }
+        ],
+        "emit": [],
+    }
+    assert virtual_rows(spec, parse_filing(xml)) == [
+        {"J2_CP": ("가나홀딩스(주)",) * 2, "J2_AMT": ("2,713",) * 2},
+        {"J2_CP": ("가나물류(주)",) * 2, "J2_AMT": ("1,000",) * 2},
+    ]
+
+
+def test_goods_services_counterparty_rows(artifacts: Mapping[str, Any]) -> None:
+    fields = _j001_goods_fields(artifacts, "80703")
+    kind = "동일인등출자계열회사와의상품ㆍ용역거래변경"
+    ev1, ev2 = f"{kind}|00777777|가나홀딩스|2027010120271231", f"{kind}|00777777|가나물류|2027010120271231"
+    assert [(f["ext_id"], f.get("amount")) for f in fields if f.get("type") == "CorporateEvent"] == [
+        (ev1, 2713000000.0),
+        (ev2, 1000000000.0),
+    ]
+    assert ("가나물류", ev2, {"role": "거래상대방"}) in _edge(fields, "ORG_PARTICIPATES_IN")
+    # 동일인등출자계열회사 = 정의상 같은 기업집단
+    assert ("가나물류", "가나", {"as_of": "20261216"}) in _edge(fields, "MEMBER_OF_GROUP")
+
+
+def test_goods_services_quarterly_rows_use_label_counterparty(artifacts: Mapping[str, Any]) -> None:
+    fields = _j001_goods_fields(artifacts, "80702")
+    kind = "동일인등출자계열회사와의상품ㆍ용역거래"
+    events = [f for f in fields if f.get("type") == "CorporateEvent"]
+    assert [(f["ext_id"], f["name"], f.get("amount")) for f in events] == [
+        (f"{kind}|00777777|가나홀딩스|2027년14분기", f"{kind} 2027년 1/4 분기", 13703000000.0),
+        (f"{kind}|00777777|가나홀딩스|2027년24분기", f"{kind} 2027년 2/4 분기", 16048000000.0),
+    ]
+    assert {"type": "Organization", "ext_id": "가나홀딩스", "name": "가나홀딩스(주)"} in fields
+    assert not any(f.get("name") == "매출액(B)" for f in fields)
+
+
+def test_goods_services_without_board_date_keeps_event(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/j001_80703.xml").read_text(encoding="utf-8")
+    xml = xml.replace('<TD ROWSPAN="2">2026.12.16</TD>', '<TD ROWSPAN="2">-</TD>')
+    spec = artifacts["document_mappings"]["documents"]["80703"]
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), J001_ROW, schema=artifacts["extract_schema"])]
+    events = [f for f in fields if f.get("type") == "CorporateEvent"]
+    assert len(events) == 2 and not any("event_date" in f for f in events)

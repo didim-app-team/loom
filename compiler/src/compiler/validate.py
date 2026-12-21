@@ -423,7 +423,7 @@ def _validate_interpolation(value: Any, *, path: str) -> None:
 
 
 _COLUMN_REF = re.compile(r"^(.+?)(?:#([1-9]\d*))?$")
-_TABLE_KEYS = frozenset({"section", "header", "columns", "skip", "amount_unit"})
+_TABLE_KEYS = frozenset({"section", "header", "columns", "skip", "until", "amount_unit"})
 
 
 def _require_text(value: Any, *, path: str) -> str:
@@ -469,9 +469,10 @@ def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
                 raise ValueError(f"{path}.columns key {code!r} must be an ACODE-like name")
             if not _COLUMN_REF.fullmatch(_require_text(ref, path=f"{path}.columns[{code!r}]")) or ref.endswith("#0"):
                 raise ValueError(f"{path}.columns[{code!r}] must be '<header>' or '<header>#n' (n ≥ 1)")
-        if table.get("skip") is not None:
-            for j, s in enumerate(_require_list(table["skip"], path=f"{path}.skip")):
-                _require_text(s, path=f"{path}.skip[{j}]")
+        for key in ("skip", "until"):
+            if table.get(key) is not None:
+                for j, s in enumerate(_require_list(table[key], path=f"{path}.{key}")):
+                    _require_text(s, path=f"{path}.{key}[{j}]")
         _validate_amount_unit(table.get("amount_unit"), "columns", set(columns), path=f"{path}.amount_unit")
 
 

@@ -396,3 +396,65 @@ mappings:
     "80741": *j001_card
     "80743": *j001_card
     "80745": *j001_card
+    "80702": &j001_goods    # 동일인등출자계열회사와의 상품ㆍ용역거래(J001 표형). 상대 = 정의상 같은 기업집단. A형: 상대별 행 / B형: 라벨 상대 + 분기별 행
+      title: 대규모내부거래 상품ㆍ용역
+      labels:
+        J2_BG_NM: 기업집단명
+        J2_DT: 이사회의결일
+        J2_CPL: 거래상대방(동일인등출자계열회사)    # B형만 사용(A형에선 머리글 셀이라 다음 셀이 '매출액(B)')
+        J2_PERIOD: 거래기간    # A형만 사용(B형에선 분기 표 머리글)
+      tables:
+        - header: [거래상대방(동일인 등 출자계열회사), 합계액(D=B+C)]
+          columns: {J2_CP: 거래상대방(동일인 등 출자계열회사), J2_AMT: 합계액(D=B+C)}
+          skip: [합계, 합 계]
+          until: [상품ㆍ용역 거래내역]
+          amount_unit: &j002_unit {columns: [J2_AMT], units: {백만원: 1000000, 억원: 100000000, 천원: 1000, 원: 1}}
+        - header: [년도, 거래기간, 합계액(D=B+C)]
+          columns: {J2_Y: 년도, J2_Q: 거래기간, J2_QAMT: 합계액(D=B+C)}
+          skip: [합계, 합 계]
+          until: [상품ㆍ용역 거래내역]
+          amount_unit: {<<: *j002_unit, columns: [J2_QAMT]}
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.J2_BG_NM}", name: "${val.J2_BG_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        # 이벤트 키 = 상대 + 거래기간(A)·분기(B). 이사회 의결일은 없을 수 있어(`-`) event_date에만
+        # A형: 상대별 행
+        - as: event
+          each: J2_CP
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J2_CP}|${norm.J2_PERIOD}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.J2_DT}"
+            amount: "${val.J2_AMT}"
+        - {each: J2_CP, relationship: DISCLOSES, from: filing, to: event}
+        - {each: J2_CP, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: counterparty, each: J2_CP, entity: Organization, set: {ext_id: "${norm.J2_CP}", name: "${val.J2_CP}"}}
+        - {each: J2_CP, relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 거래상대방}}
+        - {each: J2_CP, relationship: MEMBER_OF_GROUP, from: counterparty, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        # B형: 분기별 행, 상대는 라벨
+        - as: quarter_event
+          each: J2_Q
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J2_CPL}|${norm.J2_Y}${norm.J2_Q}"
+            name: "${doc.form_name} ${val.J2_Y} ${val.J2_Q}"
+            kind: "${doc.form_name}"
+            event_date: "${date.J2_DT}"
+            amount: "${val.J2_QAMT}"
+        - {each: J2_Q, relationship: DISCLOSES, from: filing, to: quarter_event}
+        - {each: J2_Q, relationship: ORG_PARTICIPATES_IN, from: org, to: quarter_event, set: {role: 보고자}}
+        - {as: label_counterparty, each: J2_Q, entity: Organization, set: {ext_id: "${norm.J2_CPL}", name: "${val.J2_CPL}"}}
+        - {each: J2_Q, relationship: ORG_PARTICIPATES_IN, from: label_counterparty, to: quarter_event, set: {role: 거래상대방}}
+        - {each: J2_Q, relationship: MEMBER_OF_GROUP, from: label_counterparty, to: group, set: {as_of: "${doc.rcept_dt}"}}
+    "80703": *j001_goods

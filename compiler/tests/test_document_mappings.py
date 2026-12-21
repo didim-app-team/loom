@@ -255,3 +255,13 @@ def test_label_alternatives_form_amount_unit_date_and_form_name_are_valid() -> N
 )
 def test_invalid_label_alternatives_and_form_amount_unit(mutate, needle: str) -> None:
     assert needle in _bad(mutate)
+
+
+def test_table_until_is_validated() -> None:
+    ok = {**deepcopy(_DOC), **deepcopy(_TABLES)}
+    ok["tables"][0]["until"] = ["상품ㆍ용역 거래내역"]
+    validate_document_mappings(*_ctx(ok))
+    bad = deepcopy(ok)
+    bad["tables"][0]["until"] = "상품ㆍ용역 거래내역"
+    with pytest.raises(ValueError, match="until"):
+        validate_document_mappings(*_ctx(bad))
