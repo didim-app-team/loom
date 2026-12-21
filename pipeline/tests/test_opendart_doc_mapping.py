@@ -851,3 +851,45 @@ def test_private_bond_issue_per_subscriber(artifacts: Mapping[str, Any], acode: 
     assert ("다라투자", ev2, {"role": "거래상대방"}) in _edge(fields, "ORG_PARTICIPATES_IN")
     # 계열회사인 인수자만 같은 기업집단
     assert sorted(_edge(fields, "MEMBER_OF_GROUP")) == [("00666666", "가나", {"as_of": "20261116"}), ("가나캐피탈", "가나", {"as_of": "20261116"})]
+
+
+def test_terms_financial_transactions_one_event_per_product_row(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/j001_80757.xml").read_text(encoding="utf-8")
+    spec = artifacts["document_mappings"]["documents"]["80757"]
+    row = {**J001_ROW, "rcept_no": "20261126000001", "rcept_dt": "20261126"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"])]
+    kind = "약관에의한금융거래시계열금융회사의거래상대방의공시"
+    base = f"{kind}|00777777|"
+    events = [f for f in fields if f.get("type") == "CorporateEvent"]
+    # 소계·총계 행 제외, 운용자금 또는 조달자금 중 값 있는 쪽(억 원 → 원), 의결일 = 이사회 의결일
+    assert [(e["ext_id"], e["amount"]) for e in events] == [
+        (f"{base}나다은행|예금|정기예금|2027.01.01.~2027.03.31.|20261125", 150000000000.0),
+        (f"{base}나다은행|예금|외화예금(정기예금)|2027.01.01.~2027.03.31.|20261125", 268800000000.0),
+        (f"{base}나다은행|대출|무역금융|2027.01.01.~2027.03.31.|20261125", 300000000000.0),
+        (f"{base}라마투자증권|공모사채|공모사채|2027.01.01. ~2027.03.31.|20261125", 30000000000.0),
+    ]
+    assert {e["event_date"] for e in events} == {"20261125"}
+    assert ("라마투자증권", events[3]["ext_id"], {"role": "거래상대방"}) in _edge(fields, "ORG_PARTICIPATES_IN")
+    # 행마다 같은 소속 엣지가 나오지만 키가 같아 적재 시 하나로 합쳐진다
+    assert {(f, t) for f, t, _ in _edge(fields, "MEMBER_OF_GROUP")} == {("00777777", "가나"), ("나다은행", "가나"), ("라마투자증권", "가나")}
+
+
+def test_terms_financial_transactions_unit_won_only_and_period_in_key(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/j001_80757.xml").read_text(encoding="utf-8").replace("(단위 : 억 원, %)", "(단위 : 억 원)")
+    # 거래예정기간이 키에 들어간다(같은 상대·상품이 분기별 행으로 이어지는 서식 대비)
+    xml = xml.replace("2027.01.01.~2027.03.31.</TD><TD ROWSPAN=\"3\">", "2027.04.01.~2027.06.30.</TD><TD ROWSPAN=\"3\">")
+    spec = artifacts["document_mappings"]["documents"]["80757"]
+    row = {**J001_ROW, "rcept_no": "20261126000002", "rcept_dt": "20261126"}
+    events = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"]) if r["fields"].get("type") == "CorporateEvent"]
+    assert [e["amount"] for e in events] == [150000000000.0, 268800000000.0, 300000000000.0, 30000000000.0]
+    assert len({e["ext_id"] for e in events}) == 4
+    assert "2027.04.01.~2027.06.30." in events[0]["ext_id"]
+
+
+def test_terms_financial_transactions_dash_product_falls_back_to_item(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/j001_80757.xml").read_text(encoding="utf-8").replace("<TD>정기예금</TD>", "<TD>-</TD>")
+    spec = artifacts["document_mappings"]["documents"]["80757"]
+    row = {**J001_ROW, "rcept_no": "20261126000003", "rcept_dt": "20261126"}
+    events = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"]) if r["fields"].get("type") == "CorporateEvent"]
+    assert len(events) == 4
+    assert events[0]["ext_id"].endswith("|나다은행|예금|예금|2027.01.01.~2027.03.31.|20261125")

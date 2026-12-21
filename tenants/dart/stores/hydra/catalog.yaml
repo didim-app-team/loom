@@ -496,3 +496,41 @@ mappings:
         - {each: J3_CP, relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 거래상대방}}
         - {each: J3_CP, relationship: MEMBER_OF_GROUP, from: counterparty, to: group, when: {J3_REL: 계열회사}, set: {as_of: "${doc.rcept_dt}"}}
     "80710": *j001_bond    # 특수관계인에 대한 전환사채 발행의결 — 같은 구조
+    "80757":    # 약관에 의한 금융거래(J001 표형, 두 줄 머리글). 행 = 거래상대방·기간별 상품(상품명이 `-`인 서식은 거래목적물로 대체). 운용자금·조달자금 중 값 있는 쪽 = 금액(억 원 → 원). 상대 = 계열금융회사라 같은 기업집단
+      title: 대규모내부거래 약관 금융거래
+      labels:
+        J5_BG_NM: 기업집단명
+        J5_DT: 이사회의결일
+        J5_KEY_DT: [이사회의결일, 공시일자]
+      tables:
+        - header: [거래상대방, 상품명, 운용자금, 조달자금]
+          columns: {J5_CP: 거래상대방, J5_TERM: 거래예정기간, J5_ITEM: 거래목적물, J5_NAME: [상품명, 거래목적물], J5_AMT: [운용자금, 조달자금]}
+          skip: [소계, 총계]
+          until: [이사회 의결일]
+          amount_unit: {columns: [J5_AMT], units: {"억원": 100000000, "억원,%": 100000000}}
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.J5_BG_NM}", name: "${val.J5_BG_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        - as: event
+          each: J5_CP
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J5_CP}|${val.J5_ITEM}|${val.J5_NAME}|${val.J5_TERM}|${date.J5_KEY_DT}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.J5_DT}"
+            amount: "${val.J5_AMT}"
+        - {each: J5_CP, relationship: DISCLOSES, from: filing, to: event}
+        - {each: J5_CP, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: counterparty, each: J5_CP, entity: Organization, set: {ext_id: "${norm.J5_CP}", name: "${val.J5_CP}"}}
+        - {each: J5_CP, relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 거래상대방}}
+        - {each: J5_CP, relationship: MEMBER_OF_GROUP, from: counterparty, to: group, set: {as_of: "${doc.rcept_dt}"}}

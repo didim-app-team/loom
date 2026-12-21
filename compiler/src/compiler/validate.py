@@ -467,8 +467,12 @@ def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
         for code, ref in columns.items():
             if not isinstance(code, str) or not _ACODE.fullmatch(code):
                 raise ValueError(f"{path}.columns key {code!r} must be an ACODE-like name")
-            if not _COLUMN_REF.fullmatch(_require_text(ref, path=f"{path}.columns[{code!r}]")) or ref.endswith("#0"):
-                raise ValueError(f"{path}.columns[{code!r}] must be '<header>' or '<header>#n' (n ≥ 1)")
+            refs = _require_list(ref, path=f"{path}.columns[{code!r}]") if isinstance(ref, list) else [ref]
+            if not refs:
+                raise ValueError(f"{path}.columns[{code!r}] alternatives must be non-empty")
+            for one in refs:
+                if not _COLUMN_REF.fullmatch(_require_text(one, path=f"{path}.columns[{code!r}]")) or one.endswith("#0"):
+                    raise ValueError(f"{path}.columns[{code!r}] must be '<header>' or '<header>#n' (n ≥ 1)")
         for key in ("skip", "until"):
             if table.get(key) is not None:
                 for j, s in enumerate(_require_list(table[key], path=f"{path}.{key}")):

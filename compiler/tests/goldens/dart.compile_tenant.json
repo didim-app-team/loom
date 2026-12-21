@@ -6875,6 +6875,154 @@
               "J1_REL": "회사와의관계"
             },
             "title": "대규모내부거래"
+          },
+          "80757": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J5_BG_NM}",
+                  "name": "${val.J5_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "each": "J5_CP",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J5_AMT}",
+                  "event_date": "${date.J5_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J5_CP}|${val.J5_ITEM}|${val.J5_NAME}|${val.J5_TERM}|${date.J5_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "each": "J5_CP",
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "each": "J5_CP",
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "each": "J5_CP",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J5_CP}",
+                  "name": "${val.J5_CP}"
+                }
+              },
+              {
+                "each": "J5_CP",
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "each": "J5_CP",
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              }
+            ],
+            "labels": {
+              "J5_BG_NM": "기업집단명",
+              "J5_DT": "이사회의결일",
+              "J5_KEY_DT": [
+                "이사회의결일",
+                "공시일자"
+              ]
+            },
+            "tables": [
+              {
+                "amount_unit": {
+                  "columns": [
+                    "J5_AMT"
+                  ],
+                  "units": {
+                    "억원": 100000000,
+                    "억원,%": 100000000
+                  }
+                },
+                "columns": {
+                  "J5_AMT": [
+                    "운용자금",
+                    "조달자금"
+                  ],
+                  "J5_CP": "거래상대방",
+                  "J5_ITEM": "거래목적물",
+                  "J5_NAME": [
+                    "상품명",
+                    "거래목적물"
+                  ],
+                  "J5_TERM": "거래예정기간"
+                },
+                "header": [
+                  "거래상대방",
+                  "상품명",
+                  "운용자금",
+                  "조달자금"
+                ],
+                "skip": [
+                  "소계",
+                  "총계"
+                ],
+                "until": [
+                  "이사회 의결일"
+                ]
+              }
+            ],
+            "title": "대규모내부거래 약관 금융거래"
           }
         },
         "ontology_version": "0.4.0",

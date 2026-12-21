@@ -200,18 +200,20 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
             until = {_label_key(u) for u in table_spec.get("until") or []}
             end = next((i for i, row in enumerate(body_grid) if any(_label_key(t) in until for t in row)), None)
             body_grid = body_grid if end is None else body_grid[:end]
-            positions: dict[str, int] = {}
-            for code, ref in table_spec["columns"].items():
-                name, _, nth = ref.rpartition("#") if re.search(r"#\d+$", ref) else (ref, "", "1")
-                hits = sorted({c for row in head_grid for c, t in enumerate(row) if _key(t) == _key(name)})
-                if len(hits) >= int(nth):
-                    positions[code] = hits[int(nth) - 1]
+            positions: dict[str, list[int]] = {}
+            for code, refs in table_spec["columns"].items():
+                for ref in refs if isinstance(refs, list) else [refs]:
+                    name, _, nth = ref.rpartition("#") if re.search(r"#\d+$", ref) else (ref, "", "1")
+                    hits = sorted({c for row in head_grid for c, t in enumerate(row) if _key(t) == _key(name)})
+                    if len(hits) >= int(nth):
+                        positions.setdefault(code, []).append(hits[int(nth) - 1])
             for row in body_grid:
                 if any(_key(t) in skip for t in row):
                     continue
                 cells: dict[str, tuple[str, str]] = {}
-                for code, col in positions.items():
-                    text = row[col] if col < len(row) else ""
+                for code, cols in positions.items():
+                    texts = [row[col] if col < len(row) else "" for col in cols]
+                    text = next((t for t in texts if t not in _NULLS), texts[0])
                     if code in (unit.get("columns") or []):
                         text = _scaled(text, factor)
                     cells[code] = (text, text)

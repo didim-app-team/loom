@@ -265,3 +265,14 @@ def test_table_until_is_validated() -> None:
     bad["tables"][0]["until"] = "상품ㆍ용역 거래내역"
     with pytest.raises(ValueError, match="until"):
         validate_document_mappings(*_ctx(bad))
+
+
+def test_table_column_alternatives_are_validated() -> None:
+    ok = {**deepcopy(_DOC), **deepcopy(_TABLES)}
+    ok["tables"][0]["columns"]["J4_AMT"] = ["운용자금", "조달자금#2"]
+    validate_document_mappings(*_ctx(ok))
+    for bad_ref in ([], ["운용자금", ""], ["운용자금#0"]):
+        bad = deepcopy(ok)
+        bad["tables"][0]["columns"]["J4_AMT"] = bad_ref
+        with pytest.raises(ValueError, match="columns"):
+            validate_document_mappings(*_ctx(bad))
