@@ -682,3 +682,62 @@ def test_j004_group_membership_and_guarantees(artifacts: Mapping[str, Any]) -> N
         ]
     )
     assert _edge(fields, "DISCLOSES") == [("20261202000001", ev1, {}), ("20261202000001", ev2, {})]
+
+
+J001_XML = (ROOT / "pipeline/tests/fixtures/opendart/j001_80718.xml").read_text(encoding="utf-8")
+J001_ROW = {**A003_ROW, "report_nm": "특수관계인으로부터자금차입", "rcept_no": "20261208000001", "rcept_dt": "20261208"}
+
+
+def test_labels_ignore_numbering_use_physical_next_cell_and_priority() -> None:
+    spec = {
+        "labels": {
+            "J1_TYPE": "차입유형",
+            "J1_CP": ["거래상대방", "차입처"],
+            "J1_REL": "회사와의 관계",
+            "J1_AMT": "차입금액",
+        },
+        "amount_unit": {"codes": ["J1_AMT"], "units": {"백만원": 1000000}},
+        "emit": [],
+    }
+    from pipeline.opendart.doc_mapping import virtual_rows
+
+    assert virtual_rows(spec, parse_filing(J001_XML)) == [
+        {
+            "J1_TYPE": ("단기차입금", "단기차입금"),
+            "J1_CP": ("(주)가나홀딩스", "(주)가나홀딩스"),
+            "J1_REL": ("계열회사", "계열회사"),
+            "J1_AMT": ("5500000000", "5500000000"),
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "ymd"),
+    [("2026.12.04", "20261204"), ("2026.1.4.", "20260104"), ("2026-12-04", "20261204"), ("2026 년 11 월 18 일", "20261118"),
+     ("'26.12.04", "20261204"), ("-", None), ("2027.01.15.(예정)", None)],
+)
+def test_date_interpolation(raw: str, ymd: str | None) -> None:
+    from pipeline.opendart.doc_mapping import to_ymd
+
+    assert to_ymd(raw) == ymd
+
+
+def test_j001_shared_mapping_borrowing(artifacts: Mapping[str, Any]) -> None:
+    spec = artifacts["document_mappings"]["documents"]["80718"]
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(J001_XML), J001_ROW, schema=artifacts["extract_schema"])]
+    ev = "특수관계인으로부터자금차입|00888888|가나홀딩스|20261204"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": ev, "name": "특수관계인으로부터자금차입", "kind": "특수관계인으로부터자금차입",
+         "event_date": "20261204", "amount": 5500000000.0}
+    ]
+    assert sorted(_edge(fields, "ORG_PARTICIPATES_IN")) == [("00888888", ev, {"role": "보고자"}), ("가나홀딩스", ev, {"role": "거래상대방"})]
+    assert _edge(fields, "DISCLOSES") == [("20261208000001", ev, {})]
+    # 회사와의 관계 = 계열회사 → 상대도 같은 기업집단
+    assert sorted(_edge(fields, "MEMBER_OF_GROUP")) == [("00888888", "가나", {"as_of": "20261208"}), ("가나홀딩스", "가나", {"as_of": "20261208"})]
+
+
+def test_j001_non_affiliate_counterparty_has_no_membership(artifacts: Mapping[str, Any]) -> None:
+    spec = artifacts["document_mappings"]["documents"]["80718"]
+    xml = J001_XML.replace("<TD>계열회사</TD>", "<TD>비계열회사</TD>")
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), J001_ROW, schema=artifacts["extract_schema"])]
+    assert _edge(fields, "MEMBER_OF_GROUP") == [("00888888", "가나", {"as_of": "20261208"})]

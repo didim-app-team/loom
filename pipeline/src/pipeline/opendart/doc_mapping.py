@@ -23,6 +23,7 @@ class Filing:
     corp_code: str
     _rows: list[dict[str, tuple[str, str]]] = field(default_factory=list)
     _root: ET.Element | None = None
+    form_name: str = ""
 
     def first(self, code: str) -> tuple[str, str] | None:
         for cells in self._rows:
@@ -57,6 +58,7 @@ def parse_filing(xml: str) -> Filing:
         acode=(name.get("ACODE") or "") if name is not None else "",
         corp_code=(company.get("AREGCIK") or "") if company is not None else "",
         _root=root,
+        form_name=_cell_text(name) if name is not None else "",
     )
     for tr in root.iter("TR"):
         cells: dict[str, tuple[str, str]] = {}
@@ -114,12 +116,23 @@ def _grid(trs: list[ET.Element]) -> list[list[str]]:
     return grid
 
 
-_UNIT = re.compile(r"단위\s*:\s*([^)\]]+)")
+_UNIT = re.compile(r"단위\s*:\s*([^)\]\n]+)")
+_ENUM = re.compile(r"^(?:\(\d+\)|\d+\.|[가-하]\.|-|※)")
+
+
+def _label_key(text: str) -> str:
+    return _ENUM.sub("", _key(text)).rstrip(":")
+
+
+def _unit_factor(scope: ET.Element, unit: Mapping[str, Any]) -> float | None:
+    """One distinct ``단위 : X`` in scope and listed in ``units`` → multiplier, else None."""
+    seen = {_key(m.group(1)) for m in _UNIT.finditer("\n".join(scope.itertext()))}
+    return (unit.get("units") or {}).get(seen.pop()) if len(seen) == 1 else None
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def _scaled(text: str, factor: float | None) -> str:
-    raw = re.sub(r"[\s,]", "", text)
+    raw = re.sub(r"^약", "", re.sub(r"[\s,]", "", text))
     if factor is None or not _NUMBER.fullmatch(raw):
         return ""
     value = float(raw) * factor
@@ -142,14 +155,23 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
     if root is None:
         return []
     out: list[dict[str, tuple[str, str]]] = []
-    labels = {code: _key(label).rstrip(":") for code, label in (spec.get("labels") or {}).items()}
-    found: dict[str, tuple[str, str]] = {}
+    first_value: dict[str, str] = {}
     for tr in root.iter("TR"):
-        texts = _grid([tr])[0]
+        texts = [_cell_text(c) for c in tr if c.tag in ("TD", "TH", "TE", "TU")]
         for i, text in enumerate(texts[:-1]):
-            for code, label in labels.items():
-                if code not in found and _key(text).rstrip(":") == label:
-                    found[code] = (texts[i + 1], texts[i + 1])
+            first_value.setdefault(_label_key(text), texts[i + 1])
+    found: dict[str, tuple[str, str]] = {}
+    for code, label in (spec.get("labels") or {}).items():
+        for alt in label if isinstance(label, list) else [label]:
+            if _label_key(alt) in first_value:
+                found[code] = (first_value[_label_key(alt)],) * 2
+                break
+    doc_unit = spec.get("amount_unit") or {}
+    if doc_unit:
+        factor = _unit_factor(root, doc_unit)
+        for code in doc_unit.get("codes") or []:
+            if code in found:
+                found[code] = (_scaled(found[code][0], factor),) * 2
     if found:
         out.append(found)
 
@@ -158,8 +180,7 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
         if scope is None:
             continue
         unit = table_spec.get("amount_unit") or {}
-        seen_units = {_key(m.group(1)) for m in _UNIT.finditer("\n".join(scope.itertext()))}
-        factor = (unit.get("units") or {}).get(seen_units.pop()) if len(seen_units) == 1 else None
+        factor = _unit_factor(scope, unit) if unit else None
         skip = {_key(s) for s in table_spec.get("skip") or []}
         for table in scope.iter("TABLE"):
             trs = list(table.iter("TR"))
@@ -216,6 +237,16 @@ _YYYYMM = re.compile(r"^(?:19|20)\d{2}(?:0[1-9]|1[0-2])$")
 _YYMMDD = re.compile(r"^(\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
 _BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
 _JURIR = re.compile(r"^(\d{6})-?(\d{7})$")
+_DATE = re.compile(r"^(\d{4}|'\d{2})[.\-년](\d{1,2})[.\-월](\d{1,2})[일.]?$")
+
+
+def to_ymd(text: str) -> str | None:
+    m = _DATE.fullmatch(_SPACE.sub("", text))
+    if not m:
+        return None
+    year, month, day = m.groups()
+    year = "20" + year[1:] if year.startswith("'") else year
+    return f"{year}{int(month):02d}{int(day):02d}"
 
 
 def _to_birth_ym(text: str) -> str | None:
@@ -266,6 +297,8 @@ def _lookup(ref: str, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str
         return _to_bizr(text)
     if kind == "norm":
         return normalize_org_name(text)
+    if kind == "date":
+        return to_ymd(text)
     if kind == "jurir":
         m = _JURIR.fullmatch(text)
         return "".join(m.groups()) if m else None
@@ -327,9 +360,10 @@ def apply_document_mapping(
         "report_nm": report_nm,
         "is_correction": "정정" in report_nm,
         "acode": filing.acode,
+        "form_name": filing.form_name,
     }
     if spec.get("labels") or spec.get("tables"):
-        filing = Filing(filing.acode, filing.corp_code, filing._rows + virtual_rows(spec, filing), filing._root)
+        filing = Filing(filing.acode, filing.corp_code, filing._rows + virtual_rows(spec, filing), filing._root, filing.form_name)
     title = str(spec.get("title") or "")
     out: list[dict[str, Any]] = []
     doc_nodes: dict[str, tuple[str, dict[str, Any]]] = {}

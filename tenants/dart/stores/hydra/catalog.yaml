@@ -335,3 +335,64 @@ mappings:
         - {each: J4_TO, relationship: ORG_PARTICIPATES_IN, from: guaranteed, to: guarantee, set: {role: 피보증인}}
         - {as: creditor, each: J4_TO, entity: Organization, set: {ext_id: "${norm.J4_CRED}", name: "${val.J4_CRED}"}}
         - {each: J4_TO, relationship: ORG_PARTICIPATES_IN, from: creditor, to: guarantee, set: {role: 채권자}}
+    "80718": &j001_card    # 대규모내부거래(J001) 라벨 카드형 공유. 거래 = 이벤트 + 보고자·거래상대방. 상품ㆍ용역거래(80702·80703, 표형)는 별도
+      title: 대규모내부거래
+      labels:
+        J1_BG_NM: 기업집단명
+        J1_CP: [거래상대방, 차입처, 유상증자참여자, 보험회사명, 수증자, 매도상대방, 매수상대방, 담보제공자, 영업양도자, 예ㆍ적금수신회사, 채무인수자, 원채무자]
+        J1_REL: 회사와의관계
+        J1_AMT: [거래금액, 차입금액, 출자금액, 보험료, 담보금액, 취득금액, 처분금액, 증여가액, 양도가액, 양수가액, 인수금액, 인계금액, 면제금액, 예ㆍ적금금액]
+        J1_DT: 이사회의결일
+      amount_unit: {codes: [J1_AMT], units: {백만원: 1000000, 억원: 100000000, 천원: 1000, 원: 1}}
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.J1_BG_NM}", name: "${val.J1_BG_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        # 이사회 의결일이 없으면(`-`, 이사회 없는 회사) 이벤트 키가 null → 거래는 건너뜀
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.J1_DT}"
+            amount: "${val.J1_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: counterparty, entity: Organization, set: {ext_id: "${norm.J1_CP}", name: "${val.J1_CP}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 거래상대방}}
+        - {relationship: MEMBER_OF_GROUP, from: counterparty, to: group, when: {J1_REL: 계열회사}, set: {as_of: "${doc.rcept_dt}"}}
+    "80704": *j001_card
+    "80706": *j001_card
+    "80707": *j001_card
+    "80708": *j001_card
+    "80717": *j001_card
+    "80719": *j001_card
+    "80720": *j001_card
+    "80722": *j001_card
+    "80723": *j001_card
+    "80724": *j001_card
+    "80725": *j001_card
+    "80726": *j001_card
+    "80727": *j001_card
+    "80729": *j001_card
+    "80730": *j001_card
+    "80731": *j001_card
+    "80732": *j001_card
+    "80733": *j001_card
+    "80734": *j001_card
+    "80735": *j001_card
+    "80738": *j001_card
+    "80739": *j001_card
+    "80740": *j001_card
+    "80741": *j001_card
+    "80743": *j001_card
+    "80745": *j001_card

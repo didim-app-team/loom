@@ -2123,6 +2123,3894 @@
               }
             ],
             "title": "기업집단현황 계열사간 채무보증"
+          },
+          "80704": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80706": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80707": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80708": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80717": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80718": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80719": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80720": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80722": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80723": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80724": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80725": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80726": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80727": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80729": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80730": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80731": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80732": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80733": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80734": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80735": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80738": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80739": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80740": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80741": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80743": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
+          },
+          "80745": {
+            "amount_unit": {
+              "codes": [
+                "J1_AMT"
+              ],
+              "units": {
+                "백만원": 1000000,
+                "억원": 100000000,
+                "원": 1,
+                "천원": 1000
+              }
+            },
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J1_BG_NM}",
+                  "name": "${val.J1_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J1_AMT}",
+                  "event_date": "${date.J1_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.J1_CP}|${date.J1_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J1_CP}",
+                  "name": "${val.J1_CP}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "거래상대방"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterparty",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group",
+                "when": {
+                  "J1_REL": "계열회사"
+                }
+              }
+            ],
+            "labels": {
+              "J1_AMT": [
+                "거래금액",
+                "차입금액",
+                "출자금액",
+                "보험료",
+                "담보금액",
+                "취득금액",
+                "처분금액",
+                "증여가액",
+                "양도가액",
+                "양수가액",
+                "인수금액",
+                "인계금액",
+                "면제금액",
+                "예ㆍ적금금액"
+              ],
+              "J1_BG_NM": "기업집단명",
+              "J1_CP": [
+                "거래상대방",
+                "차입처",
+                "유상증자참여자",
+                "보험회사명",
+                "수증자",
+                "매도상대방",
+                "매수상대방",
+                "담보제공자",
+                "영업양도자",
+                "예ㆍ적금수신회사",
+                "채무인수자",
+                "원채무자"
+              ],
+              "J1_DT": "이사회의결일",
+              "J1_REL": "회사와의관계"
+            },
+            "title": "대규모내부거래"
           }
         },
         "ontology_version": "0.4.0",

@@ -233,3 +233,25 @@ def test_invalid_labels_and_tables_are_rejected(mutate, needle: str) -> None:
     with pytest.raises(ValueError) as exc:
         validate_document_mappings(ontology, catalog)
     assert needle in str(exc.value)
+
+
+def test_label_alternatives_form_amount_unit_date_and_form_name_are_valid() -> None:
+    doc = deepcopy(_DOC)
+    doc["labels"] = {"J1_CP": ["거래상대방", "차입처"], "J1_AMT": "거래금액", "J1_DT": "이사회의결일"}
+    doc["amount_unit"] = {"codes": ["J1_AMT"], "units": {"백만원": 1000000}}
+    doc["emit"][1]["set"]["name"] = "${doc.form_name} ${date.J1_DT}"
+    ontology, catalog = _ctx(doc)
+    validate_document_mappings(ontology, catalog)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        (lambda d: d.update({"labels": {"J1_CP": []}}), "labels"),
+        (lambda d: d.update({"labels": {"J1_CP": ["거래상대방", ""]}}), "labels"),
+        (lambda d: d.update({"labels": {"J1_CP": "x"}, "amount_unit": {"codes": ["J1_NOPE"], "units": {"원": 1}}}), "amount_unit"),
+        (lambda d: d.update({"labels": {"J1_CP": "x"}, "amount_unit": {"codes": ["J1_CP"], "units": {}}}), "amount_unit"),
+    ],
+)
+def test_invalid_label_alternatives_and_form_amount_unit(mutate, needle: str) -> None:
+    assert needle in _bad(mutate)

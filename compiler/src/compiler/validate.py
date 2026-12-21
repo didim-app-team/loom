@@ -390,10 +390,10 @@ def validate_hosts_coverage(
         )
 
 
-_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "corp_name", "report_nm", "is_correction", "acode"})
+_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "corp_name", "report_nm", "is_correction", "acode", "form_name"})
 _INTERPOLATION = re.compile(r"\$\{([^}]*)\}")
 _ACODE = re.compile(r"^[A-Z][A-Z0-9_]*$")
-_CODE_REF = re.compile(r"^(val|text|ym|bizr|jurir|norm)\.[A-Z][A-Z0-9_]*$")
+_CODE_REF = re.compile(r"^(val|text|ym|bizr|jurir|norm|date)\.[A-Z][A-Z0-9_]*$")
 
 
 def _validate_when(when: Any, *, path: str) -> None:
@@ -439,7 +439,12 @@ def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
         for code, label in _require_mapping(labels, path=f"{base}.labels").items():
             if not isinstance(code, str) or not _ACODE.fullmatch(code):
                 raise ValueError(f"{base}.labels key {code!r} must be an ACODE-like name")
-            _require_text(label, path=f"{base}.labels[{code!r}]")
+            alternatives = label if isinstance(label, list) else [label]
+            if not alternatives:
+                raise ValueError(f"{base}.labels[{code!r}] must be non-empty")
+            for j, alt in enumerate(alternatives):
+                _require_text(alt, path=f"{base}.labels[{code!r}][{j}]")
+    _validate_amount_unit(spec.get("amount_unit"), "codes", set(labels or {}), path=f"{base}.amount_unit")
     tables = spec.get("tables")
     if tables is None:
         return
@@ -467,17 +472,19 @@ def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
         if table.get("skip") is not None:
             for j, s in enumerate(_require_list(table["skip"], path=f"{path}.skip")):
                 _require_text(s, path=f"{path}.skip[{j}]")
-        unit = table.get("amount_unit")
-        if unit is not None:
-            unit = _require_mapping(unit, path=f"{path}.amount_unit")
-            cols = _require_list(unit.get("columns"), path=f"{path}.amount_unit.columns")
-            if not cols or any(c not in columns for c in cols):
-                raise ValueError(f"{path}.amount_unit.columns must be non-empty and ⊆ columns")
-            units = _require_mapping(unit.get("units"), path=f"{path}.amount_unit.units")
-            if not units or any(
-                not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0 for v in units.values()
-            ):
-                raise ValueError(f"{path}.amount_unit.units must map unit text → positive number")
+        _validate_amount_unit(table.get("amount_unit"), "columns", set(columns), path=f"{path}.amount_unit")
+
+
+def _validate_amount_unit(unit: Any, key: str, allowed: set[str], *, path: str) -> None:
+    if unit is None:
+        return
+    unit = _require_mapping(unit, path=path)
+    codes = _require_list(unit.get(key), path=f"{path}.{key}")
+    if not codes or any(c not in allowed for c in codes):
+        raise ValueError(f"{path}.{key} must be non-empty and ⊆ {'columns' if key == 'columns' else 'labels'}")
+    units = _require_mapping(unit.get("units"), path=f"{path}.units")
+    if not units or any(not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0 for v in units.values()):
+        raise ValueError(f"{path}.units must map unit text → positive number")
 
 
 def validate_document_mappings(
