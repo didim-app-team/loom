@@ -390,10 +390,10 @@ def validate_hosts_coverage(
         )
 
 
-_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "corp_name", "report_nm", "is_correction"})
+_DOC_FIELDS = frozenset({"rcept_no", "rcept_dt", "corp_code", "corp_name", "report_nm", "is_correction", "acode"})
 _INTERPOLATION = re.compile(r"\$\{([^}]*)\}")
 _ACODE = re.compile(r"^[A-Z][A-Z0-9_]*$")
-_CODE_REF = re.compile(r"^(val|text|ym|bizr)\.[A-Z][A-Z0-9_]*$")
+_CODE_REF = re.compile(r"^(val|text|ym|bizr|jurir|norm)\.[A-Z][A-Z0-9_]*$")
 
 
 def _validate_when(when: Any, *, path: str) -> None:
@@ -422,6 +422,64 @@ def _validate_interpolation(value: Any, *, path: str) -> None:
             raise ValueError(f"{path} unknown reference ${{{ref}}}")
 
 
+_COLUMN_REF = re.compile(r"^(.+?)(?:#([1-9]\d*))?$")
+_TABLE_KEYS = frozenset({"section", "header", "columns", "skip", "amount_unit"})
+
+
+def _require_text(value: Any, *, path: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{path} must be a non-empty string")
+    return value
+
+
+def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
+    """``labels`` / ``tables`` of a code-less form (ARCHITECTURE §4, H2)."""
+    labels = spec.get("labels")
+    if labels is not None:
+        for code, label in _require_mapping(labels, path=f"{base}.labels").items():
+            if not isinstance(code, str) or not _ACODE.fullmatch(code):
+                raise ValueError(f"{base}.labels key {code!r} must be an ACODE-like name")
+            _require_text(label, path=f"{base}.labels[{code!r}]")
+    tables = spec.get("tables")
+    if tables is None:
+        return
+    for i, table in enumerate(_require_list(tables, path=f"{base}.tables")):
+        path = f"{base}.tables[{i}]"
+        table = _require_mapping(table, path=path)
+        unknown = set(table) - _TABLE_KEYS
+        if unknown:
+            raise ValueError(f"{path} unknown keys {sorted(unknown)}")
+        if table.get("section") is not None:
+            _require_text(table["section"], path=f"{path}.section")
+        header = _require_list(table.get("header"), path=f"{path}.header")
+        if not header:
+            raise ValueError(f"{path}.header must be non-empty")
+        for j, h in enumerate(header):
+            _require_text(h, path=f"{path}.header[{j}]")
+        columns = _require_mapping(table.get("columns"), path=f"{path}.columns")
+        if not columns:
+            raise ValueError(f"{path}.columns must be non-empty")
+        for code, ref in columns.items():
+            if not isinstance(code, str) or not _ACODE.fullmatch(code):
+                raise ValueError(f"{path}.columns key {code!r} must be an ACODE-like name")
+            if not _COLUMN_REF.fullmatch(_require_text(ref, path=f"{path}.columns[{code!r}]")) or ref.endswith("#0"):
+                raise ValueError(f"{path}.columns[{code!r}] must be '<header>' or '<header>#n' (n ≥ 1)")
+        if table.get("skip") is not None:
+            for j, s in enumerate(_require_list(table["skip"], path=f"{path}.skip")):
+                _require_text(s, path=f"{path}.skip[{j}]")
+        unit = table.get("amount_unit")
+        if unit is not None:
+            unit = _require_mapping(unit, path=f"{path}.amount_unit")
+            cols = _require_list(unit.get("columns"), path=f"{path}.amount_unit.columns")
+            if not cols or any(c not in columns for c in cols):
+                raise ValueError(f"{path}.amount_unit.columns must be non-empty and ⊆ columns")
+            units = _require_mapping(unit.get("units"), path=f"{path}.amount_unit.units")
+            if not units or any(
+                not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0 for v in units.values()
+            ):
+                raise ValueError(f"{path}.amount_unit.units must map unit text → positive number")
+
+
 def validate_document_mappings(
     ontology: Mapping[str, Any],
     catalog: Mapping[str, Any],
@@ -442,6 +500,7 @@ def validate_document_mappings(
         base = f"mappings.documents[{form!r}]"
         if not isinstance(form, str) or not form:
             raise ValueError("mappings.documents keys must be non-empty strings")
+        _validate_virtual_codes(_require_mapping(spec, path=base), base=base)
         emit = _require_list(_require_mapping(spec, path=base).get("emit"), path=f"{base}.emit")
         if not emit:
             raise ValueError(f"{base}.emit must be non-empty")

@@ -243,6 +243,26 @@ def test_parse_filing_tolerates_unquoted_korean_angle_brackets() -> None:
     assert filing.first("IFR_NM") == ("이호재", "이호재")
 
 
+@pytest.mark.parametrize(
+    "noise",
+    [
+        "<P><NICE 신용평가 신용등급별 정의>-장기</P>",
+        "<P><NK세포의 항암 작용 기전></P>",
+        "<P>IEA의 <Global Hydrogen Review 2024>에 따르면</P>",
+        "<TD>미 <Daniel S. Chen, Immunity 39</TD>",
+        "<P>본 보고서의 <III. 재무에 관한 사항 - 3. 주석> 참조</P>",
+        '<TABLE><TR><TH WIDTH="291" ENG=""Shenzhen Co., Ltd.">심천(유)</TH></TR></TABLE>',
+        '<TABLE><TR><TE ENG="Provision for Losses"" VALIGN="MIDDLE">충당부채</TE></TR></TABLE>',
+        '<TABLE><TR><TD WIDTH="614" ENG="※ the entity’s "projected quantity." According to law">※ 예정</TD></TR></TABLE>',
+    ],
+)
+def test_parse_filing_tolerates_angle_bracket_text_and_doubled_quote(noise: str) -> None:
+    xml = XML.replace("<BODY>", f"<BODY>{noise}", 1)
+    filing = parse_filing(xml)
+    assert filing.acode == "12020"
+    assert len(filing.rows("DSM_NM")) == 3
+
+
 def test_d002_person_officer_and_major_shareholder_mapping(artifacts: Mapping[str, Any]) -> None:
     xml = (ROOT / "pipeline/tests/fixtures/opendart/d002_00634.xml").read_text(encoding="utf-8")
     filing = parse_filing(xml)
@@ -340,3 +360,325 @@ def test_d002_corporate_reporter_emits_holds_stake_without_person(artifacts: Map
             "canonical_source": "D002",
         }
     ]
+
+
+A003_ROW = {
+    "corp_code": "00100000",
+    "corp_name": "예시전자",
+    "report_nm": "분기보고서 (2026.09)",
+    "rcept_no": "20261113000001",
+    "rcept_dt": "20261113",
+}
+
+
+@pytest.mark.parametrize("acode", ["11011", "11012", "11013"])
+def test_periodic_report_officer_table_emits_officer_of(artifacts: Mapping[str, Any], acode: str) -> None:
+    xml = (
+        (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml")
+        .read_text(encoding="utf-8")
+        .replace('ACODE="11013"', f'ACODE="{acode}"')
+    )
+    filing = parse_filing(xml)
+    spec = artifacts["document_mappings"]["documents"][acode]
+    rows = apply_document_mapping(spec, filing, A003_ROW, schema=artifacts["extract_schema"])
+    fields = [r["fields"] for r in rows]
+
+    persons = [f for f in fields if f.get("type") == "Person"]
+    # 주주표(D-0-7-0-0)의 SH5_NM_T 행은 SH5_LEV가 없어 임원으로 읽지 않는다
+    assert persons == [
+        {"type": "Person", "ext_id": "00100000:홍길동:196201", "name": "홍길동", "birth_ym": "196201", "sex": "남"},
+        {"type": "Person", "ext_id": "00100000:김예시:197511", "name": "김예시", "birth_ym": "197511", "sex": "여"},
+    ]
+    officer = [f for f in fields if f.get("rel_type") == "OFFICER_OF"]
+    assert officer == [
+        {
+            "rel_type": "OFFICER_OF",
+            "from_type": "Person",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": "00100000:홍길동:196201"},
+            "to_keys": {"ext_id": "00100000"},
+            "position": "대표이사",
+            "registered": True,
+            "full_time": True,
+            "term_end": "20280330",
+            "status": "현직",
+            "source": acode,
+        },
+        {
+            "rel_type": "OFFICER_OF",
+            "from_type": "Person",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": "00100000:김예시:197511"},
+            "to_keys": {"ext_id": "00100000"},
+            "position": "상무",
+            "registered": False,
+            "full_time": False,
+            "status": "현직",
+            "source": acode,
+        },
+    ]
+    assert [f["ext_id"] for f in fields if f.get("type") == "Filing"] == ["20261113000001"]
+
+
+@pytest.mark.parametrize("code", ["5", "8"])  # 5 기타비상무이사 · 8 집행임원(상법 §317 등기)
+def test_periodic_report_other_registered_codes(artifacts: Mapping[str, Any], code: str) -> None:
+    xml = (
+        (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml")
+        .read_text(encoding="utf-8")
+        .replace('AUNITVALUE="2" ENG="Unregistered"', f'AUNITVALUE="{code}" ENG="Other"')
+    )
+    spec = artifacts["document_mappings"]["documents"]["11013"]
+    rows = apply_document_mapping(spec, parse_filing(xml), A003_ROW, schema=artifacts["extract_schema"])
+    officer = [r["fields"] for r in rows if r["fields"].get("rel_type") == "OFFICER_OF"]
+    assert [(o["position"], o["registered"], o["full_time"]) for o in officer] == [
+        ("대표이사", True, True),
+        ("상무", True, False),
+    ]
+
+
+def test_periodic_report_unknown_registration_code_skips_officer_edge(artifacts: Mapping[str, Any]) -> None:
+    xml = (
+        (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml")
+        .read_text(encoding="utf-8")
+        .replace('AUNITVALUE="2" ENG="Unregistered"', 'AUNITVALUE="7" ENG="Unknown"')
+    )
+    spec = artifacts["document_mappings"]["documents"]["11013"]
+    rows = apply_document_mapping(spec, parse_filing(xml), A003_ROW, schema=artifacts["extract_schema"])
+    officer = [r["fields"] for r in rows if r["fields"].get("rel_type") == "OFFICER_OF"]
+    assert [o["from_keys"]["ext_id"] for o in officer] == ["00100000:홍길동:196201"]
+
+
+def _a003_fields(artifacts: Mapping[str, Any], xml: str | None = None) -> list[dict[str, Any]]:
+    xml = xml or (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml").read_text(encoding="utf-8")
+    spec = artifacts["document_mappings"]["documents"]["11013"]
+    rows = apply_document_mapping(spec, parse_filing(xml), A003_ROW, schema=artifacts["extract_schema"])
+    return [r["fields"] for r in rows]
+
+
+def test_periodic_report_group_and_domestic_affiliates(artifacts: Mapping[str, Any]) -> None:
+    fields = _a003_fields(artifacts)
+    assert [f for f in fields if f.get("type") == "BusinessGroup"] == [
+        {"type": "BusinessGroup", "ext_id": "예시그룹", "name": "(주)예시그룹"}
+    ]
+    # 계열회사 키 = 법인등록번호 13자리. 해외 등록번호 형식은 추측하지 않고 건너뛴다
+    affiliates = [f for f in fields if f.get("type") == "Organization" and f.get("jurir_no")]
+    assert affiliates == [
+        {"type": "Organization", "ext_id": "1101110000001", "name": "예시전자(주)", "jurir_no": "1101110000001"},
+        {"type": "Organization", "ext_id": "1101110000002", "name": "예시물산(주)", "jurir_no": "1101110000002"},
+    ]
+    members = [f for f in fields if f.get("rel_type") == "MEMBER_OF_GROUP"]
+    assert [m["from_keys"]["ext_id"] for m in members] == ["00100000", "1101110000001", "1101110000002"]
+    assert all(m["to_keys"] == {"ext_id": "예시그룹"} and m["as_of"] == "20261113" for m in members)
+
+
+def test_periodic_report_without_group_emits_no_membership(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml").read_text(encoding="utf-8").replace(">(주)예시그룹<", ">-<")
+    fields = _a003_fields(artifacts, xml)
+    assert not any(f.get("type") == "BusinessGroup" or f.get("rel_type") == "MEMBER_OF_GROUP" for f in fields)
+
+
+def test_periodic_report_current_period_auditor(artifacts: Mapping[str, Any]) -> None:
+    fields = _a003_fields(artifacts)
+    # 감사인·기업집단 키 = 정규화 이름(공백·법인격·끝 괄호 주석 제거), name은 원문
+    assert [f for f in fields if f.get("type") == "Organization" and f["ext_id"].endswith("회계법인")] == [
+        {"type": "Organization", "ext_id": "가나회계법인", "name": "가나 회계법인(*1)"}
+    ]
+    assert [f for f in fields if f.get("rel_type") == "AUDITED_BY"] == [
+        {
+            "rel_type": "AUDITED_BY",
+            "from_type": "Organization",
+            "to_type": "Organization",
+            "from_keys": {"ext_id": "00100000"},
+            "to_keys": {"ext_id": "가나회계법인"},
+            "fiscal_year": "제12기 3분기(당분기)",
+            "opinion": "적정의견",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "norm"),
+    [
+        ("삼정 회계법인", "삼정회계법인"),
+        ("대주회계법인(*1)", "대주회계법인"),
+        ("대성회계법인(구, 대성삼경회계법인)", "대성회계법인"),
+        ("(주)씨티씨바이오(110111-1227077)", "씨티씨바이오"),
+        ("에스브이인베스트먼트(주)(107-86-77065)", "에스브이인베스트먼트"),
+        ("㈜농심", "농심"),
+        ("신성통상 주식회사", "신성통상"),
+        ("KPMG MALAYSIA", "kpmgmalaysia"),
+    ],
+)
+def test_norm_org_name(raw: str, norm: str) -> None:
+    from pipeline.opendart.doc_mapping import normalize_org_name
+
+    assert normalize_org_name(raw) == norm
+
+
+D001_ROW = {
+    "corp_code": "00100000",
+    "corp_name": "예시전자",
+    "report_nm": "주식등의대량보유상황보고서(일반)",
+    "rcept_no": "20261217000598",
+    "rcept_dt": "20261217",
+}
+
+
+def _d001_fields(artifacts: Mapping[str, Any], xml: str | None = None, acode: str = "00636") -> list[dict[str, Any]]:
+    xml = xml or (ROOT / "pipeline/tests/fixtures/opendart/d001_00636.xml").read_text(encoding="utf-8")
+    xml = xml.replace('ACODE="00636"', f'ACODE="{acode}"')
+    spec = artifacts["document_mappings"]["documents"][acode]
+    rows = apply_document_mapping(spec, parse_filing(xml), D001_ROW, schema=artifacts["extract_schema"])
+    return [r["fields"] for r in rows]
+
+
+def _edge(fields: list[dict[str, Any]], rel: str) -> list[tuple[str, str, dict[str, Any]]]:
+    out = []
+    for f in fields:
+        if f.get("rel_type") == rel:
+            props = {k: v for k, v in f.items() if k not in ("rel_type", "from_type", "to_type", "from_keys", "to_keys")}
+            out.append((f["from_keys"]["ext_id"], f["to_keys"]["ext_id"], props))
+    return out
+
+
+@pytest.mark.parametrize("acode", ["00636", "00637"])
+def test_d001_person_reporter_and_special_relations(artifacts: Mapping[str, Any], acode: str) -> None:
+    fields = _d001_fields(artifacts, acode=acode)
+    assert [f for f in fields if f.get("type") == "Person"] == [
+        {"type": "Person", "ext_id": "00100000:홍길동:196802", "name": "홍길동", "birth_ym": "196802"},
+        {"type": "Person", "ext_id": "00100000:홍아들:199501", "name": "홍아들", "birth_ym": "199501"},
+    ]
+    assert {"type": "Organization", "ext_id": "I:101-87-04843", "name": "(주)예시홀딩스", "bizr_no": "1018704843"} in fields
+    # 수량·비율은 puppy major_stock 정본 → 관계·사유만
+    assert _edge(fields, "PERSON_HOLDS_STAKE") == [
+        ("00100000:홍길동:196802", "00100000", {"as_of": "20261217", "reason": "유상증자납입", "canonical_source": "D001"}),
+        ("00100000:홍아들:199501", "00100000", {"holder_role": "특별관계자", "as_of": "20261217", "canonical_source": "D001"}),
+    ]
+    assert _edge(fields, "HOLDS_STAKE") == [
+        ("I:101-87-04843", "00100000", {"holder_role": "특별관계자", "as_of": "20261217", "canonical_source": "D001"}),
+    ]
+    assert _edge(fields, "RELATED_PERSON") == [("00100000:홍길동:196802", "00100000:홍아들:199501", {"relation": "친인척"})]
+
+
+def test_d001_corporate_reporter(artifacts: Mapping[str, Any]) -> None:
+    xml = (
+        (ROOT / "pipeline/tests/fixtures/opendart/d001_00636.xml")
+        .read_text(encoding="utf-8")
+        .replace('AUNIT="CRP_TP" AUNITVALUE="D">개인(국내)', 'AUNIT="CRP_TP" AUNITVALUE="C">민법상 조합')
+        .replace(">홍길동<", ">에스엔디코1호조합<")
+        .replace(">680228<", ">565-80-04067<")
+    )
+    fields = _d001_fields(artifacts, xml)
+    assert {"type": "Organization", "ext_id": "C:565-80-04067", "name": "에스엔디코1호조합", "bizr_no": "5658004067"} in fields
+    assert ("C:565-80-04067", "00100000", {"as_of": "20261217", "reason": "유상증자납입", "canonical_source": "D001"}) in _edge(
+        fields, "HOLDS_STAKE"
+    )
+    assert not any(f.get("ext_id", "").startswith("00100000:에스엔디코") for f in fields)
+    assert _edge(fields, "RELATED_PERSON") == []
+
+
+def test_merger_decision_event_and_counterparty(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/b001_11344.xml").read_text(encoding="utf-8")
+    spec = artifacts["document_mappings"]["documents"]["11344"]
+    row = {**A003_ROW, "report_nm": "주요사항보고서(회사합병결정)", "rcept_no": "20261021000001", "rcept_dt": "20261021"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"])]
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": "합병|00100000|20261231", "name": "회사합병", "kind": "합병", "event_date": "20261231"}
+    ]
+    # 존속·소멸 구분 코드가 없어(합병방법은 서술) 방향(ABSORBED_BY)은 만들지 않는다. 상대 회사 키 = 정규화 이름
+    assert {"type": "Organization", "ext_id": "예시물산", "name": "예시물산(주)"} in fields
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [
+        ("00100000", "합병|00100000|20261231", {"role": "보고자"}),
+        ("예시물산", "합병|00100000|20261231", {"role": "합병상대"}),
+    ]
+    assert _edge(fields, "DISCLOSES") == [("20261021000001", "합병|00100000|20261231", {})]
+    assert not _edge(fields, "ABSORBED_BY")
+
+
+F001_XML = (ROOT / "pipeline/tests/fixtures/opendart/f001_00760.xml").read_text(encoding="utf-8")
+
+
+def test_parse_filing_reads_summary_extraction_codes() -> None:
+    filing = parse_filing(F001_XML)
+    assert filing.first("AUDIT_CIK") == ("00260116", "00260116")
+    assert filing.first("SUB_PERIODTO") == ("20260630", "2026년 06월 30일")
+
+
+def test_audit_report_auditor_by_corp_code(artifacts: Mapping[str, Any]) -> None:
+    spec = artifacts["document_mappings"]["documents"]["00760"]
+    row = {**A003_ROW, "report_nm": "감사보고서 (2026.06)", "rcept_no": "20261216000456", "rcept_dt": "20261216"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(F001_XML), row, schema=artifacts["extract_schema"])]
+    assert {"type": "Organization", "ext_id": "00100000", "name": "예시전자", "jurir_no": "1101110000001"} in fields
+    assert {"type": "Organization", "ext_id": "00260116"} in fields
+    # 의견 코드는 100000000000(=적정)만 확인됨 → 원값 보존
+    assert _edge(fields, "AUDITED_BY") == [
+        ("00100000", "00260116", {"fiscal_year": "20250701-20260630", "opinion": "100000000000"})
+    ]
+    assert _edge(fields, "FILED_BY") == [("20261216000456", "00100000", {"form": "감사보고서 (2026.06)"})]
+
+
+J004_XML = (ROOT / "pipeline/tests/fixtures/opendart/j004_80621.xml").read_text(encoding="utf-8")
+J004_ROW = {**A003_ROW, "report_nm": "[기재정정]기업집단현황공시", "rcept_no": "20261202000001", "rcept_dt": "20261202"}
+J004_SPEC = {
+    "labels": {"J4_BG_NM": "기업집단명"},
+    "tables": [
+        {
+            "section": "D-0-6-14-0",
+            "header": ["채무보증 받은 자", "채권자"],
+            "columns": {"J4_TO": "채무보증 받은 자#2", "J4_CRED": "채권자", "J4_AMT": "채무보증금액", "J4_PERIOD": "채무보증기간"},
+            "skip": ["소 계", "해당사항 없음"],
+            "amount_unit": {"columns": ["J4_AMT"], "units": {"백만원": 1000000, "천원": 1000}},
+        }
+    ],
+    "emit": [],
+}
+
+
+def _virtual(spec: Mapping[str, Any], xml: str = J004_XML) -> list[dict[str, tuple[str, str]]]:
+    from pipeline.opendart.doc_mapping import virtual_rows
+
+    return virtual_rows(spec, parse_filing(xml))
+
+
+def test_virtual_rows_label_and_expanded_table() -> None:
+    rows = _virtual(J004_SPEC)
+    assert rows[0] == {"J4_BG_NM": ("가나", "가나")}
+    # 정정 전(CORRECTION) 표·소계 행 제외, ROWSPAN/COLSPAN 펼침, 단위 백만원 → 원
+    assert [{k: v[0] for k, v in r.items()} for r in rows[1:]] == [
+        {"J4_TO": "GANA USA Corporation", "J4_CRED": "다라은행", "J4_AMT": "6683000000", "J4_PERIOD": "2026.03.25~2027.08.21"},
+        {"J4_TO": "GANA India Ltd.", "J4_CRED": "마바은행", "J4_AMT": "50369000000", "J4_PERIOD": "2026.03.25~2027.03.25"},
+    ]
+
+
+def test_virtual_rows_without_section_reads_correction_table_too() -> None:
+    spec = {**J004_SPEC, "tables": [{**J004_SPEC["tables"][0], "section": None}]}
+    assert len(_virtual(spec)) == 1 + 3
+
+
+def test_virtual_rows_unknown_or_mixed_unit_gives_null_amount() -> None:
+    rows = _virtual(J004_SPEC, J004_XML.replace("단위 : 백만원)</TD></TR></TBODY></TABLE>\n<TABLE>\n<THEAD><TR>\n<TH COLSPAN", "단위 : 천USD)</TD></TR></TBODY></TABLE>\n<TABLE>\n<THEAD><TR>\n<TH COLSPAN"))
+    assert [r["J4_AMT"] for r in rows[1:]] == [("", ""), ("", "")]
+
+
+def test_j004_group_membership_and_guarantees(artifacts: Mapping[str, Any]) -> None:
+    spec = artifacts["document_mappings"]["documents"]["80621"]
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(J004_XML), J004_ROW, schema=artifacts["extract_schema"])]
+    assert {"type": "BusinessGroup", "ext_id": "가나", "name": "가나"} in fields
+    assert _edge(fields, "MEMBER_OF_GROUP") == [("00999999", "가나", {"as_of": "20261202"})]
+    ev1 = "채무보증|00999999|ganausacorporation|다라은행|2026.03.25~2027.08.21"
+    ev2 = "채무보증|00999999|ganaindialtd|마바은행|2026.03.25~2027.03.25"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": ev1, "name": "채무보증", "kind": "채무보증", "amount": 6683000000.0},
+        {"type": "CorporateEvent", "ext_id": ev2, "name": "채무보증", "kind": "채무보증", "amount": 50369000000.0},
+    ]
+    assert sorted(_edge(fields, "ORG_PARTICIPATES_IN")) == sorted(
+        [
+            ("00999999", ev1, {"role": "보증인"}),
+            ("ganausacorporation", ev1, {"role": "피보증인"}),
+            ("다라은행", ev1, {"role": "채권자"}),
+            ("00999999", ev2, {"role": "보증인"}),
+            ("ganaindialtd", ev2, {"role": "피보증인"}),
+            ("마바은행", ev2, {"role": "채권자"}),
+        ]
+    )
+    assert _edge(fields, "DISCLOSES") == [("20261202000001", ev1, {}), ("20261202000001", ev2, {})]

@@ -83,6 +83,158 @@ mappings:
             holder_role: "${text.MAIN_SH}"
             as_of: "${val.RPT_REF_DT}"
             canonical_source: D002
+    "00636": &bulk_holding   # 주식등의 대량보유상황보고서 일반 (D001). 00637 약식과 공유. 수량·비율·보유목적은 puppy major_stock 정본 → 관계·사유만
+      title: 주식등 대량보유 보고
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}", stock_code: "${val.CRP_CD}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        # 보고자 구분 CRP_TP: D 개인(국내) · F 개인(외국) / I 국내법인 · K 금융기관 · O 외국법인 · Y 연기금 · C 민법상 조합 · W 법령상 조합 · N 기타단체
+        - as: reporter_person
+          when: {CRP_TP: [D, F]}
+          entity: Person
+          set: {ext_id: "${doc.corp_code}:${val.IFR_NM}:${ym.IFR_ID}", name: "${val.IFR_NM}", birth_ym: "${ym.IFR_ID}"}
+        - when: {CRP_TP: [D, F]}
+          relationship: PERSON_HOLDS_STAKE
+          from: reporter_person
+          to: org
+          set: &bulk_reporter_stake {as_of: "${val.RPT_REF_DT}", reason: "${text.SUM_CHN_RWN}", canonical_source: D001}
+        - as: reporter_org
+          when: {CRP_TP: [I, K, O, Y, C, W, N]}
+          entity: Organization
+          set: {ext_id: "${val.CRP_TP}:${val.IFR_ID}", name: "${val.IFR_NM}", bizr_no: "${bizr.IFR_ID}"}
+        - {when: {CRP_TP: [I, K, O, Y, C, W, N]}, relationship: HOLDS_STAKE, from: reporter_org, to: org, set: *bulk_reporter_stake}
+        # 특별관계자 표(SPC_TP 행). IFR_RLT = 보고자와의 관계
+        - as: related_person
+          each: SPC_TP
+          when: {SPC_TP: [D, F]}
+          entity: Person
+          set: {ext_id: "${doc.corp_code}:${val.SPC_NM}:${ym.SPC_ID2}", name: "${val.SPC_NM}", birth_ym: "${ym.SPC_ID2}"}
+        - each: SPC_TP
+          when: {SPC_TP: [D, F]}
+          relationship: PERSON_HOLDS_STAKE
+          from: related_person
+          to: org
+          set: &bulk_related_stake {holder_role: 특별관계자, as_of: "${val.RPT_REF_DT}", canonical_source: D001}
+        - {each: SPC_TP, when: {SPC_TP: [D, F]}, relationship: RELATED_PERSON, from: reporter_person, to: related_person, set: {relation: "${text.IFR_RLT}"}}
+        - as: related_org
+          each: SPC_TP
+          when: {SPC_TP: [I, K, O, Y, C, W, N]}
+          entity: Organization
+          set: {ext_id: "${val.SPC_TP}:${val.SPC_ID2}", name: "${val.SPC_NM}", bizr_no: "${bizr.SPC_ID2}"}
+        - {each: SPC_TP, when: {SPC_TP: [I, K, O, Y, C, W, N]}, relationship: HOLDS_STAKE, from: related_org, to: org, set: *bulk_related_stake}
+    "00637": *bulk_holding   # 주식등의 대량보유상황보고서 약식 (D001)
+    "00760": &audit_report   # 감사보고서 (F001). 00761 연결감사보고서와 공유. 문서 머리 SUMMARY/EXTRACTION 코드
+      title: 감사보고서
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}", jurir_no: "${jurir.CRP_RGS_NO}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        # 감사인 키 = 감사법인 고유번호(AUDIT_CIK). 의견 SUPV_OPIN은 100000000000(=적정)만 확인 → 원값 보존
+        - {as: auditor, entity: Organization, set: {ext_id: "${val.AUDIT_CIK}"}}
+        - relationship: AUDITED_BY
+          from: org
+          to: auditor
+          set: {fiscal_year: "${val.PERIODFROM}-${val.PERIODTO}", opinion: "${val.SUPV_OPIN}"}
+    "00761": *audit_report   # 연결감사보고서 (F002)
+    "11011": &periodic_report   # 사업보고서 (A001). 11012 반기(A002)·11013 분기(A003)와 공유
+      title: 정기보고서 임원·계열·감사인
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        # SH5_NM_T는 주주표(D-0-7-0-0)에도 있으므로 임원표에만 있는 SH5_LEV 행을 고른다
+        - as: officer
+          each: SH5_LEV
+          entity: Person
+          set:
+            ext_id: "${doc.corp_code}:${val.SH5_NM_T}:${val.SH5_BIH}"
+            name: "${val.SH5_NM_T}"
+            birth_ym: "${val.SH5_BIH}"
+            sex: "${text.SH5_SEX}"
+        # 등기(SH5_REG_DRCT 2 미등기 · 3 사내 · 4 사외 · 5 기타비상무 · 6 감사 · 8 집행임원(상법 §317 등기) · 9 독립) × 상근(SH5_FUL 1·2). 미관측 코드는 엣지를 만들지 않는다
+        - &officer_edge
+          each: SH5_LEV
+          when: {SH5_REG_DRCT: ["3", "4", "5", "6", "8", "9"], SH5_FUL: "1"}
+          relationship: OFFICER_OF
+          from: officer
+          to: org
+          set: &officer_set
+            position: "${val.SH5_LEV}"
+            registered: "Y"
+            full_time: "Y"
+            term_end: "${val.SH5_FIH}"
+            status: 현직
+            source: "${doc.acode}"
+        - <<: *officer_edge
+          when: {SH5_REG_DRCT: ["3", "4", "5", "6", "8", "9"], SH5_FUL: "2"}
+          set: {<<: *officer_set, full_time: "N"}
+        - <<: *officer_edge
+          when: {SH5_REG_DRCT: "2", SH5_FUL: "1"}
+          set: {<<: *officer_set, registered: "N"}
+        - <<: *officer_edge
+          when: {SH5_REG_DRCT: "2", SH5_FUL: "2"}
+          set: {<<: *officer_set, registered: "N", full_time: "N"}
+        # 계열회사 현황 D-0-9-0-0 · 상세 TTL_APPENDIX. BG_NM이 '-'면 그룹·소속 엣지 없음
+        # 계열회사 키 = 법인등록번호 13자리(ontology: corp_code > 법인등록번호). 해외 등록번호는 건너뜀. 보고 회사 자신도 목록에 있어 corp_code 노드와는 ER(H4)에서 합친다
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.BG_NM}", name: "${val.BG_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        - as: listed_affiliate
+          each: LST_NM
+          entity: Organization
+          set: {ext_id: "${jurir.LST_BNUM}", name: "${val.LST_NM}", jurir_no: "${jurir.LST_BNUM}"}
+        - {each: LST_NM, relationship: MEMBER_OF_GROUP, from: listed_affiliate, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        - as: unlisted_affiliate
+          each: ULST_NM
+          entity: Organization
+          set: {ext_id: "${jurir.ULST_BNUM}", name: "${val.ULST_NM}", jurir_no: "${jurir.ULST_BNUM}"}
+        - {each: ULST_NM, relationship: MEMBER_OF_GROUP, from: unlisted_affiliate, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        # 감사인 D-0-5-1-0: 당기(OPN_*1) 별도(_A)만. 감사인·기업집단 키 = 정규화 이름(법인등록번호 없음)
+        - {as: auditor, entity: Organization, set: {ext_id: "${norm.OPN_AUR1_A}", name: "${val.OPN_AUR1_A}"}}
+        - relationship: AUDITED_BY
+          from: org
+          to: auditor
+          set: {fiscal_year: "${val.OPN_YEAR1}", opinion: "${text.OPN_CMT1_A}"}
+    "11012": *periodic_report   # 반기보고서 (A002)
+    "11013": *periodic_report   # 분기보고서 (A003)
+    "11344":    # 주요사항보고서(회사합병 결정) (B001). 존속·소멸은 서술(MGR_MTH)에만 있어 ABSORBED_BY·존속/소멸 role은 LLM(H3)으로 미룸
+      title: 회사합병 결정
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - as: event
+          entity: CorporateEvent
+          set: {ext_id: "합병|${doc.corp_code}|${val.MGR_DT}", name: 회사합병, kind: 합병, event_date: "${val.MGR_DT}"}
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        # 상대 회사 키 = 정규화 이름(고유번호·법인등록번호 코드 없음)
+        - {as: counterparty, entity: Organization, set: {ext_id: "${norm.OTH_INC}", name: "${val.OTH_INC}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 합병상대}}
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:
@@ -143,3 +295,43 @@ mappings:
             status: 현직
             source: "12020"
         - {each: ELC_NM, relationship: PERSON_PARTICIPATES_IN, from: elected, to: event, set: {role: 선임}}
+    "80621":    # 기업집단현황공시(개별회사용) (J004). 셀 코드 없음 → 라벨·표 머리글을 가상 코드 J4_*로 (H2). 채무잔액은 온톨로지 속성 없음
+      title: 기업집단현황 계열사간 채무보증
+      labels: {J4_BG_NM: 기업집단명}
+      tables:
+        - &j004_guarantee    # 나. 제한 외 채무보증: 보증한 회사·받은 자가 [구분|이름] 2칸
+          section: D-0-6-14-0
+          header: [채무보증 받은 자, 채권자, 채무보증금액]
+          columns: {J4_TO: "채무보증 받은 자#2", J4_CRED: 채권자, J4_AMT: 채무보증금액, J4_PERIOD: 채무보증기간}
+          skip: [소 계, 합 계, 해당사항 없음]
+          amount_unit: {columns: [J4_AMT], units: {백만원: 1000000, 천원: 1000, 원: 1}}
+        - <<: *j004_guarantee    # 가. 공정거래법상 제한 채무보증: 1칸 머리글
+          header: [채무보증 받은국내계열회사, 금융기관, 채무보증금액]
+          columns: {J4_TO: 채무보증 받은국내계열회사, J4_CRED: 금융기관, J4_AMT: 채무보증금액, J4_PERIOD: 채무보증기간}
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.J4_BG_NM}", name: "${val.J4_BG_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        # 보증인 = 작성회사(개별회사용 '소속회사'). 피보증인·채권자 키 = 정규화 이름
+        - as: guarantee
+          each: J4_TO
+          entity: CorporateEvent
+          set:
+            ext_id: "채무보증|${doc.corp_code}|${norm.J4_TO}|${norm.J4_CRED}|${val.J4_PERIOD}"
+            name: 채무보증
+            kind: 채무보증
+            amount: "${val.J4_AMT}"
+        - {each: J4_TO, relationship: DISCLOSES, from: filing, to: guarantee}
+        - {each: J4_TO, relationship: ORG_PARTICIPATES_IN, from: org, to: guarantee, set: {role: 보증인}}
+        - {as: guaranteed, each: J4_TO, entity: Organization, set: {ext_id: "${norm.J4_TO}", name: "${val.J4_TO}"}}
+        - {each: J4_TO, relationship: ORG_PARTICIPATES_IN, from: guaranteed, to: guarantee, set: {role: 피보증인}}
+        - {as: creditor, each: J4_TO, entity: Organization, set: {ext_id: "${norm.J4_CRED}", name: "${val.J4_CRED}"}}
+        - {each: J4_TO, relationship: ORG_PARTICIPATES_IN, from: creditor, to: guarantee, set: {role: 채권자}}

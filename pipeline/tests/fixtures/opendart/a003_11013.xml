@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+  <DOCUMENT-NAME ACODE="11013">분기보고서</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00100000">예시전자(주)</COMPANY-NAME>
+  <BODY>
+    <SECTION-2 AASSOCNOTE="D-0-5-1-0">
+      <TABLE><TBODY>
+        <TR>
+          <TE ACODE="OPN_YEAR1">제12기 3분기(당분기)</TE>
+          <TE ACODE="OPN_AUR1_A">가나 회계법인(*1)</TE>
+          <TU AUNIT="OPN_CMT1_A" AUNITVALUE="1">적정의견</TU>
+        </TR>
+        <TR>
+          <TE ACODE="OPN_YEAR2">제11기(전기)</TE>
+          <TE ACODE="OPN_AUR2_A">다라회계법인</TE>
+          <TU AUNIT="OPN_CMT2_A" AUNITVALUE="1">적정의견</TU>
+        </TR>
+      </TBODY></TABLE>
+    </SECTION-2>
+    <SECTION-2 AASSOCNOTE="D-0-9-0-0">
+      <TABLE><TBODY>
+        <TR>
+          <TE ACODE="BG_NM">(주)예시그룹</TE>
+          <TE ACODE="LST_COUNT">1</TE>
+          <TE ACODE="ULST_COUNT">2</TE>
+        </TR>
+      </TBODY></TABLE>
+    </SECTION-2>
+    <SECTION-2 AASSOCNOTE="TTL_APPENDIX">
+      <TABLE><TBODY>
+        <TR><TE ACODE="LST_COUNT">1</TE><TE ACODE="LST_NM">예시전자(주)</TE><TE ACODE="LST_BNUM">110111-0000001</TE></TR>
+        <TR><TE ACODE="ULST_COUNT">2</TE><TE ACODE="ULST_NM">예시물산(주)</TE><TE ACODE="ULST_BNUM">1101110000002</TE></TR>
+        <TR><TE ACODE="ULST_NM">Example America Inc.</TE><TE ACODE="ULST_BNUM">99-9999999</TE></TR>
+      </TBODY></TABLE>
+    </SECTION-2>
+    <SECTION-2 AASSOCNOTE="D-0-7-0-0">
+      <TABLE><TBODY>
+        <TR>
+          <TE ACODE="SH5_NM_T">홍길동</TE>
+          <TE ACODE="SH5_RET">본인</TE>
+          <TE ACODE="SH5_END_CNT">1,000</TE>
+        </TR>
+      </TBODY></TABLE>
+    </SECTION-2>
+    <SECTION-2 AASSOCNOTE="D-0-8-1-0">
+      <TABLE><TBODY>
+        <TR>
+          <TE ACODE="SH5_NM_T">홍길동</TE>
+          <TU AUNIT="SH5_SEX" AUNITVALUE="1" ENG="Male">남</TU>
+          <TU AUNIT="SH5_BIH" AUNITVALUE="196201">1962.01</TU>
+          <TE ACODE="SH5_LEV">대표이사</TE>
+          <TU AUNIT="SH5_REG_DRCT" AUNITVALUE="3" ENG="Executive Directors">사내이사</TU>
+          <TU AUNIT="SH5_FUL" AUNITVALUE="1" ENG="Full-time">상근</TU>
+          <TE ACODE="SH5_OBJ">경영총괄</TE>
+          <TE ACODE="SH5_RLTN">본인</TE>
+          <TU AUNIT="SH5_FIH" AUNITVALUE="20280330">2028.03.30</TU>
+        </TR>
+        <TR>
+          <TE ACODE="SH5_NM_T">김예시</TE>
+          <TU AUNIT="SH5_SEX" AUNITVALUE="2" ENG="Female">여</TU>
+          <TU AUNIT="SH5_BIH" AUNITVALUE="197511">1975.11</TU>
+          <TE ACODE="SH5_LEV">상무</TE>
+          <TU AUNIT="SH5_REG_DRCT" AUNITVALUE="2" ENG="Unregistered">미등기</TU>
+          <TU AUNIT="SH5_FUL" AUNITVALUE="2" ENG="Part-time">비상근</TU>
+          <TE ACODE="SH5_OBJ">연구</TE>
+          <TE ACODE="SH5_RLTN">-</TE>
+          <TU AUNIT="SH5_FIH" AUNITVALUE="-">-</TU>
+        </TR>
+      </TBODY></TABLE>
+    </SECTION-2>
+  </BODY>
+</DOCUMENT>

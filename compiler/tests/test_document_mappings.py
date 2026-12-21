@@ -131,6 +131,18 @@ def test_doc_corp_name_interpolation_is_valid() -> None:
     compile_artifacts(ontology, catalog)
 
 
+def test_jurir_interpolation_is_valid() -> None:
+    ontology, catalog = _ctx()
+    catalog["mappings"]["documents"]["12020"]["emit"][0]["set"]["jurir_no"] = "${jurir.ULST_BNUM}"
+    compile_artifacts(ontology, catalog)
+
+
+def test_doc_acode_interpolation_is_valid() -> None:
+    ontology, catalog = _ctx()
+    catalog["mappings"]["documents"]["12020"]["emit"][0]["set"]["name"] = "${doc.acode}"
+    compile_artifacts(ontology, catalog)
+
+
 def test_when_and_ym_bizr_interpolations_are_valid() -> None:
     ontology, catalog = _ctx()
     catalog["mappings"]["documents"]["12020"]["emit"].extend(
@@ -177,3 +189,47 @@ def test_compile_hydra_without_documents_has_no_document_mappings() -> None:
     catalog = load_catalog(HYDRA)
     catalog = {**catalog, "mappings": {"entities": {}, "relationships": {}}}
     assert "document_mappings" not in compile_artifacts(ontology, catalog)
+
+
+_TABLES = {
+    "labels": {"J4_BG_NM": "기업집단명"},
+    "tables": [
+        {
+            "section": "D-0-6-14-0",
+            "header": ["채무보증 받은 자", "채권자"],
+            "columns": {"J4_GIVER": "채무보증한 회사(소속회사)#2", "J4_AMT": "채무보증금액"},
+            "skip": ["소계"],
+            "amount_unit": {"columns": ["J4_AMT"], "units": {"백만원": 1000000}},
+        }
+    ],
+}
+
+
+def test_labels_and_tables_are_valid() -> None:
+    ontology, catalog = _ctx({**_DOC, **deepcopy(_TABLES)})
+    validate_document_mappings(ontology, catalog)
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        (lambda d: d.update({"labels": {"lower": "기업집단명"}}), "labels"),
+        (lambda d: d.update({"labels": {"J4_BG_NM": ""}}), "labels"),
+        (lambda d: d.update({"tables": {}}), "tables"),
+        (lambda d: d["tables"][0].update({"header": []}), "header"),
+        (lambda d: d["tables"][0].update({"columns": {}}), "columns"),
+        (lambda d: d["tables"][0].update({"columns": {"bad": "채권자"}}), "columns"),
+        (lambda d: d["tables"][0].update({"columns": {"J4_AMT": "채권자#0"}}), "columns"),
+        (lambda d: d["tables"][0].update({"skip": "소계"}), "skip"),
+        (lambda d: d["tables"][0]["amount_unit"].update({"columns": ["J4_NOPE"]}), "amount_unit"),
+        (lambda d: d["tables"][0]["amount_unit"].update({"units": {"백만원": "x"}}), "amount_unit"),
+        (lambda d: d["tables"][0].update({"extra": 1}), "tables[0]"),
+    ],
+)
+def test_invalid_labels_and_tables_are_rejected(mutate, needle: str) -> None:
+    doc = {**deepcopy(_DOC), **deepcopy(_TABLES)}
+    mutate(doc)
+    ontology, catalog = _ctx(doc)
+    with pytest.raises(ValueError) as exc:
+        validate_document_mappings(ontology, catalog)
+    assert needle in str(exc.value)

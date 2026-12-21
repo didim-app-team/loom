@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+  <DOCUMENT-NAME ACODE="00636">주식등의 대량보유상황보고서(일반)</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00100000">예시전자(주)</COMPANY-NAME>
+  <BODY>
+    <TABLE><TBODY>
+      <TR><TE ACODE="CRP_NM">예시전자(주)</TE><TE ACODE="CRP_CD">000001</TE></TR>
+      <TR><TU AUNIT="RPT_REF_DT" AUNITVALUE="20261217">2026년 12월 17일</TU></TR>
+      <TR><TU AUNIT="PUR_OWN" AUNITVALUE="01">경영권 영향</TU></TR>
+      <TR><TE ACODE="SUM_CHN_RWN">유상증자납입</TE></TR>
+    </TBODY></TABLE>
+    <TABLE><TBODY>
+      <TR>
+        <TE ACODE="IFR_NM">홍길동</TE>
+        <TU AUNIT="CRP_TP" AUNITVALUE="D">개인(국내)</TU>
+        <TE ACODE="IFR_ID">680228</TE>
+      </TR>
+    </TBODY></TABLE>
+    <TABLE><TBODY>
+      <TR>
+        <TE ACODE="SEQ_NO">1</TE>
+        <TE ACODE="SPC_NM">홍아들</TE>
+        <TU AUNIT="SPC_TP" AUNITVALUE="D">개인(국내)</TU>
+        <TU AUNIT="IFR_RLT" AUNITVALUE="F">친인척</TU>
+        <TE ACODE="SPC_ID2">950101</TE>
+        <TU AUNIT="FLT_CRP_RLT" AUNITVALUE="13">주주</TU>
+      </TR>
+      <TR>
+        <TE ACODE="SEQ_NO">2</TE>
+        <TE ACODE="SPC_NM">(주)예시홀딩스</TE>
+        <TU AUNIT="SPC_TP" AUNITVALUE="I">국내법인</TU>
+        <TU AUNIT="IFR_RLT" AUNITVALUE="C">계열회사</TU>
+        <TE ACODE="SPC_ID2">101-87-04843</TE>
+        <TU AUNIT="FLT_CRP_RLT" AUNITVALUE="10">최대주주</TU>
+      </TR>
+      <TR>
+        <TE ACODE="SEQ_NO">-</TE>
+        <TE ACODE="SPC_NM">-</TE>
+        <TU AUNIT="SPC_TP" AUNITVALUE="-">-</TU>
+        <TE ACODE="SPC_ID2">-</TE>
+      </TR>
+    </TBODY></TABLE>
+  </BODY>
+</DOCUMENT>

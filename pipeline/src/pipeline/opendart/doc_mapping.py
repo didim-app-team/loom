@@ -7,6 +7,7 @@ Shape: ARCHITECTURE §3. Rows use the rule-extract ``fields`` contract
 from __future__ import annotations
 
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Any, Mapping
@@ -21,6 +22,7 @@ class Filing:
     acode: str
     corp_code: str
     _rows: list[dict[str, tuple[str, str]]] = field(default_factory=list)
+    _root: ET.Element | None = None
 
     def first(self, code: str) -> tuple[str, str] | None:
         for cells in self._rows:
@@ -37,18 +39,24 @@ def _cell_text(el: ET.Element) -> str:
 
 
 _BARE_AMP = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)")
-_BARE_LT = re.compile(r"<(?=[^A-Za-z/?!])")
+# 본문에 `<NICE 신용평가 정의>`·`<III. 재무에 관한 사항>` 같은 꺾쇠 텍스트가 있다 → 태그 모양이 아니면 escape
+_BARE_LT = re.compile(
+    r"<(?!/?[A-Za-z][\w.:-]*(?:\s+[A-Za-z_:][\w.:-]*\s*=\s*\"[^\"<]*\")*\s*/?>|[?!])"
+)
+# 영문 번역 속성 ENG 값에 이스케이프 안 된 `"`가 섞인다 → 다음 속성·태그 끝 앞의 `"`까지를 값으로 보고 속성째 버린다
+_ENG_ATTR = re.compile(r'\s+ENG="(?:[^"<>]|"(?!\s+[A-Za-z_:][\w.:-]*\s*=|\s*/?>))*"(?=\s+[A-Za-z_:][\w.:-]*\s*=|\s*/?>)')
 
 
 def parse_filing(xml: str) -> Filing:
-    """Parse filing XML (bare ``&`` and non-tag ``<`` escaped first). Raises ``ET.ParseError`` if still malformed."""
-    sanitized = _BARE_LT.sub("&lt;", _BARE_AMP.sub("&amp;", xml))
+    """Parse filing XML (ENG attrs dropped, bare ``&`` and non-tag ``<`` escaped first). Raises ``ET.ParseError`` if still malformed."""
+    sanitized = _BARE_LT.sub("&lt;", _BARE_AMP.sub("&amp;", _ENG_ATTR.sub("", xml)))
     root = ET.fromstring(sanitized.encode("utf-8"))
     name = root.find(".//DOCUMENT-NAME")
     company = root.find(".//COMPANY-NAME")
     filing = Filing(
         acode=(name.get("ACODE") or "") if name is not None else "",
         corp_code=(company.get("AREGCIK") or "") if company is not None else "",
+        _root=root,
     )
     for tr in root.iter("TR"):
         cells: dict[str, tuple[str, str]] = {}
@@ -61,7 +69,126 @@ def parse_filing(xml: str) -> Filing:
                 cells.setdefault(el.get("AUNIT", ""), (el.get("AUNITVALUE") or text, text))
         if cells:
             filing._rows.append(cells)
+    summary: dict[str, tuple[str, str]] = {}
+    for el in root.iter("EXTRACTION"):
+        if el.get("ACODE"):
+            text = _cell_text(el)
+            summary.setdefault(el.get("ACODE", ""), (text, text))
+    if summary:
+        filing._rows.append(summary)
     return filing
+
+
+def _key(text: str) -> str:
+    return _SPACE.sub("", text)
+
+
+def _grid(trs: list[ET.Element]) -> list[list[str]]:
+    """Rows of cell texts with ROWSPAN/COLSPAN expanded."""
+    pending: dict[int, tuple[int, str]] = {}  # column -> (rows left, text)
+    grid: list[list[str]] = []
+    for tr in trs:
+        row: list[str] = []
+
+        def fill_pending() -> None:
+            while len(row) in pending:
+                left, text = pending[len(row)]
+                row.append(text)
+                if left > 1:
+                    pending[len(row) - 1] = (left - 1, text)
+                else:
+                    del pending[len(row) - 1]
+
+        for cell in tr:
+            if cell.tag not in ("TD", "TH", "TE", "TU"):
+                continue
+            fill_pending()
+            text = _cell_text(cell)
+            rowspan = int(cell.get("ROWSPAN") or 1)
+            for _ in range(int(cell.get("COLSPAN") or 1)):
+                if rowspan > 1:
+                    pending[len(row)] = (rowspan - 1, text)
+                row.append(text)
+        fill_pending()
+        grid.append(row)
+    return grid
+
+
+_UNIT = re.compile(r"단위\s*:\s*([^)\]]+)")
+_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+def _scaled(text: str, factor: float | None) -> str:
+    raw = re.sub(r"[\s,]", "", text)
+    if factor is None or not _NUMBER.fullmatch(raw):
+        return ""
+    value = float(raw) * factor
+    return str(int(value)) if value.is_integer() else str(value)
+
+
+def _section(root: ET.Element, note: str | None) -> ET.Element | None:
+    if not note:
+        return root
+    for el in root.iter():
+        title = el.find("TITLE")
+        if title is not None and title.get("AASSOCNOTE") == note:
+            return el
+    return None
+
+
+def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tuple[str, str]]]:
+    """Code-less form (ARCHITECTURE §4 H2): ``labels`` → one document row, ``tables`` → one row per body row."""
+    root = filing._root
+    if root is None:
+        return []
+    out: list[dict[str, tuple[str, str]]] = []
+    labels = {code: _key(label).rstrip(":") for code, label in (spec.get("labels") or {}).items()}
+    found: dict[str, tuple[str, str]] = {}
+    for tr in root.iter("TR"):
+        texts = _grid([tr])[0]
+        for i, text in enumerate(texts[:-1]):
+            for code, label in labels.items():
+                if code not in found and _key(text).rstrip(":") == label:
+                    found[code] = (texts[i + 1], texts[i + 1])
+    if found:
+        out.append(found)
+
+    for table_spec in spec.get("tables") or []:
+        scope = _section(root, table_spec.get("section"))
+        if scope is None:
+            continue
+        unit = table_spec.get("amount_unit") or {}
+        seen_units = {_key(m.group(1)) for m in _UNIT.finditer("\n".join(scope.itertext()))}
+        factor = (unit.get("units") or {}).get(seen_units.pop()) if len(seen_units) == 1 else None
+        skip = {_key(s) for s in table_spec.get("skip") or []}
+        for table in scope.iter("TABLE"):
+            trs = list(table.iter("TR"))
+            heads = [tr for tr in trs if any(c.tag == "TH" for c in tr)]
+            body = [tr for tr in trs if tr not in heads]
+            if not heads:
+                continue
+            head_grid = _grid(heads)
+            head_texts = {_key(t) for row in head_grid for t in row}
+            if not all(_key(h) in head_texts for h in table_spec["header"]):
+                continue
+            positions: dict[str, int] = {}
+            for code, ref in table_spec["columns"].items():
+                name, _, nth = ref.rpartition("#") if re.search(r"#\d+$", ref) else (ref, "", "1")
+                hits = sorted({c for row in head_grid for c, t in enumerate(row) if _key(t) == _key(name)})
+                if len(hits) >= int(nth):
+                    positions[code] = hits[int(nth) - 1]
+            for row in _grid(body):
+                if any(_key(t) in skip for t in row):
+                    continue
+                cells: dict[str, tuple[str, str]] = {}
+                for code, col in positions.items():
+                    text = row[col] if col < len(row) else ""
+                    if code in (unit.get("columns") or []):
+                        text = _scaled(text, factor)
+                    cells[code] = (text, text)
+                if cells:
+                    out.append(cells)
+    return out
 
 
 def coerce_value(value: Any, type_name: str | None) -> Any:
@@ -88,6 +215,7 @@ def coerce_value(value: Any, type_name: str | None) -> Any:
 _YYYYMM = re.compile(r"^(?:19|20)\d{2}(?:0[1-9]|1[0-2])$")
 _YYMMDD = re.compile(r"^(\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
 _BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
+_JURIR = re.compile(r"^(\d{6})-?(\d{7})$")
 
 
 def _to_birth_ym(text: str) -> str | None:
@@ -106,6 +234,22 @@ def _to_bizr(text: str) -> str | None:
     return "".join(m.groups()) if m else None
 
 
+_LEGAL = re.compile(r"주식회사|유한회사|유한책임회사|합자회사|합명회사|\((?:주|유|재|사|합)\)")
+_TRAILING_NOTE = re.compile(r"\([^()]*\)$")
+_NAME_PUNCT = re.compile(r"[^0-9a-z가-힣]")
+
+
+def normalize_org_name(text: str) -> str | None:
+    """Org key: NFKC (㈜→(주)), legal-form marks and trailing ``(...)`` notes dropped, lowercase, letters/digits only.
+
+    Same base rule as skills/unstructured-ontology-extraction ``er_resolve.normalize_name``.
+    """
+    t = _LEGAL.sub("", re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)))
+    while _TRAILING_NOTE.search(t) and _TRAILING_NOTE.sub("", t):
+        t = _TRAILING_NOTE.sub("", t)
+    return _NAME_PUNCT.sub("", t.lower()) or None
+
+
 def _lookup(ref: str, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str, tuple[str, str]] | None) -> Any:
     kind, _, name = ref.partition(".")
     if kind == "doc":
@@ -120,6 +264,11 @@ def _lookup(ref: str, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str
         return _to_birth_ym(text)
     if kind == "bizr":
         return _to_bizr(text)
+    if kind == "norm":
+        return normalize_org_name(text)
+    if kind == "jurir":
+        m = _JURIR.fullmatch(text)
+        return "".join(m.groups()) if m else None
     return text
 
 
@@ -177,7 +326,10 @@ def apply_document_mapping(
         "corp_name": str(list_row["corp_name"]) if list_row.get("corp_name") else None,
         "report_nm": report_nm,
         "is_correction": "정정" in report_nm,
+        "acode": filing.acode,
     }
+    if spec.get("labels") or spec.get("tables"):
+        filing = Filing(filing.acode, filing.corp_code, filing._rows + virtual_rows(spec, filing), filing._root)
     title = str(spec.get("title") or "")
     out: list[dict[str, Any]] = []
     doc_nodes: dict[str, tuple[str, dict[str, Any]]] = {}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+  <DOCUMENT-NAME ACODE="11344">주요사항보고서(회사합병 결정)</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00100000">예시전자(주)</COMPANY-NAME>
+  <BODY>
+    <TABLE><TBODY>
+      <TR><TD>1. 합병방법</TD><TE ACODE="MGR_MTH">예시전자(주)가 예시물산(주)를 흡수합병</TE></TR>
+      <TR><TD>- 합병형태</TD><TU AUNIT="MGR_FRM" AUNITVALUE="A">소규모합병</TU></TR>
+      <TR><TD>4. 합병비율</TD><TE ACODE="OTH_MGR_RATE">예시전자(주) : 예시물산(주) = 1 : 0</TE></TR>
+      <TR><TD>회사명</TD><TE ACODE="OTH_INC">예시물산(주)</TE></TR>
+      <TR><TD>회사와의 관계</TD><TU AUNIT="OTH_RLT" AUNITVALUE="6">자회사</TU></TR>
+      <TR><TD>합병계약일</TD><TU AUNIT="MGR_CRT" AUNITVALUE="20261102">2026년 11월 02일</TU></TR>
+      <TR><TD>합병기일</TD><TU AUNIT="MGR_DT" AUNITVALUE="20261231">2026년 12월 31일</TU></TR>
+      <TR><TD>14. 이사회결의일(결정일)</TD><TU AUNIT="DRT_RSLT_DT" AUNITVALUE="20261021">2026년 10월 21일</TU></TR>
+    </TBODY></TABLE>
+  </BODY>
+</DOCUMENT>

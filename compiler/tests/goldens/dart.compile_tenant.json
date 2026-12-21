@@ -678,6 +678,1159 @@
             ],
             "title": "임원·주요주주 소유보고"
           },
+          "00636": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}",
+                  "stock_code": "${val.CRP_CD}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "reporter_person",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${ym.IFR_ID}",
+                  "ext_id": "${doc.corp_code}:${val.IFR_NM}:${ym.IFR_ID}",
+                  "name": "${val.IFR_NM}"
+                },
+                "when": {
+                  "CRP_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_person",
+                "relationship": "PERSON_HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "reason": "${text.SUM_CHN_RWN}"
+                },
+                "to": "org",
+                "when": {
+                  "CRP_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "as": "reporter_org",
+                "entity": "Organization",
+                "set": {
+                  "bizr_no": "${bizr.IFR_ID}",
+                  "ext_id": "${val.CRP_TP}:${val.IFR_ID}",
+                  "name": "${val.IFR_NM}"
+                },
+                "when": {
+                  "CRP_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "reason": "${text.SUM_CHN_RWN}"
+                },
+                "to": "org",
+                "when": {
+                  "CRP_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "as": "related_person",
+                "each": "SPC_TP",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${ym.SPC_ID2}",
+                  "ext_id": "${doc.corp_code}:${val.SPC_NM}:${ym.SPC_ID2}",
+                  "name": "${val.SPC_NM}"
+                },
+                "when": {
+                  "SPC_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "each": "SPC_TP",
+                "from": "related_person",
+                "relationship": "PERSON_HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "holder_role": "특별관계자"
+                },
+                "to": "org",
+                "when": {
+                  "SPC_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "each": "SPC_TP",
+                "from": "reporter_person",
+                "relationship": "RELATED_PERSON",
+                "set": {
+                  "relation": "${text.IFR_RLT}"
+                },
+                "to": "related_person",
+                "when": {
+                  "SPC_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "as": "related_org",
+                "each": "SPC_TP",
+                "entity": "Organization",
+                "set": {
+                  "bizr_no": "${bizr.SPC_ID2}",
+                  "ext_id": "${val.SPC_TP}:${val.SPC_ID2}",
+                  "name": "${val.SPC_NM}"
+                },
+                "when": {
+                  "SPC_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "each": "SPC_TP",
+                "from": "related_org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "holder_role": "특별관계자"
+                },
+                "to": "org",
+                "when": {
+                  "SPC_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              }
+            ],
+            "title": "주식등 대량보유 보고"
+          },
+          "00637": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}",
+                  "stock_code": "${val.CRP_CD}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "reporter_person",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${ym.IFR_ID}",
+                  "ext_id": "${doc.corp_code}:${val.IFR_NM}:${ym.IFR_ID}",
+                  "name": "${val.IFR_NM}"
+                },
+                "when": {
+                  "CRP_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_person",
+                "relationship": "PERSON_HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "reason": "${text.SUM_CHN_RWN}"
+                },
+                "to": "org",
+                "when": {
+                  "CRP_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "as": "reporter_org",
+                "entity": "Organization",
+                "set": {
+                  "bizr_no": "${bizr.IFR_ID}",
+                  "ext_id": "${val.CRP_TP}:${val.IFR_ID}",
+                  "name": "${val.IFR_NM}"
+                },
+                "when": {
+                  "CRP_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "from": "reporter_org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "reason": "${text.SUM_CHN_RWN}"
+                },
+                "to": "org",
+                "when": {
+                  "CRP_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "as": "related_person",
+                "each": "SPC_TP",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${ym.SPC_ID2}",
+                  "ext_id": "${doc.corp_code}:${val.SPC_NM}:${ym.SPC_ID2}",
+                  "name": "${val.SPC_NM}"
+                },
+                "when": {
+                  "SPC_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "each": "SPC_TP",
+                "from": "related_person",
+                "relationship": "PERSON_HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "holder_role": "특별관계자"
+                },
+                "to": "org",
+                "when": {
+                  "SPC_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "each": "SPC_TP",
+                "from": "reporter_person",
+                "relationship": "RELATED_PERSON",
+                "set": {
+                  "relation": "${text.IFR_RLT}"
+                },
+                "to": "related_person",
+                "when": {
+                  "SPC_TP": [
+                    "D",
+                    "F"
+                  ]
+                }
+              },
+              {
+                "as": "related_org",
+                "each": "SPC_TP",
+                "entity": "Organization",
+                "set": {
+                  "bizr_no": "${bizr.SPC_ID2}",
+                  "ext_id": "${val.SPC_TP}:${val.SPC_ID2}",
+                  "name": "${val.SPC_NM}"
+                },
+                "when": {
+                  "SPC_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              },
+              {
+                "each": "SPC_TP",
+                "from": "related_org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${val.RPT_REF_DT}",
+                  "canonical_source": "D001",
+                  "holder_role": "특별관계자"
+                },
+                "to": "org",
+                "when": {
+                  "SPC_TP": [
+                    "I",
+                    "K",
+                    "O",
+                    "Y",
+                    "C",
+                    "W",
+                    "N"
+                  ]
+                }
+              }
+            ],
+            "title": "주식등 대량보유 보고"
+          },
+          "00760": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "jurir_no": "${jurir.CRP_RGS_NO}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "auditor",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${val.AUDIT_CIK}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "AUDITED_BY",
+                "set": {
+                  "fiscal_year": "${val.PERIODFROM}-${val.PERIODTO}",
+                  "opinion": "${val.SUPV_OPIN}"
+                },
+                "to": "auditor"
+              }
+            ],
+            "title": "감사보고서"
+          },
+          "00761": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "jurir_no": "${jurir.CRP_RGS_NO}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "auditor",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${val.AUDIT_CIK}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "AUDITED_BY",
+                "set": {
+                  "fiscal_year": "${val.PERIODFROM}-${val.PERIODTO}",
+                  "opinion": "${val.SUPV_OPIN}"
+                },
+                "to": "auditor"
+              }
+            ],
+            "title": "감사보고서"
+          },
+          "11011": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "officer",
+                "each": "SH5_LEV",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${val.SH5_BIH}",
+                  "ext_id": "${doc.corp_code}:${val.SH5_NM_T}:${val.SH5_BIH}",
+                  "name": "${val.SH5_NM_T}",
+                  "sex": "${text.SH5_SEX}"
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "Y",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "Y",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "1",
+                  "SH5_REG_DRCT": [
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "8",
+                    "9"
+                  ]
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "N",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "Y",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "2",
+                  "SH5_REG_DRCT": [
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "8",
+                    "9"
+                  ]
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "Y",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "N",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "1",
+                  "SH5_REG_DRCT": "2"
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "N",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "N",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "2",
+                  "SH5_REG_DRCT": "2"
+                }
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.BG_NM}",
+                  "name": "${val.BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "listed_affiliate",
+                "each": "LST_NM",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${jurir.LST_BNUM}",
+                  "jurir_no": "${jurir.LST_BNUM}",
+                  "name": "${val.LST_NM}"
+                }
+              },
+              {
+                "each": "LST_NM",
+                "from": "listed_affiliate",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "unlisted_affiliate",
+                "each": "ULST_NM",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${jurir.ULST_BNUM}",
+                  "jurir_no": "${jurir.ULST_BNUM}",
+                  "name": "${val.ULST_NM}"
+                }
+              },
+              {
+                "each": "ULST_NM",
+                "from": "unlisted_affiliate",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "auditor",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.OPN_AUR1_A}",
+                  "name": "${val.OPN_AUR1_A}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "AUDITED_BY",
+                "set": {
+                  "fiscal_year": "${val.OPN_YEAR1}",
+                  "opinion": "${text.OPN_CMT1_A}"
+                },
+                "to": "auditor"
+              }
+            ],
+            "title": "정기보고서 임원·계열·감사인"
+          },
+          "11012": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "officer",
+                "each": "SH5_LEV",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${val.SH5_BIH}",
+                  "ext_id": "${doc.corp_code}:${val.SH5_NM_T}:${val.SH5_BIH}",
+                  "name": "${val.SH5_NM_T}",
+                  "sex": "${text.SH5_SEX}"
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "Y",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "Y",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "1",
+                  "SH5_REG_DRCT": [
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "8",
+                    "9"
+                  ]
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "N",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "Y",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "2",
+                  "SH5_REG_DRCT": [
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "8",
+                    "9"
+                  ]
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "Y",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "N",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "1",
+                  "SH5_REG_DRCT": "2"
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "N",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "N",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "2",
+                  "SH5_REG_DRCT": "2"
+                }
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.BG_NM}",
+                  "name": "${val.BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "listed_affiliate",
+                "each": "LST_NM",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${jurir.LST_BNUM}",
+                  "jurir_no": "${jurir.LST_BNUM}",
+                  "name": "${val.LST_NM}"
+                }
+              },
+              {
+                "each": "LST_NM",
+                "from": "listed_affiliate",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "unlisted_affiliate",
+                "each": "ULST_NM",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${jurir.ULST_BNUM}",
+                  "jurir_no": "${jurir.ULST_BNUM}",
+                  "name": "${val.ULST_NM}"
+                }
+              },
+              {
+                "each": "ULST_NM",
+                "from": "unlisted_affiliate",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "auditor",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.OPN_AUR1_A}",
+                  "name": "${val.OPN_AUR1_A}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "AUDITED_BY",
+                "set": {
+                  "fiscal_year": "${val.OPN_YEAR1}",
+                  "opinion": "${text.OPN_CMT1_A}"
+                },
+                "to": "auditor"
+              }
+            ],
+            "title": "정기보고서 임원·계열·감사인"
+          },
+          "11013": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "officer",
+                "each": "SH5_LEV",
+                "entity": "Person",
+                "set": {
+                  "birth_ym": "${val.SH5_BIH}",
+                  "ext_id": "${doc.corp_code}:${val.SH5_NM_T}:${val.SH5_BIH}",
+                  "name": "${val.SH5_NM_T}",
+                  "sex": "${text.SH5_SEX}"
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "Y",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "Y",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "1",
+                  "SH5_REG_DRCT": [
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "8",
+                    "9"
+                  ]
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "N",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "Y",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "2",
+                  "SH5_REG_DRCT": [
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "8",
+                    "9"
+                  ]
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "Y",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "N",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "1",
+                  "SH5_REG_DRCT": "2"
+                }
+              },
+              {
+                "each": "SH5_LEV",
+                "from": "officer",
+                "relationship": "OFFICER_OF",
+                "set": {
+                  "full_time": "N",
+                  "position": "${val.SH5_LEV}",
+                  "registered": "N",
+                  "source": "${doc.acode}",
+                  "status": "현직",
+                  "term_end": "${val.SH5_FIH}"
+                },
+                "to": "org",
+                "when": {
+                  "SH5_FUL": "2",
+                  "SH5_REG_DRCT": "2"
+                }
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.BG_NM}",
+                  "name": "${val.BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "listed_affiliate",
+                "each": "LST_NM",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${jurir.LST_BNUM}",
+                  "jurir_no": "${jurir.LST_BNUM}",
+                  "name": "${val.LST_NM}"
+                }
+              },
+              {
+                "each": "LST_NM",
+                "from": "listed_affiliate",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "unlisted_affiliate",
+                "each": "ULST_NM",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${jurir.ULST_BNUM}",
+                  "jurir_no": "${jurir.ULST_BNUM}",
+                  "name": "${val.ULST_NM}"
+                }
+              },
+              {
+                "each": "ULST_NM",
+                "from": "unlisted_affiliate",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "auditor",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.OPN_AUR1_A}",
+                  "name": "${val.OPN_AUR1_A}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "AUDITED_BY",
+                "set": {
+                  "fiscal_year": "${val.OPN_YEAR1}",
+                  "opinion": "${text.OPN_CMT1_A}"
+                },
+                "to": "auditor"
+              }
+            ],
+            "title": "정기보고서 임원·계열·감사인"
+          },
+          "11344": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "event_date": "${val.MGR_DT}",
+                  "ext_id": "합병|${doc.corp_code}|${val.MGR_DT}",
+                  "kind": "합병",
+                  "name": "회사합병"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.OTH_INC}",
+                  "name": "${val.OTH_INC}"
+                }
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "합병상대"
+                },
+                "to": "event"
+              }
+            ],
+            "title": "회사합병 결정"
+          },
           "12020": {
             "emit": [
               {
@@ -798,6 +1951,178 @@
               }
             ],
             "title": "독립이사 선임·해임·중도퇴임"
+          },
+          "80621": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "group",
+                "entity": "BusinessGroup",
+                "set": {
+                  "ext_id": "${norm.J4_BG_NM}",
+                  "name": "${val.J4_BG_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "MEMBER_OF_GROUP",
+                "set": {
+                  "as_of": "${doc.rcept_dt}"
+                },
+                "to": "group"
+              },
+              {
+                "as": "guarantee",
+                "each": "J4_TO",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.J4_AMT}",
+                  "ext_id": "채무보증|${doc.corp_code}|${norm.J4_TO}|${norm.J4_CRED}|${val.J4_PERIOD}",
+                  "kind": "채무보증",
+                  "name": "채무보증"
+                }
+              },
+              {
+                "each": "J4_TO",
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "guarantee"
+              },
+              {
+                "each": "J4_TO",
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보증인"
+                },
+                "to": "guarantee"
+              },
+              {
+                "as": "guaranteed",
+                "each": "J4_TO",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J4_TO}",
+                  "name": "${val.J4_TO}"
+                }
+              },
+              {
+                "each": "J4_TO",
+                "from": "guaranteed",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "피보증인"
+                },
+                "to": "guarantee"
+              },
+              {
+                "as": "creditor",
+                "each": "J4_TO",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.J4_CRED}",
+                  "name": "${val.J4_CRED}"
+                }
+              },
+              {
+                "each": "J4_TO",
+                "from": "creditor",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "채권자"
+                },
+                "to": "guarantee"
+              }
+            ],
+            "labels": {
+              "J4_BG_NM": "기업집단명"
+            },
+            "tables": [
+              {
+                "amount_unit": {
+                  "columns": [
+                    "J4_AMT"
+                  ],
+                  "units": {
+                    "백만원": 1000000,
+                    "원": 1,
+                    "천원": 1000
+                  }
+                },
+                "columns": {
+                  "J4_AMT": "채무보증금액",
+                  "J4_CRED": "채권자",
+                  "J4_PERIOD": "채무보증기간",
+                  "J4_TO": "채무보증 받은 자#2"
+                },
+                "header": [
+                  "채무보증 받은 자",
+                  "채권자",
+                  "채무보증금액"
+                ],
+                "section": "D-0-6-14-0",
+                "skip": [
+                  "소 계",
+                  "합 계",
+                  "해당사항 없음"
+                ]
+              },
+              {
+                "amount_unit": {
+                  "columns": [
+                    "J4_AMT"
+                  ],
+                  "units": {
+                    "백만원": 1000000,
+                    "원": 1,
+                    "천원": 1000
+                  }
+                },
+                "columns": {
+                  "J4_AMT": "채무보증금액",
+                  "J4_CRED": "금융기관",
+                  "J4_PERIOD": "채무보증기간",
+                  "J4_TO": "채무보증 받은국내계열회사"
+                },
+                "header": [
+                  "채무보증 받은국내계열회사",
+                  "금융기관",
+                  "채무보증금액"
+                ],
+                "section": "D-0-6-14-0",
+                "skip": [
+                  "소 계",
+                  "합 계",
+                  "해당사항 없음"
+                ]
+              }
+            ],
+            "title": "기업집단현황 계열사간 채무보증"
           }
         },
         "ontology_version": "0.4.0",

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT>
+<DOCUMENT-NAME ACODE="80621">기업집단현황공시</DOCUMENT-NAME>
+<COMPANY-NAME AREGCIK="00999999">(주)가나글로벌</COMPANY-NAME>
+<BODY>
+<CORRECTION>
+<TITLE AASSOCNOTE="CORRECTION">정 정 신 고 (보고)</TITLE>
+<TABLE><TBODY><TR><TD>(직전 분기말 기준, 단위 : 천원)</TD></TR></TBODY></TABLE>
+<TABLE>
+<THEAD><TR>
+<TH COLSPAN="2">채무보증한 회사(소속회사)</TH><TH COLSPAN="2">채무보증 받은 자</TH>
+<TH>채권자</TH><TH>채무금액잔액</TH><TH>채무보증금액</TH><TH>채무보증기간</TH>
+</TR></THEAD>
+<TBODY><TR>
+<TD>비금융회사</TD><TD>(주)가나글로벌</TD><TD>기타</TD><TD>정정전 법인</TD>
+<TD>다라은행</TD><TD>1</TD><TD>2</TD><TD>2025.01.01~2026.01.01</TD>
+</TR></TBODY>
+</TABLE>
+</CORRECTION>
+<COVER>
+<TABLE><TBODY>
+<TR><TD>기업집단명 :</TD><TD>가나</TD></TR>
+<TR><TD>담당자 :</TD><TD>홍길동</TD></TR>
+</TBODY></TABLE>
+</COVER>
+<SECTION-2>
+<TITLE AASSOCNOTE="D-0-6-14-0">(14) 계열회사간 채무보증 현황</TITLE>
+<TABLE><TBODY><TR><TD>(직전 분기말 기준, 단위 : 백만원)</TD></TR></TBODY></TABLE>
+<TABLE>
+<THEAD><TR>
+<TH>채무보증한 회사(소속회사)</TH><TH>채무보증 받은국내계열회사</TH><TH>금융기관</TH>
+<TH>여신 잔액</TH><TH>채무보증금액</TH><TH>채무보증기간</TH>
+</TR></THEAD>
+<TBODY><TR><TD COLSPAN="6">해당사항 없음</TD></TR></TBODY>
+</TABLE>
+<TABLE><TBODY><TR><TD>(직전 분기말 기준, 단위 : 백만원)</TD></TR></TBODY></TABLE>
+<TABLE>
+<THEAD><TR>
+<TH COLSPAN="2">채무보증한 회사(소속회사)</TH><TH COLSPAN="2">채무보증 받은 자</TH>
+<TH>채권자</TH><TH>채무금액잔액</TH><TH>채무보증금액</TH><TH>채무보증기간</TH>
+</TR></THEAD>
+<TBODY>
+<TR>
+<TD ROWSPAN="3">비금융회사</TD><TD ROWSPAN="3">(주)가나글로벌</TD><TD ROWSPAN="2">기타</TD>
+<TD>GANA USA Corporation</TD><TD>다라은행</TD><TD>             5,569</TD><TD> 6,683</TD><TD>2026.03.25~2027.08.21</TD>
+</TR>
+<TR>
+<TD>GANA India Ltd.</TD><TD>마바은행</TD><TD>            -</TD><TD>50,369</TD><TD>2026.03.25~2027.03.25</TD>
+</TR>
+<TR>
+<TD COLSPAN="3">소 계</TD><TD>5,569</TD><TD>57,052</TD><TD></TD>
+</TR>
+</TBODY>
+</TABLE>
+<TABLE><TBODY><TR><TD>(직전 분기말 기준, 단위 : 백만원)</TD></TR></TBODY></TABLE>
+<TABLE>
+<THEAD><TR><TH>구 분</TH><TH>보증한 회사(소속회사)</TH><TH>건 수</TH><TH>보증 금액</TH></TR></THEAD>
+<TBODY><TR><TD>이행보증</TD><TD>(주)가나글로벌</TD><TD>7</TD><TD>미정 (*)</TD></TR></TBODY>
+</TABLE>
+</SECTION-2>
+</BODY>
+</DOCUMENT>
