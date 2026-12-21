@@ -459,3 +459,40 @@ mappings:
         - {each: J2_Q, relationship: ORG_PARTICIPATES_IN, from: label_counterparty, to: quarter_event, set: {role: 거래상대방}}
         - {each: J2_Q, relationship: MEMBER_OF_GROUP, from: label_counterparty, to: group, set: {as_of: "${doc.rcept_dt}"}}
     "80703": *j001_goods
+    "80712": &j001_bond    # 특수관계인에 대한 사모사채 발행의결(J001). 조건은 라벨, 인수자는 하단 표(행마다 거래). 금액 = 인수자별 발행권면총액(원)
+      title: 대규모내부거래 사모사채 발행
+      labels:
+        J3_BG_NM: 기업집단명
+        J3_DT: 이사회의결일
+        J3_KEY_DT: [이사회의결일, 공시일자]
+      tables:
+        - header: [발행 대상자명, 회사와의 관계, 발행권면총액 (원)]
+          columns: {J3_CP: 발행 대상자명, J3_REL: 회사와의 관계, J3_AMT: 발행권면총액 (원)}
+          skip: [합계, 합 계]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.J3_BG_NM}", name: "${val.J3_BG_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        - as: event
+          each: J3_CP
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.J3_CP}|${date.J3_KEY_DT}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.J3_DT}"
+            amount: "${val.J3_AMT}"
+        - {each: J3_CP, relationship: DISCLOSES, from: filing, to: event}
+        - {each: J3_CP, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: counterparty, each: J3_CP, entity: Organization, set: {ext_id: "${norm.J3_CP}", name: "${val.J3_CP}"}}
+        - {each: J3_CP, relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 거래상대방}}
+        - {each: J3_CP, relationship: MEMBER_OF_GROUP, from: counterparty, to: group, when: {J3_REL: 계열회사}, set: {as_of: "${doc.rcept_dt}"}}
+    "80710": *j001_bond    # 특수관계인에 대한 전환사채 발행의결 — 같은 구조

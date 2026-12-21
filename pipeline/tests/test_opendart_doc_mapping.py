@@ -834,3 +834,20 @@ def test_label_key_ignores_numbering(raw: str) -> None:
     from pipeline.opendart.doc_mapping import _label_key
 
     assert _label_key(raw) == "거래상대방"
+
+
+@pytest.mark.parametrize("acode", ["80712", "80710"])
+def test_private_bond_issue_per_subscriber(artifacts: Mapping[str, Any], acode: str) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/j001_80712.xml").read_text(encoding="utf-8").replace('ACODE="80712"', f'ACODE="{acode}"')
+    spec = artifacts["document_mappings"]["documents"][acode]
+    row = {**J001_ROW, "rcept_no": "20261116000001", "rcept_dt": "20261116"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"])]
+    kind = "특수관계인에대한사모사채발행의결"
+    ev1, ev2 = f"{kind}|00666666|가나캐피탈|20261112", f"{kind}|00666666|다라투자|20261112"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": ev1, "name": kind, "kind": kind, "event_date": "20261112", "amount": 30000000000.0},
+        {"type": "CorporateEvent", "ext_id": ev2, "name": kind, "kind": kind, "event_date": "20261112", "amount": 10000000000.0},
+    ]
+    assert ("다라투자", ev2, {"role": "거래상대방"}) in _edge(fields, "ORG_PARTICIPATES_IN")
+    # 계열회사인 인수자만 같은 기업집단
+    assert sorted(_edge(fields, "MEMBER_OF_GROUP")) == [("00666666", "가나", {"as_of": "20261116"}), ("가나캐피탈", "가나", {"as_of": "20261116"})]
