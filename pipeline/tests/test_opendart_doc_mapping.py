@@ -507,6 +507,13 @@ def test_periodic_report_current_period_auditor(artifacts: Mapping[str, Any]) ->
         ("㈜농심", "농심"),
         ("신성통상 주식회사", "신성통상"),
         ("KPMG MALAYSIA", "kpmgmalaysia"),
+        ("KCP (엔에이치한국사이버결제 (주)) ※1", "kcp"),
+        ("DB손해보험㈜ 註1)", "db손해보험"),
+        ("주식회사 태림 주1)", "태림"),
+        ("베트남 현지법인(Pinetree Securities Coporation) 주4) 주5)", "베트남현지법인"),
+        ("엔에이치투자증권현대얼터너티브제1호(가칭) 주1)", "엔에이치투자증권현대얼터너티브제1호"),
+        ("(주)리씨엠바이오*2", "리씨엠바이오"),
+        ("SVIC 81호 생산적금융신기술사업투자조합", "svic81호생산적금융신기술사업투자조합"),
     ],
 )
 def test_norm_org_name(raw: str, norm: str) -> None:

@@ -275,17 +275,21 @@ def _to_bizr(text: str) -> str | None:
 
 _LEGAL = re.compile(r"주식회사|유한회사|유한책임회사|합자회사|합명회사|\((?:주|유|재|사|합)\)")
 _TRAILING_NOTE = re.compile(r"\([^()]*\)$")
+_FOOTNOTE = re.compile(r"(?:※\d*|\*+\d*|[주註]\d+\))$")
 _NAME_PUNCT = re.compile(r"[^0-9a-z가-힣]")
 
 
 def normalize_org_name(text: str) -> str | None:
-    """Org key: NFKC (㈜→(주)), legal-form marks and trailing ``(...)`` notes dropped, lowercase, letters/digits only.
+    """Org key: NFKC (㈜→(주)), legal-form marks, trailing ``(...)`` notes and footnote marks dropped, lowercase, letters/digits only.
 
     Same base rule as skills/unstructured-ontology-extraction ``er_resolve.normalize_name``.
     """
     t = _LEGAL.sub("", re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)))
-    while _TRAILING_NOTE.search(t) and _TRAILING_NOTE.sub("", t):
-        t = _TRAILING_NOTE.sub("", t)
+    prev = None
+    while prev != t:
+        prev = t
+        for mark in (_FOOTNOTE, _TRAILING_NOTE):
+            t = mark.sub("", t) or t
     return _NAME_PUNCT.sub("", t.lower()) or None
 
 
