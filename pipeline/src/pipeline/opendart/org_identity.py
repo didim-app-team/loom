@@ -1,0 +1,132 @@
+"""Organization 키 통일 (H4-2): 서식마다 다른 ``ext_id`` 종류를 회사개황으로 ``corp_code``에 맞춘다.
+
+우선순위 ``jurir_no`` → ``bizr_no`` → 키 자체 → 정규화 이름. 한 ``corp_code``로만 풀릴 때만 치환하고,
+이름이 둘 이상을 가리키거나 모르면 그대로 둔다(ER 보류·모델 보조 대상).
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from pipeline.opendart.doc_mapping import normalize_org_name
+
+_CORP_CODE = re.compile(r"^\d{8}$")
+_JURIR = re.compile(r"^\d{13}$")
+_TYPED_BIZR = re.compile(r"^[A-Z]:(\d{3})-?(\d{2})-?(\d{5})$")
+_BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
+
+
+def _digits(match: re.Match[str] | None) -> str | None:
+    return "".join(match.groups()) if match else None
+
+
+class OrgIdentityIndex:
+    def __init__(self) -> None:
+        self.corp_codes: set[str] = set()
+        self._jurir: dict[str, set[str]] = defaultdict(set)
+        self._bizr: dict[str, set[str]] = defaultdict(set)
+        self._name: dict[str, set[str]] = defaultdict(set)
+
+    @classmethod
+    def from_companies(cls, companies: Iterable[Mapping[str, Any]]) -> OrgIdentityIndex:
+        idx = cls()
+        for c in companies:
+            code = str(c.get("corp_code") or "")
+            if not _CORP_CODE.fullmatch(code):
+                continue
+            idx.corp_codes.add(code)
+            if _JURIR.fullmatch(str(c.get("jurir_no") or "")):
+                idx._jurir[str(c["jurir_no"])].add(code)
+            bizr = _digits(_BIZR.fullmatch(str(c.get("bizr_no") or "")))
+            if bizr:
+                idx._bizr[bizr].add(code)
+            for field in ("corp_name", "stock_name"):
+                name = normalize_org_name(str(c.get(field) or ""))
+                if name:
+                    idx._name[name].add(code)
+        return idx
+
+    @classmethod
+    def from_company_dir(cls, directory: Path) -> OrgIdentityIndex:
+        def rows() -> Iterable[Mapping[str, Any]]:
+            for path in sorted(directory.glob("*.json")):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and data.get("status") == "000":
+                    yield data
+
+        return cls.from_companies(rows())
+
+    def resolve(self, ext_id: str, props: Mapping[str, Any] | None = None) -> tuple[str, str]:
+        """(canonical ext_id, status) — status: resolved | unchanged | ambiguous | unknown."""
+        props = props or {}
+        bizr_prop = _digits(_BIZR.fullmatch(str(props.get("bizr_no") or "")))
+        steps: list[tuple[dict[str, set[str]], str | None]] = [
+            (self._jurir, str(props.get("jurir_no") or "")),
+            (self._bizr, bizr_prop),
+            (self._jurir, ext_id if _JURIR.fullmatch(ext_id) else None),
+            (self._bizr, _digits(_TYPED_BIZR.fullmatch(ext_id))),
+        ]
+        for table, key in steps:
+            found = table.get(key) if key else None
+            if found and len(found) == 1:
+                code = next(iter(found))
+                return code, "unchanged" if code == ext_id else "resolved"
+        if _CORP_CODE.fullmatch(ext_id) and ext_id in self.corp_codes:
+            return ext_id, "unchanged"
+        if _JURIR.fullmatch(ext_id) or _TYPED_BIZR.fullmatch(ext_id) or _CORP_CODE.fullmatch(ext_id):
+            return ext_id, "unknown"
+        by_name = self._name.get(normalize_org_name(ext_id) or "")
+        if by_name:
+            if len(by_name) == 1:
+                return next(iter(by_name)), "resolved"
+            return ext_id, "ambiguous"
+        return ext_id, "unknown"
+
+
+def canonicalize_rows(
+    rows: Sequence[Mapping[str, Any]], index: OrgIdentityIndex
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Rewrite Organization ``ext_id`` and relationship endpoints. Stats count entity rows only."""
+    out = [copy.deepcopy(dict(r)) for r in rows]
+    stats = {"resolved": 0, "unchanged": 0, "ambiguous": 0, "unknown": 0}
+    cache: dict[str, str] = {}
+    for row in out:
+        f = row.get("fields") or {}
+        if f.get("type") == "Organization" and f.get("ext_id"):
+            new, status = index.resolve(str(f["ext_id"]), f)
+            stats[status] += 1
+            cache[str(f["ext_id"])] = new
+            f["ext_id"] = new
+    for row in out:
+        f = row.get("fields") or {}
+        if not f.get("rel_type"):
+            continue
+        for end in ("from", "to"):
+            if f.get(f"{end}_type") == "Organization":
+                old = str(f[f"{end}_keys"]["ext_id"])
+                new = cache.get(old) or index.resolve(old)[0]
+                f[f"{end}_keys"] = {**f[f"{end}_keys"], "ext_id": new}
+    return out, stats
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Organization ext_id → corp_code (ingest JSONL in/out)")
+    ap.add_argument("--ingest", type=Path, required=True)
+    ap.add_argument("--company-dir", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    args = ap.parse_args(argv)
+    rows = [json.loads(line) for line in args.ingest.read_text(encoding="utf-8").splitlines() if line.strip()]
+    out, stats = canonicalize_rows(rows, OrgIdentityIndex.from_company_dir(args.company_dir))
+    args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out), encoding="utf-8")
+    print(json.dumps(stats))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

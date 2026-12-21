@@ -119,6 +119,8 @@ flowchart TD
 | hard conflict / 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
 | 낮음 / 수동 거절 | Rejected | **`loom.rejected`** (그래프 Active 미반영) |
 
+**적재 전 식별자 통일 (H4-2, dart 전용 `pipeline.opendart.org_identity`):** Organization `ext_id`가 서식마다 `corp_code`·법인등록번호(13자리)·`<구분>:<사업자번호>`·정규화 이름으로 갈려 같은 회사가 다른 노드가 되므로, 적재 전 ingest 행(엔티티 `ext_id`·관계 끝점)을 회사개황(`corp_code`↔`jurir_no`↔`bizr_no`↔이름)으로 `corp_code`로 치환한다. 우선순위 `jurir_no` → `bizr_no` → 키 자체 → 정규화 이름이고, 한 `corp_code`로만 풀릴 때만 치환하며 이름이 둘 이상을 가리키면 그대로 둔다(ER 보류·모델 보조 대상).
+
 ## 임베딩·Postgres 파생 인덱스 — Hydra만
 
 역할: 식별 조회·후보군 추론. **그래프가 정본**, Postgres는 파생 투영(두 번째 쓰기 원천 아님).
@@ -369,6 +371,8 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 # Hydra 적재 (ingest.jsonl → ER → Active MERGE; port-forward 8443 후, --dry-run은 쓰지 않음)
 HYDRA_AUTH_TOKEN=... .venv/bin/python -m pipeline.hydra_load --ingest data/opendart/ingest.jsonl --out-dir data/opendart --tenant-id dart --store-id hydra --ontology-version 0.4.0 --hydra-url http://localhost:8443 [--dry-run]
+# Organization 키 통일 (ingest.jsonl → corp_code 치환본, hydra_load 전에)
+.venv/bin/python -m pipeline.opendart.org_identity --ingest data/opendart/ingest.jsonl --company-dir data/opendart/raw/company --out data/opendart/ingest.canon.jsonl
 # Puppy DART 정형 적재 (fixture)
 .venv/bin/python -m pipeline.opendart.pg --from-fixtures pipeline/tests/fixtures/opendart --apply-kubectl
 # Puppy DART 기업마스터 (corpCode ZIP, 스케줄 없음; sources 기본 = stores/puppy)
