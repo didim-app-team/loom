@@ -85,7 +85,7 @@ flowchart TD
 | Ollama LLM | 비정형 문장 → `extract_schema` 정렬 JSON. **`format`(JSON Schema)** + temperature 0. 1차 모델: `gemma4:e2b-mlx` |
 | Normalize/가드 | 타입·`id_keys` 검증. 환각·키 누락·unknown 타입 → **`:PendingReview`**. LLM 결과를 Active에 직행 금지 |
 
-**주어 고정 과업(H3, `pipeline.llm_extract`):** ingest 행 `fields._llm`(ARCHITECTURE §4 주어 고정 LLM 항목)이 있으면 규칙 추출 대신 과업 추출기(`task_llm`)가 `text`에서 목적어 목록(이름 + `fill` 속성)을 Ollama `format`으로 닫아 받는다. 게이트 통과분은 관계 + 목적어 엔티티(`ext_id` = 정규화 이름), 미통과분은 `evidence_review` pending. 과업 추출기가 없으면 그 행은 아무것도 만들지 않는다(결정적 적재와 분리). 적재 전 물질화 CLI(`python -m pipeline.llm_extract`)는 과업 행을 일반 ingest 행(엔티티·관계)과 `fields._review` 행으로 바꿔 쓰고 나머지 행은 그대로 둔다 — 목적어 이름 키를 `org_identity`로 `corp_code`에 맞춘 뒤 `hydra_load`하기 위함이고, `_review` 행은 Extract에서 `evidence_review` pending이 된다. 1차 모델 `qwen4:35b-a3b-nvfp4`(스킬 측정 기준).
+**LLM 과업(H3, `pipeline.llm_extract`):** ingest 행 `fields._llm`(ARCHITECTURE §4 LLM 과업 항목)이 있으면 규칙 추출 대신 과업 추출기(`task_llm`)가 `text`에서 목적어 목록(이름 + `fill` 속성)을 Ollama `format`으로 닫아 받는다. 과업에 `from_keys`가 없으면 양끝 과업으로 항목마다 `from_name`·`to_name`을 받는다. 게이트 통과분은 관계 + 목적어 엔티티(`ext_id` = 정규화 이름), 미통과분은 `evidence_review` pending. 과업 추출기가 없으면 그 행은 아무것도 만들지 않는다(결정적 적재와 분리). 적재 전 물질화 CLI(`python -m pipeline.llm_extract`)는 과업 행을 일반 ingest 행(엔티티·관계)과 `fields._review` 행으로 바꿔 쓰고 나머지 행은 그대로 둔다 — 목적어 이름 키를 `org_identity`로 `corp_code`에 맞춘 뒤 `hydra_load`하기 위함이고, `_review` 행은 Extract에서 `evidence_review` pending이 된다. 1차 모델 `qwen4:35b-a3b-nvfp4`(스킬 측정 기준).
 
 전용 NER 전처리는 초기 제외(필요 시 Defer). Puppy 경로에는 Extract 없음.
 
@@ -274,7 +274,7 @@ CREATE TABLE loom.er_pending (
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
 | `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
-| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`, `--llm-model`이면 주어 고정 과업 추출), 산출 `hydra_load.json`·`er_pending.json`·`pending_review.jsonl`(Hydra `:PendingReview` 기록 전 로컬 사본) |
+| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`, `--llm-model`이면 LLM 과업 추출), 산출 `hydra_load.json`·`er_pending.json`·`pending_review.jsonl`(Hydra `:PendingReview` 기록 전 로컬 사본) |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
@@ -378,7 +378,7 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 # Hydra 적재 (ingest.jsonl → ER → Active MERGE; port-forward 8443 후, --dry-run은 쓰지 않음)
 HYDRA_AUTH_TOKEN=... .venv/bin/python -m pipeline.hydra_load --ingest data/opendart/ingest.jsonl --out-dir data/opendart --tenant-id dart --store-id hydra --ontology-version 0.4.0 --hydra-url http://localhost:8443 [--dry-run] [--llm-model qwen4:35b-a3b-nvfp4]
-# H3 주어 고정 과업 물질화 (과업 행 → 엔티티·관계·_review 행, org_identity 전에)
+# H3 LLM 과업 물질화 (과업 행 → 엔티티·관계·_review 행, org_identity 전에)
 .venv/bin/python -m pipeline.llm_extract --ingest data/opendart/hydra/h3/tasks.jsonl --out data/opendart/hydra/h3/ingest.jsonl --model qwen4:35b-a3b-nvfp4
 # Organization 키 통일 (ingest.jsonl → corp_code 치환본, hydra_load 전에)
 .venv/bin/python -m pipeline.opendart.org_identity --ingest data/opendart/ingest.jsonl --company-dir data/opendart/raw/company --out data/opendart/ingest.canon.jsonl

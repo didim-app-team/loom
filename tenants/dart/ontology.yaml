@@ -234,6 +234,8 @@ relationships:
     to: Organization
     properties:
       - {name: effective_date, type: string}
+    extract_hints:
+      llm_hint: "합병 서술에서 from = 소멸(피합병) 회사, to = 존속(합병) 회사다. 'A가 B를 흡수합병'이면 from B → to A. 소멸 회사가 여럿이면 항목을 나눈다. 이름에 붙은 상장 구분·괄호 설명·영문명·※ 등은 빼고 원문 회사명만 옮긴다. 신설합병처럼 존속 회사가 없으면 뽑지 않는다."
 
   - name: MEMBER_OF_GROUP
     from: Organization

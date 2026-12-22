@@ -47,7 +47,7 @@
 
 ### 1. `extract_schema` (hydra 스토어)
 
-`store_id`·`backend: hydra`·entities/relationships/`pending_review_policy` (`identity_ambiguous`→`er_pending`, `evidence_review`→`pending_review`). 문서 emit `llm` 항목(H3)은 관계·`from` 타입·`fill`/`set` ⊆ 관계 속성·대상 `[ext_id]`+`name`을 검증한다.  
+`store_id`·`backend: hydra`·entities/relationships/`pending_review_policy` (`identity_ambiguous`→`er_pending`, `evidence_review`→`pending_review`). 문서 emit `llm` 항목(H3)은 관계·`from` 타입(있을 때)·`fill`/`set` ⊆ 관계 속성·대상(양끝이면 양쪽) `[ext_id]`+`name`을 검증한다.  
 범위 = **해당 스토어 `hosts`** 의 타입만 (테넌트에 Hydra 스토어가 여럿이면 스토어마다 다름).
 
 ### 2. `hydra_load_templates` (hydra 스토어)

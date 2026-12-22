@@ -396,9 +396,10 @@ def apply_document_mapping(
             row_nodes = row_nodes_by_row.setdefault(n, {})
             entity = item.get("entity")
             if item.get("llm") is not None:
-                subject = row_nodes.get(item["from"]) or doc_nodes.get(item["from"])
+                ref = item.get("from")
+                subject = (row_nodes.get(ref) or doc_nodes.get(ref)) if ref is not None else None
                 text = _resolve(item["text"], doc, filing, cells)
-                if subject is None or text is None:
+                if (ref is not None and subject is None) or text is None:
                     continue
                 rel = item["llm"]
                 types = _prop_types(schema, "relationships", rel)
@@ -410,10 +411,10 @@ def apply_document_mapping(
                         "fields": {
                             "_llm": {
                                 "relationship": rel,
-                                "from_type": subject[0],
-                                "from_keys": subject[1],
+                                "from_type": schema["relationships"][rel]["from"],
+                                **({"from_keys": subject[1]} if subject else {}),
                                 "to_type": schema["relationships"][rel]["to"],
-                                "fill": list(item["fill"]),
+                                "fill": list(item.get("fill") or []),
                                 "set": {k: v for k, v in sets.items() if v is not None},
                             }
                         },

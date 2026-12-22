@@ -503,22 +503,26 @@ def _validate_llm_item(
     *,
     path: str,
 ) -> None:
-    """주어 고정 LLM 항목 (ARCHITECTURE §4 H3)."""
+    """LLM 과업 항목 (ARCHITECTURE §4 H3). ``from`` 생략 = 양끝 과업."""
     relationship = item["llm"]
     if relationship not in relationship_index or relationship not in hosted_relationships:
         raise ValueError(f"{path}.llm {relationship!r} is not a hosted ontology relationship")
     rel = relationship_index[relationship]
-    target = rel.get("to")
-    target_spec = entity_index.get(target) or {}
-    if target not in hosted_entities or list(target_spec.get("id_keys") or []) != ["ext_id"] or "name" not in {
-        p["name"] for p in target_spec.get("properties") or []
-    }:
-        raise ValueError(f"{path}.llm target {target!r} must be hosted with id_keys [ext_id] and a name property")
     ref = item.get("from")
-    if ref not in declared or declared[ref][0] != rel.get("from"):
-        raise ValueError(f"{path}.from {ref!r} must be an earlier `as` of type {rel.get('from')}")
-    if declared[ref][1] and not is_row:
-        raise ValueError(f"{path}.from {ref!r} is a row item (each); the llm item needs each too")
+    for end in ("to",) if ref is not None else ("from", "to"):
+        target = rel.get(end)
+        target_spec = entity_index.get(target) or {}
+        if target not in hosted_entities or list(target_spec.get("id_keys") or []) != ["ext_id"] or "name" not in {
+            p["name"] for p in target_spec.get("properties") or []
+        }:
+            raise ValueError(
+                f"{path}.llm {relationship} {end} {target!r} must be hosted with id_keys [ext_id] and a name property"
+            )
+    if ref is not None:
+        if ref not in declared or declared[ref][0] != rel.get("from"):
+            raise ValueError(f"{path}.from {ref!r} must be an earlier `as` of type {rel.get('from')}")
+        if declared[ref][1] and not is_row:
+            raise ValueError(f"{path}.from {ref!r} is a row item (each); the llm item needs each too")
     text = item.get("text")
     if not isinstance(text, str) or not text:
         raise ValueError(f"{path}.text must be a non-empty interpolation string")
@@ -528,9 +532,9 @@ def _validate_llm_item(
     for key in sets:
         if key not in props:
             raise ValueError(f"{path}.set key {key!r} is not a property of {relationship}")
-    fill = _require_list(item.get("fill"), path=f"{path}.fill")
-    if not fill or any(f not in props or f in sets for f in fill):
-        raise ValueError(f"{path}.fill must be non-empty properties of {relationship} not fixed in set")
+    fill = _require_list(item.get("fill") or [], path=f"{path}.fill")
+    if any(f not in props or f in sets for f in fill):
+        raise ValueError(f"{path}.fill must be properties of {relationship} not fixed in set")
 
 
 def validate_document_mappings(

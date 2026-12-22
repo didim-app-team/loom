@@ -217,7 +217,7 @@ mappings:
           set: {fiscal_year: "${val.OPN_YEAR1}", opinion: "${text.OPN_CMT1_A}"}
     "11012": *periodic_report   # 반기보고서 (A002)
     "11013": *periodic_report   # 분기보고서 (A003)
-    "11344":    # 주요사항보고서(회사합병 결정) (B001). 존속·소멸은 서술(MGR_MTH)에만 있어 ABSORBED_BY·존속/소멸 role은 LLM(H3)으로 미룸
+    "11344":    # 주요사항보고서(회사합병 결정) (B001). 존속·소멸은 서술(MGR_MTH)에만 있어 ABSORBED_BY는 양끝 LLM 과업(H3)
       title: 회사합병 결정
       emit:
         - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
@@ -237,6 +237,8 @@ mappings:
         # 상대 회사 키 = 정규화 이름(고유번호·법인등록번호 코드 없음)
         - {as: counterparty, entity: Organization, set: {ext_id: "${norm.OTH_INC}", name: "${val.OTH_INC}"}}
         - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 합병상대}}
+        # 보고 회사가 존속일 때도 소멸일 때도 있어 주어를 고정하지 않는다(양끝: 소멸 → 존속)
+        - {llm: ABSORBED_BY, text: "${val.MGR_MTH}", set: {effective_date: "${val.MGR_DT}"}}
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

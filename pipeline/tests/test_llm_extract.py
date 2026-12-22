@@ -156,3 +156,38 @@ def test_materialize_rows_rewrites_task_rows_and_keeps_others() -> None:
     ]
     assert [r["source_id"] for r in rows[1:]] == ["t:0", "t:1", "t:2"]
     assert all(r["text"] == "" for r in rows[1:])
+
+
+PAIR_SCHEMA: dict[str, Any] = {
+    **SCHEMA,
+    "relationships": {"ABSORBED_BY": {"from": "Organization", "to": "Organization", "properties": {"effective_date": "string"}, "extract_hints": {"llm_hint": "from = 소멸, to = 존속."}}},
+}
+PAIR_TASK = {"relationship": "ABSORBED_BY", "from_type": "Organization", "to_type": "Organization", "fill": [], "set": {"effective_date": "20261231"}}
+PAIR_TEXT = "주식회사 사조대림이 주식회사 삼아벤처를 흡수합병함.- 존속회사 : 주식회사 사조대림- 소멸회사 : 주식회사 삼아벤처, ㈜네오팝"
+
+
+def test_pair_task_fills_both_ends() -> None:
+    seen: list[Any] = []
+    llm = TaskLlmExtractor(_chat([
+        {"from_name": "주식회사 삼아벤처", "to_name": "주식회사 사조대림"},
+        {"from_name": "㈜네오팝", "to_name": "주식회사 사조대림"},
+    ], seen))
+    out = llm.extract_task(text=PAIR_TEXT, task=PAIR_TASK, schema=PAIR_SCHEMA)
+    item = seen[0][1]["properties"]["items"]["items"]
+    assert item["required"] == ["from_name", "to_name"]
+    assert seen[0][0][0]["content"].endswith("from = 소멸, to = 존속.")
+    assert sorted(e.properties["ext_id"] for e in out.entities) == ["네오팝", "사조대림", "삼아벤처"]
+    assert [(r.from_keys, r.to_keys, r.properties) for r in out.relationships] == [
+        ({"ext_id": "삼아벤처"}, {"ext_id": "사조대림"}, {"effective_date": "20261231"}),
+        ({"ext_id": "네오팝"}, {"ext_id": "사조대림"}, {"effective_date": "20261231"}),
+    ]
+
+
+def test_pair_task_gate_rejects_ungrounded_or_self_pairs() -> None:
+    llm = TaskLlmExtractor(_chat([
+        {"from_name": "없는회사", "to_name": "주식회사 사조대림"},
+        {"from_name": "주식회사 사조대림", "to_name": "사조대림"},
+    ]))
+    out = llm.extract_task(text=PAIR_TEXT, task=PAIR_TASK, schema=PAIR_SCHEMA)
+    assert out.relationships == [] and out.entities == []
+    assert [r["payload"]["item"]["from_name"] for r in out.review] == ["없는회사", "주식회사 사조대림"]

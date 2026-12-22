@@ -1,4 +1,4 @@
-"""주어 고정 과업 추출 (H3, ARCHITECTURE §4) — 모델은 목적어 목록만, 근거 게이트 미통과는 evidence_review."""
+"""LLM 과업 추출 (H3, ARCHITECTURE §4) — 주어 고정이면 목적어 목록만, 양끝이면 두 이름. 근거 게이트 미통과는 evidence_review."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from pipeline.types import ExtractedEntity, ExtractedRelationship, ExtractPayloa
 Chat = Callable[..., Mapping[str, Any]]
 
 _SYSTEM = (
-    "텍스트는 정해진 주어 한 명(또는 하나)에 대한 서술이다. 주어와 주어진 관계를 맺는 대상을 빠짐없이 뽑는다. "
+    "텍스트에서 주어진 관계를 빠짐없이 뽑는다. 주어가 정해져 있으면 텍스트는 그 주어에 대한 서술이고 대상만 뽑는다. "
     "텍스트에 없는 대상·값은 만들지 않는다. name과 문자열 값은 원문 표기 그대로 옮긴다. 없으면 items는 빈 목록. JSON으로만 답한다."
 )
 
@@ -30,11 +30,11 @@ def _enums(rel: Mapping[str, Any], fill: list[str]) -> dict[str, list[str]]:
     return {p: list(hints[f"{p}_values"]) for p in fill if hints.get(f"{p}_values")}
 
 
-def _format(fill: list[str], enums: Mapping[str, list[str]]) -> dict[str, Any]:
-    props: dict[str, Any] = {"name": {"type": "string"}}
+def _format(names: list[str], fill: list[str], enums: Mapping[str, list[str]]) -> dict[str, Any]:
+    props: dict[str, Any] = {n: {"type": "string"} for n in names}
     for p in fill:
         props[p] = {"type": "string", "enum": enums[p]} if p in enums else {"type": "string"}
-    item = {"type": "object", "properties": props, "required": ["name", *fill]}
+    item = {"type": "object", "properties": props, "required": [*names, *fill]}
     return {"type": "object", "properties": {"items": {"type": "array", "items": item}}, "required": ["items"]}
 
 
@@ -45,45 +45,61 @@ class TaskLlmExtractor:
     def extract_task(self, *, text: str, task: Mapping[str, Any], schema: Mapping[str, Any]) -> ExtractPayload:
         rel_name = task["relationship"]
         rel = (schema.get("relationships") or {}).get(rel_name) or {}
-        fill = list(task["fill"])
+        fill = list(task.get("fill") or [])
         enums = _enums(rel, fill)
-        user = (
-            f"주어: {task['from_type']}\n관계: {rel_name} → 대상 {task['to_type']}\n"
-            f"채울 속성: {', '.join(fill)}" + "".join(f"\n{p} 값: {' / '.join(v)}" for p, v in enums.items()) + f"\n텍스트:\n{text}"
+        pair = "from_keys" not in task
+        names = ["from_name", "to_name"] if pair else ["name"]
+        head = (
+            f"주어 없음(양끝): from_name = {task['from_type']}, to_name = {task['to_type']}\n관계: {rel_name} (from → to)\n"
+            if pair
+            else f"주어: {task['from_type']}\n관계: {rel_name} → 대상 {task['to_type']}\n"
         )
+        user = head + f"채울 속성: {', '.join(fill) or '없음'}" + "".join(f"\n{p} 값: {' / '.join(v)}" for p, v in enums.items()) + f"\n텍스트:\n{text}"
         try:
             hint = (rel.get("extract_hints") or {}).get("llm_hint")
             system = f"{_SYSTEM} {hint}" if hint else _SYSTEM
-            r = self._chat([{"role": "system", "content": system}, {"role": "user", "content": user}], _format(fill, enums))
+            r = self._chat([{"role": "system", "content": system}, {"role": "user", "content": user}], _format(names, fill, enums))
             items = json.loads(r["content"])["items"]
         except Exception:  # 모델 실패는 아무것도 만들지 않는다
             return ExtractPayload(entities=[], relationships=[])
 
         haystack = _squash(text)
         skip = {_squash(n) for n in (rel.get("extract_hints") or {}).get("llm_skip_names") or ()}
-        entities: dict[str, ExtractedEntity] = {}
+        entities: dict[tuple[str, str], ExtractedEntity] = {}
         relationships: list[ExtractedRelationship] = []
         review: list[dict[str, Any]] = []
         for item in items if isinstance(items, list) else []:
-            name = str((item or {}).get("name") or "").strip()
-            if not name or _squash(name) in skip:
+            found = {n: str((item or {}).get(n) or "").strip() for n in names}
+            if not all(found.values()) or any(_squash(v) in skip for v in found.values()):
                 continue
             values = {p: str(item.get(p) or "").strip() for p in fill}
-            grounded = _squash(name) in haystack and all(
-                (v in enums[p]) if p in enums else (not v or _squash(v) in haystack) for p, v in values.items()
+            ids = {n: normalize_org_name(v) for n, v in found.items()}
+            grounded = (
+                all(_squash(v) in haystack for v in found.values())
+                and all((v in enums[p]) if p in enums else (not v or _squash(v) in haystack) for p, v in values.items())
+                and all(ids.values())
+                and len(set(ids.values())) == len(ids)
             )
-            ext_id = normalize_org_name(name)
-            if not grounded or not ext_id:
-                review.append({"raw_type": rel_name, "payload": {"item": {"name": name, **values}, "task": dict(task), "text": text}})
+            if not grounded:
+                review.append({"raw_type": rel_name, "payload": {"item": {**found, **values}, "task": dict(task), "text": text}})
                 continue
-            entities.setdefault(ext_id, ExtractedEntity(type=task["to_type"], properties={"ext_id": ext_id, "name": name}))
+            if pair:
+                ends = [(task["from_type"], "from_name"), (task["to_type"], "to_name")]
+                from_keys = {"ext_id": ids["from_name"]}
+                to_id = ids["to_name"]
+            else:
+                ends = [(task["to_type"], "name")]
+                from_keys = dict(task["from_keys"])
+                to_id = ids["name"]
+            for label, n in ends:
+                entities.setdefault((label, ids[n]), ExtractedEntity(type=label, properties={"ext_id": ids[n], "name": found[n]}))
             relationships.append(
                 ExtractedRelationship(
                     type=rel_name,
                     from_type=task["from_type"],
-                    from_keys=dict(task["from_keys"]),
+                    from_keys=from_keys,
                     to_type=task["to_type"],
-                    to_keys={"ext_id": ext_id},
+                    to_keys={"ext_id": to_id},
                     properties={**{p: v for p, v in values.items() if v}, **dict(task.get("set") or {})},
                 )
             )

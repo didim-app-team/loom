@@ -913,3 +913,20 @@ def test_periodic_report_career_cell_emits_llm_task_row(artifacts: Mapping[str, 
             "set": {"source": "LLM:11013"},
         }
     }
+
+
+def test_merger_method_emits_pair_llm_task_row(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/b001_11344.xml").read_text(encoding="utf-8")
+    spec = artifacts["document_mappings"]["documents"]["11344"]
+    rows = apply_document_mapping(spec, parse_filing(xml), {**A003_ROW, "rcept_no": "20261021000001"}, schema=artifacts["extract_schema"])
+    tasks = [r for r in rows if "_llm" in r["fields"]]
+    assert [t["text"] for t in tasks] == ["예시전자(주)가 예시물산(주)를 흡수합병"]
+    assert tasks[0]["fields"] == {
+        "_llm": {
+            "relationship": "ABSORBED_BY",
+            "from_type": "Organization",
+            "to_type": "Organization",
+            "fill": [],
+            "set": {"effective_date": "20261231"},
+        }
+    }
