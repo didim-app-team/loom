@@ -120,9 +120,9 @@ def assist(rows: Sequence[Mapping[str, Any]], schema: Mapping[str, Any], chat: C
     return [{**p, "verdict": judge_pair(p, chat, schema=schema), "model": model} for p in (pairs[:limit] if limit else pairs)]
 
 
-def ollama_chat(host: str, model: str, timeout: int = 300) -> Chat:
+def ollama_chat(host: str, model: str, timeout: int = 300, num_predict: int = 300) -> Chat:
     def chat(messages: list[dict[str, str]], fmt: Mapping[str, Any] | None = None) -> Mapping[str, Any]:
-        body: dict[str, Any] = {"model": model, "stream": False, "think": False, "options": {"temperature": 0, "num_predict": 300}, "messages": messages}
+        body: dict[str, Any] = {"model": model, "stream": False, "think": False, "options": {"temperature": 0, "num_predict": num_predict}, "messages": messages}
         if fmt:
             body["format"] = fmt
         req = urllib.request.Request(f"{host}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})

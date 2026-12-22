@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -31,9 +31,11 @@ from pipeline.hydra_client import (
     decode_rows,
 )
 from pipeline.hydra_path import load_ingest_jsonl, run_hydra_pre_er
+from pipeline.er_assist import ollama_chat
 from pipeline.ingest import IngestDocument
+from pipeline.llm_extract import TaskLlmExtractor
 from pipeline.paths import tenant_ontology_path, tenant_store_path
-from pipeline.types import BatchMeta
+from pipeline.types import BatchMeta, PendingReviewRecord, TaskExtractor
 
 _ZERO = {"entities": 0, "relationships": 0}
 
@@ -45,6 +47,7 @@ class HydraLoadResult:
     er_pending: list[dict[str, Any]] = field(default_factory=list)
     dropped_relationships: int = 0
     pending_count: int = 0
+    pending: list[PendingReviewRecord] = field(default_factory=list)
 
 
 def _candidates(
@@ -107,15 +110,17 @@ def run_hydra_load(
     templates: Mapping[str, Any] | None = None,
     pending_review_template: str | None = None,
     dry_run: bool = False,
+    task_llm: TaskExtractor | None = None,
 ) -> HydraLoadResult:
     pre = run_hydra_pre_er(
         documents,
         schema=schema,
         meta=meta,
         llm=None,
+        task_llm=task_llm,
         pending_review_template=pending_review_template,
     )
-    res = HydraLoadResult(pending_count=len(pre.pending))
+    res = HydraLoadResult(pending_count=len(pre.pending), pending=list(pre.pending))
     candidates = _candidates(client, pre.ok_entities, schema=schema)
 
     confirmed = []
@@ -186,6 +191,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hydra-url", default=os.environ.get("HYDRA_URL", "http://hydradb:8443"))
     p.add_argument("--token-env", default="HYDRA_AUTH_TOKEN")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--llm-model", default="", help="주어 고정 과업(fields._llm) 추출 모델 (없으면 과업 행 건너뜀)")
+    p.add_argument("--llm-host", default=os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
     return p
 
 
@@ -213,6 +220,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         templates=templates.get("templates"),
         pending_review_template=(templates.get("templates") or {}).get("pending_review"),
         dry_run=args.dry_run,
+        task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
     )
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -227,6 +235,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     (out / "hydra_load.json").write_text(json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "er_pending.json").write_text(json.dumps(res.er_pending, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out / "pending_review.jsonl").write_text("".join(json.dumps(asdict(p), ensure_ascii=False) + "\n" for p in res.pending), encoding="utf-8")
     return 0
 
 

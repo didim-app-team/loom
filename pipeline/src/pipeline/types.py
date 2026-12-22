@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Mapping, Protocol
 
 
 @dataclass(frozen=True)
@@ -45,12 +45,19 @@ class ExtractPayload:
 
     entities: list[ExtractedEntity]
     relationships: list[ExtractedRelationship]
+    review: list[dict[str, Any]] = field(default_factory=list)  # {raw_type, payload} → evidence_review
 
 
 class LlmExtractor(Protocol):
     """Ollama (or test double) JSON extract against ``extract_schema``."""
 
     def extract(self, *, text: str, schema: dict[str, Any]) -> ExtractPayload: ...
+
+
+class TaskExtractor(Protocol):
+    """주어 고정 과업(``fields._llm``) 추출기 (ARCHITECTURE §4 H3)."""
+
+    def extract_task(self, *, text: str, task: Mapping[str, Any], schema: Mapping[str, Any]) -> ExtractPayload: ...
 
 
 @dataclass

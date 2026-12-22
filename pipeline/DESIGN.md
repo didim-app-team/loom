@@ -274,7 +274,7 @@ CREATE TABLE loom.er_pending (
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
 | `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
-| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`), 산출 `hydra_load.json`·`er_pending.json` |
+| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`, `--llm-model`이면 주어 고정 과업 추출), 산출 `hydra_load.json`·`er_pending.json`·`pending_review.jsonl`(Hydra `:PendingReview` 기록 전 로컬 사본) |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
@@ -374,7 +374,7 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 # 로컬 fetch (sources 기본 = tenants/dart/stores/hydra/sources.yaml)
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 # Hydra 적재 (ingest.jsonl → ER → Active MERGE; port-forward 8443 후, --dry-run은 쓰지 않음)
-HYDRA_AUTH_TOKEN=... .venv/bin/python -m pipeline.hydra_load --ingest data/opendart/ingest.jsonl --out-dir data/opendart --tenant-id dart --store-id hydra --ontology-version 0.4.0 --hydra-url http://localhost:8443 [--dry-run]
+HYDRA_AUTH_TOKEN=... .venv/bin/python -m pipeline.hydra_load --ingest data/opendart/ingest.jsonl --out-dir data/opendart --tenant-id dart --store-id hydra --ontology-version 0.4.0 --hydra-url http://localhost:8443 [--dry-run] [--llm-model qwen4:35b-a3b-nvfp4]
 # Organization 키 통일 (ingest.jsonl → corp_code 치환본, hydra_load 전에)
 .venv/bin/python -m pipeline.opendart.org_identity --ingest data/opendart/ingest.jsonl --company-dir data/opendart/raw/company --out data/opendart/ingest.canon.jsonl
 # Puppy DART 정형 적재 (fixture)

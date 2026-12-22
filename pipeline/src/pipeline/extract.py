@@ -11,6 +11,7 @@ from pipeline.types import (
     ExtractedRelationship,
     ExtractPayload,
     LlmExtractor,
+    TaskExtractor,
 )
 
 _META_FIELD_KEYS = frozenset({"type", "rel_type", "from_type", "to_type", "from_keys", "to_keys"})
@@ -177,8 +178,14 @@ def extract_from_document(
     *,
     schema: Mapping[str, Any],
     llm: LlmExtractor | None,
+    task_llm: TaskExtractor | None = None,
 ) -> ExtractPayload:
-    """Rule extract first; LLM fills gaps. Rules win on the same id_keys."""
+    """Rule extract first; LLM fills gaps. Rules win on the same id_keys. ``fields._llm`` rows go to ``task_llm`` only."""
+    task = doc.fields.get("_llm")
+    if isinstance(task, Mapping):
+        if task_llm is None:
+            return ExtractPayload(entities=[], relationships=[])
+        return task_llm.extract_task(text=doc.text, task=task, schema=schema)
     hints = RuleExtractHints.from_schema(schema)
     ruled = _rule_extract(doc, schema=schema, hints=hints)
     if llm is None or not doc.text.strip():

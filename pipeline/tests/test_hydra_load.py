@@ -234,3 +234,23 @@ def test_er_distinct_by_reads_attr_and_loads_different_person_without_conflict()
 
     same = run_hydra_load([doc("196212")], schema=schema, meta=_meta(), client=FakeClient(existing))
     assert [p["label"] for p in same.er_pending] == ["Person"]
+
+
+def test_task_llm_rows_load_and_review_goes_pending() -> None:
+    from pipeline.types import ExtractedEntity, ExtractedRelationship, ExtractPayload
+
+    class FakeTask:
+        def extract_task(self, *, text, task, schema):
+            return ExtractPayload(
+                entities=[ExtractedEntity("Organization", {"ext_id": "샘플", "name": "샘플"})],
+                relationships=[ExtractedRelationship("WORKS_AT", "Person", {"ext_id": "p1"}, "Organization", {"ext_id": "샘플"})],
+                review=[{"raw_type": "WORKS_AT", "payload": {"item": {"name": "없음"}, "text": text}}],
+            )
+
+    task = {"relationship": "WORKS_AT", "from_type": "Person", "from_keys": {"ext_id": "p1"}, "to_type": "Organization", "fill": [], "set": {}}
+    docs = [_node("s1", "Person", "p1", "홍길동"), {"source_id": "s2", "text": "샘플 이사", "fields": {"_llm": task}}]
+    skipped = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=FakeClient())
+    assert skipped.written == {"entities": 1, "relationships": 0}
+    res = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=FakeClient(), task_llm=FakeTask())
+    assert res.written == {"entities": 2, "relationships": 1}
+    assert res.pending_count == 1 and [p.reason for p in res.pending] == ["evidence_review"]

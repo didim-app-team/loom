@@ -20,7 +20,7 @@ from pipeline.extract import extract_from_document
 from pipeline.ingest import IngestDocument, ingest_documents
 from pipeline.normalize import normalize_extract
 from pipeline.paths import tenant_ontology_path, tenant_store_path
-from pipeline.types import BatchMeta, LlmExtractor, PendingReviewRecord
+from pipeline.types import BatchMeta, LlmExtractor, PendingReviewRecord, TaskExtractor
 
 
 @dataclass
@@ -37,6 +37,7 @@ def run_hydra_pre_er(
     schema: Mapping[str, Any],
     meta: BatchMeta,
     llm: LlmExtractor | None = None,
+    task_llm: TaskExtractor | None = None,
     pending_review_template: str | None = None,
     er_pending_inputs: Sequence[Mapping[str, Any]] | None = None,
 ) -> HydraPreErResult:
@@ -67,7 +68,7 @@ def run_hydra_pre_er(
     docs = ingest_documents(documents)
     out = HydraPreErResult()
     for doc in docs:
-        payload = extract_from_document(doc, schema=schema, llm=llm)
+        payload = extract_from_document(doc, schema=schema, llm=llm, task_llm=task_llm)
         normalized = normalize_extract(
             payload,
             schema=schema,

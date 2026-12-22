@@ -152,6 +152,19 @@ def normalize_extract(
             }
         )
 
+    for item in payload.review:
+        pending.append(
+            make_pending(
+                reason="evidence_review",
+                raw_type=item["raw_type"],
+                payload=item["payload"],
+                meta=meta,
+                source_id=source_id,
+                pending_review_template=pending_review_template,
+                policy=policy_map,
+            )
+        )
+
     return NormalizeResult(
         ok_entities=ok_entities,
         ok_relationships=ok_relationships,
