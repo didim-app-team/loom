@@ -405,6 +405,15 @@ def _validate_when(when: Any, *, path: str) -> None:
             raise ValueError(f"{path} key {code!r} must be an ACODE")
         if expected is None:
             continue
+        if isinstance(expected, Mapping):
+            pattern = expected.get("re", expected.get("not_re"))
+            if len(expected) != 1 or set(expected) - {"re", "not_re"} or not isinstance(pattern, str) or not pattern:
+                raise ValueError(f"{path}[{code!r}] must be {{re: <regex>}} or {{not_re: <regex>}}")
+            try:
+                re.compile(pattern)
+            except re.error as e:
+                raise ValueError(f"{path}[{code!r}] bad regex: {e}") from e
+            continue
         values = [expected] if isinstance(expected, str) else list(_require_list(expected, path=f"{path}[{code!r}]"))
         if not values or any(not isinstance(v, str) or not v for v in values):
             raise ValueError(f"{path}[{code!r}] must be a non-empty string or non-empty list of strings")

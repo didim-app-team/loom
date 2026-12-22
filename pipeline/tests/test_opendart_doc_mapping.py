@@ -514,6 +514,10 @@ def test_periodic_report_current_period_auditor(artifacts: Mapping[str, Any]) ->
         ("엔에이치투자증권현대얼터너티브제1호(가칭) 주1)", "엔에이치투자증권현대얼터너티브제1호"),
         ("(주)리씨엠바이오*2", "리씨엠바이오"),
         ("SVIC 81호 생산적금융신기술사업투자조합", "svic81호생산적금융신기술사업투자조합"),
+        ("임성기외 4인", "임성기"),
+        ("케이비엔홀딩스 주식회사 외 4인", "케이비엔홀딩스"),
+        ("대주단 외 3개사", "대주단"),
+        ("홍길동 외 12명", "홍길동"),
     ],
 )
 def test_norm_org_name(raw: str, norm: str) -> None:
@@ -1251,3 +1255,110 @@ def test_html_single_org_event_uses_actor_amount_and_date(artifacts: Mapping[str
     assert [f for f in bond if f.get("type") == "CorporateEvent"] == [
         {"type": "CorporateEvent", "ext_id": "교환사채(해외교환사채포함)발행후만기전사채취득|예시전자|20261214", "name": "교환사채(해외교환사채포함)발행후만기전사채취득", "kind": "교환사채(해외교환사채포함)발행후만기전사채취득", "event_date": "20261214"}
     ]
+
+
+HOLDER_TABLE = [
+    ["성명(법인)명", "관계", "변경전", "변경후", "비고"],
+    ["주식수(주)", "지분율(%)", "주식수(주)", "지분율(%)"],
+    ["Example Overseas B.V.", "변경전 최대주주", "71,387,560", "63.41", "0", "0.00"],
+    ["예시홀딩스 주식회사", "변경후 최대주주", "0", "0.00", "71,387,560", "63.41"],
+    ["홍길동", "변경후 최대주주의 특수관계인", "9,140", "0.01", "9,140", "0.01"],
+]
+
+
+def _parties(fields: list[dict[str, Any]]) -> list[tuple[str, str, str]]:
+    return [(f["rel_type"], f["from_keys"]["ext_id"], f["role"]) for f in fields if f.get("rel_type") in ("ORG_PARTICIPATES_IN", "PERSON_PARTICIPATES_IN")]
+
+
+def test_html_largest_holder_change_reads_holder_rows_as_org_or_person(artifacts: Mapping[str, Any]) -> None:
+    rows = [["1. 변경내용", "변경전", "최대주주등", "Example Overseas B.V. 외 5인"], ["4. 변경일자", "2026-10-01"], *HOLDER_TABLE]
+    fields = _xforms_fields(artifacts, "최대주주변경", rows)
+    event_id = "최대주주변경|예시전자|20261001"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "최대주주변경", "kind": "최대주주변경", "event_date": "20261001"}
+    ]
+    assert _parties(fields) == [
+        ("ORG_PARTICIPATES_IN", "00100000", "보고자"),
+        ("ORG_PARTICIPATES_IN", "exampleoverseasbv", "변경전 최대주주"),
+        ("ORG_PARTICIPATES_IN", "예시홀딩스", "변경후 최대주주"),
+    ]
+    person_rows = [r if r[1:2] != ["변경후 최대주주"] else ["구미현", "변경후 최대주주", "0", "0.00", "1", "20.00"] for r in rows]
+    pf = _xforms_fields(artifacts, "최대주주변경", person_rows)
+    assert {"type": "Person", "ext_id": "00100000:구미현:", "name": "구미현"} in pf
+    assert ("PERSON_PARTICIPATES_IN", "00100000:구미현:", "변경후 최대주주") in _parties(pf)
+
+
+def test_html_share_transfer_reads_seller_and_buyer_rows(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 계약 당사자", "-양도인", "유창수 외 3인", "회사와의 관계", "변경 전 최대주주"],
+        ["2. 계약 내역", "양수도 주식수(주)", "8,801,533"],
+        ["양수도 대금(원)", "22,003,832,500"],
+        ["4. 계약일자", "2026-08-06"],
+        ["성명(법인명, 조합명, 기타 단체명)", "관계", "변경전", "변경후", "비고"],
+        ["유창수", "변경전 최대주주", "8,451,533", "61.66", "-", "-"],
+        ["정혜진", "변경전 최대주주의 특수관계인", "300,000", "2.19", "-", "-"],
+        ["케이비엔홀딩스 주식회사", "변경예정 최대주주", "-", "-", "3,001,533", "21.90"],
+    ]
+    fields = _xforms_fields(artifacts, "최대주주변경을수반하는주식양수도계약체결", rows)
+    assert [(f["ext_id"], f["amount"]) for f in fields if f.get("type") == "CorporateEvent"] == [
+        ("최대주주변경을수반하는주식양수도계약체결|예시전자|20260806", 22003832500.0)
+    ]
+    assert _parties(fields) == [
+        ("ORG_PARTICIPATES_IN", "00100000", "보고자"),
+        ("PERSON_PARTICIPATES_IN", "00100000:유창수:", "양도"),
+        ("ORG_PARTICIPATES_IN", "케이비엔홀딩스", "양수"),
+    ]
+
+
+def test_html_control_contract_reads_label_parties(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 계약 당사자", "양도인", "권영원", "회사와의 관계", "최대주주의 최대주주"],
+        ["양수인", "(주)크리스티아너티 외 2인", "회사와의 관계", "-"],
+        ["양수도 대금(원)", "12,750,000,000"],
+        ["3. 계약일자", "2025-01-16"],
+    ]
+    fields = _xforms_fields(artifacts, "경영권변경등에관한계약체결", rows)
+    assert [(f["ext_id"], f["amount"]) for f in fields if f.get("type") == "CorporateEvent"] == [("경영권변경등에관한계약체결|예시전자|20250116", 12750000000.0)]
+    assert _parties(fields) == [
+        ("ORG_PARTICIPATES_IN", "00100000", "보고자"),
+        ("PERSON_PARTICIPATES_IN", "00100000:권영원:", "양도"),
+        ("ORG_PARTICIPATES_IN", "크리스티아너티", "양수"),
+    ]
+
+
+def test_html_share_pledge_reads_pledgor(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 담보제공자(최대주주) 관련 사항"],
+        ["- 명칭(성명, 법인명, 조합명, 단체명)", "김영섬"],
+        ["3. 담보설정금액 총액(원)", "21,025,211,200"],
+        ["5. 담보권 설정계약 체결일(당해 건)", "2025-10-31"],
+    ]
+    fields = _xforms_fields(artifacts, "최대주주변경을수반하는주식담보제공계약체결", rows)
+    event_id = "최대주주변경을수반하는주식담보제공계약체결|예시전자|김영섬|20251031"
+    assert [(f["ext_id"], f["amount"]) for f in fields if f.get("type") == "CorporateEvent"] == [(event_id, 21025211200.0)]
+    assert _parties(fields) == [("ORG_PARTICIPATES_IN", "00100000", "보고자"), ("PERSON_PARTICIPATES_IN", "00100000:김영섬:", "담보제공자")]
+
+
+def test_html_ceo_change_reads_new_and_former_ceo(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 변경내용", "변경전 대표이사", "오석주"],
+        ["변경후 대표이사", "배웅식"],
+        ["3. 변경일", "2026-12-14"],
+        ["4. 이사회결의일", "2026-12-14"],
+    ]
+    fields = _xforms_fields(artifacts, "대표이사변경", rows)
+    assert [f["ext_id"] for f in fields if f.get("type") == "CorporateEvent"] == ["대표이사변경|예시전자|20261214"]
+    assert _parties(fields) == [
+        ("ORG_PARTICIPATES_IN", "00100000", "보고자"),
+        ("PERSON_PARTICIPATES_IN", "00100000:오석주:", "전임 대표이사"),
+        ("PERSON_PARTICIPATES_IN", "00100000:배웅식:", "신임 대표이사"),
+    ]
+    resign = _xforms_fields(artifacts, "대표이사변경", [rows[0], ["변경후 대표이사", "-"], rows[2]])
+    assert [p[2] for p in _parties(resign)] == ["보고자", "전임 대표이사"]
+
+
+def test_html_multi_name_person_cell_is_skipped(artifacts: Mapping[str, Any]) -> None:
+    rows = [["1. 변경내용", "변경전 대표이사", "오석주"], ["변경후 대표이사", "김광일,이형노(각자대표)"], ["3. 변경일", "2026-12-14"]]
+    fields = _xforms_fields(artifacts, "대표이사변경", rows)
+    assert [p[2] for p in _parties(fields)] == ["보고자", "전임 대표이사"]
+    assert not any(f.get("type") == "Person" and "이형노" in f["name"] for f in fields)

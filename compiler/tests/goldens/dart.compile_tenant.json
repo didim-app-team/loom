@@ -7153,6 +7153,151 @@
             },
             "title": "거래처와의거래중단"
           },
+          "경영권변경등에관한계약체결": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.CC_AMT}",
+                  "event_date": "${date.CC_DT}",
+                  "ext_id": "경영권변경등에관한계약체결|${norm.doc.corp_name}|${date.CC_DT}",
+                  "kind": "경영권변경등에관한계약체결",
+                  "name": "경영권변경등에관한계약체결"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "seller_org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.CC_SELLER}",
+                  "name": "${val.CC_SELLER}"
+                },
+                "when": {
+                  "CC_SELLER": {
+                    "re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$"
+                  }
+                }
+              },
+              {
+                "from": "seller_org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event"
+              },
+              {
+                "as": "seller_person",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.CC_SELLER}:",
+                  "name": "${val.CC_SELLER}"
+                },
+                "when": {
+                  "CC_SELLER": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "seller_person",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event"
+              },
+              {
+                "as": "buyer_org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.CC_BUYER}",
+                  "name": "${val.CC_BUYER}"
+                },
+                "when": {
+                  "CC_BUYER": {
+                    "re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$"
+                  }
+                }
+              },
+              {
+                "from": "buyer_org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event"
+              },
+              {
+                "as": "buyer_person",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.CC_BUYER}:",
+                  "name": "${val.CC_BUYER}"
+                },
+                "when": {
+                  "CC_BUYER": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "buyer_person",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "CC_AMT": "양수도 대금(원)",
+              "CC_BUYER": "양수인",
+              "CC_DT": "계약일자",
+              "CC_SELLER": "양도인"
+            },
+            "title": "경영권변경등에관한계약체결"
+          },
           "교환사채(해외교환사채포함)발행후만기전사채취득": {
             "emit": [
               {
@@ -8011,6 +8156,228 @@
               ]
             },
             "title": "단일판매ㆍ공급계약해지"
+          },
+          "대표이사(대표집행임원)변경(안내공시)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "event_date": "${date.CEO_DT}",
+                  "ext_id": "대표이사변경|${norm.doc.corp_name}|${date.CEO_DT}",
+                  "kind": "대표이사변경",
+                  "name": "대표이사변경"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "former",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.CEO_OLD}:",
+                  "name": "${val.CEO_OLD}"
+                },
+                "when": {
+                  "CEO_OLD": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "former",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "전임 대표이사"
+                },
+                "to": "event"
+              },
+              {
+                "as": "new_ceo",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.CEO_NEW}:",
+                  "name": "${val.CEO_NEW}"
+                },
+                "when": {
+                  "CEO_NEW": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "new_ceo",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "신임 대표이사"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "CEO_DT": [
+                "변경일",
+                "변경일자",
+                "이사회결의일"
+              ],
+              "CEO_NEW": [
+                "변경후 대표이사",
+                "변경후"
+              ],
+              "CEO_OLD": [
+                "변경전 대표이사",
+                "변경전"
+              ]
+            },
+            "title": "대표이사변경"
+          },
+          "대표이사변경": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "event_date": "${date.CEO_DT}",
+                  "ext_id": "대표이사변경|${norm.doc.corp_name}|${date.CEO_DT}",
+                  "kind": "대표이사변경",
+                  "name": "대표이사변경"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "former",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.CEO_OLD}:",
+                  "name": "${val.CEO_OLD}"
+                },
+                "when": {
+                  "CEO_OLD": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "former",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "전임 대표이사"
+                },
+                "to": "event"
+              },
+              {
+                "as": "new_ceo",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.CEO_NEW}:",
+                  "name": "${val.CEO_NEW}"
+                },
+                "when": {
+                  "CEO_NEW": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "new_ceo",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "신임 대표이사"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "CEO_DT": [
+                "변경일",
+                "변경일자",
+                "이사회결의일"
+              ],
+              "CEO_NEW": [
+                "변경후 대표이사",
+                "변경후"
+              ],
+              "CEO_OLD": [
+                "변경전 대표이사",
+                "변경전"
+              ]
+            },
+            "title": "대표이사변경"
           },
           "생산중단": {
             "emit": [
@@ -9682,6 +10049,414 @@
               ]
             },
             "title": "중대재해발생"
+          },
+          "최대주주변경": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "event_date": "${date.MC_DT}",
+                  "ext_id": "최대주주변경|${norm.doc.corp_name}|${date.MC_DT}",
+                  "kind": "최대주주변경",
+                  "name": "최대주주변경"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "holder_org",
+                "each": "HD_REL",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.HD_NM}",
+                  "name": "${val.HD_NM}"
+                },
+                "when": {
+                  "HD_NM": {
+                    "re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$"
+                  },
+                  "HD_REL": [
+                    "변경전 최대주주",
+                    "변경후 최대주주"
+                  ]
+                }
+              },
+              {
+                "each": "HD_REL",
+                "from": "holder_org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "${val.HD_REL}"
+                },
+                "to": "event"
+              },
+              {
+                "as": "holder_person",
+                "each": "HD_REL",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.HD_NM}:",
+                  "name": "${val.HD_NM}"
+                },
+                "when": {
+                  "HD_NM": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  },
+                  "HD_REL": [
+                    "변경전 최대주주",
+                    "변경후 최대주주"
+                  ]
+                }
+              },
+              {
+                "each": "HD_REL",
+                "from": "holder_person",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "${val.HD_REL}"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "MC_DT": "변경일자"
+            },
+            "tables": [
+              {
+                "columns": {
+                  "HD_NM": [
+                    "성명(법인)명",
+                    "성명(법인명, 조합명, 기타 단체명)",
+                    "성명(법인명)"
+                  ],
+                  "HD_REL": "관계"
+                },
+                "header": [
+                  "관계",
+                  "변경전",
+                  "변경후"
+                ]
+              }
+            ],
+            "title": "최대주주변경"
+          },
+          "최대주주변경을수반하는주식담보제공계약체결": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.PL_AMT}",
+                  "event_date": "${date.PL_DT}",
+                  "ext_id": "최대주주변경을수반하는주식담보제공계약체결|${norm.doc.corp_name}|${norm.PL_NM}|${date.PL_DT}",
+                  "kind": "최대주주변경을수반하는주식담보제공계약체결",
+                  "name": "최대주주변경을수반하는주식담보제공계약체결"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "pledgor_org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.PL_NM}",
+                  "name": "${val.PL_NM}"
+                },
+                "when": {
+                  "PL_NM": {
+                    "re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$"
+                  }
+                }
+              },
+              {
+                "from": "pledgor_org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "담보제공자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "pledgor_person",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.PL_NM}:",
+                  "name": "${val.PL_NM}"
+                },
+                "when": {
+                  "PL_NM": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  }
+                }
+              },
+              {
+                "from": "pledgor_person",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "담보제공자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "PL_AMT": "담보설정금액 총액(원)",
+              "PL_DT": "담보권 설정계약 체결일(당해 건)",
+              "PL_NM": "명칭(성명, 법인명, 조합명, 단체명)"
+            },
+            "title": "최대주주변경을수반하는주식담보제공계약체결"
+          },
+          "최대주주변경을수반하는주식양수도계약체결": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.ST_AMT}",
+                  "event_date": "${date.ST_DT}",
+                  "ext_id": "최대주주변경을수반하는주식양수도계약체결|${norm.doc.corp_name}|${date.ST_DT}",
+                  "kind": "최대주주변경을수반하는주식양수도계약체결",
+                  "name": "최대주주변경을수반하는주식양수도계약체결"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              },
+              {
+                "as": "seller_org",
+                "each": "HD_REL",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.HD_NM}",
+                  "name": "${val.HD_NM}"
+                },
+                "when": {
+                  "HD_NM": {
+                    "re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$"
+                  },
+                  "HD_REL": "변경전 최대주주"
+                }
+              },
+              {
+                "each": "HD_REL",
+                "from": "seller_org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event"
+              },
+              {
+                "as": "seller_person",
+                "each": "HD_REL",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.HD_NM}:",
+                  "name": "${val.HD_NM}"
+                },
+                "when": {
+                  "HD_NM": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  },
+                  "HD_REL": "변경전 최대주주"
+                }
+              },
+              {
+                "each": "HD_REL",
+                "from": "seller_person",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event"
+              },
+              {
+                "as": "buyer_org",
+                "each": "HD_REL",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.HD_NM}",
+                  "name": "${val.HD_NM}"
+                },
+                "when": {
+                  "HD_NM": {
+                    "re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$"
+                  },
+                  "HD_REL": [
+                    "변경예정 최대주주",
+                    "변경후 최대주주"
+                  ]
+                }
+              },
+              {
+                "each": "HD_REL",
+                "from": "buyer_org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event"
+              },
+              {
+                "as": "buyer_person",
+                "each": "HD_REL",
+                "entity": "Person",
+                "set": {
+                  "ext_id": "${doc.corp_code}:${norm.HD_NM}:",
+                  "name": "${val.HD_NM}"
+                },
+                "when": {
+                  "HD_NM": {
+                    "not_re": "주식회사|\\(주\\)|㈜|\\(유\\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\\.P|Ltd|LTD|Limited|LIMITED|Co\\.|B\\.V|GmbH|S\\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\\s및\\s"
+                  },
+                  "HD_REL": [
+                    "변경예정 최대주주",
+                    "변경후 최대주주"
+                  ]
+                }
+              },
+              {
+                "each": "HD_REL",
+                "from": "buyer_person",
+                "relationship": "PERSON_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "ST_AMT": "양수도 대금(원)",
+              "ST_DT": "계약일자"
+            },
+            "tables": [
+              {
+                "columns": {
+                  "HD_NM": [
+                    "성명(법인)명",
+                    "성명(법인명, 조합명, 기타 단체명)",
+                    "성명(법인명)"
+                  ],
+                  "HD_REL": "관계"
+                },
+                "header": [
+                  "관계",
+                  "변경전",
+                  "변경후"
+                ]
+              }
+            ],
+            "title": "최대주주변경을수반하는주식양수도계약체결"
           },
           "타법인주식및출자증권처분결정": {
             "emit": [

@@ -964,6 +964,169 @@ mappings:
         - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
         - &i001_eb_buyback_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
         - {<<: *i001_eb_buyback_actor, when: null, from: subsidiary}
+    # 거래소 HTML(I001) 최대주주·경영권·대표이사: 당사자가 사람 또는 회사. 이름에 법인격 표지(org_name_re)가 있거나 한글이 없으면
+    # Organization, 아니면 Person(키 = corp_code:이름:, 생년월 모름). 한 칸에 여러 이름(쉼표·/·및, 공동·각자 대표)인 사람은 건너뛴다. 최대주주는 하단 지분 표의 '변경전/변경후(예정) 최대주주' 행(특수관계인 제외)
+    "최대주주변경":
+      title: 최대주주변경
+      labels:
+        MC_DT: 변경일자
+      tables:
+        - &holder_table
+          header: [관계, 변경전, 변경후]
+          columns: {HD_NM: [성명(법인)명, "성명(법인명, 조합명, 기타 단체명)", 성명(법인명)], HD_REL: 관계}
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "최대주주변경|${norm.doc.corp_name}|${date.MC_DT}"
+            name: 최대주주변경
+            kind: 최대주주변경
+            event_date: "${date.MC_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: holder_org, each: HD_REL, when: {HD_REL: [변경전 최대주주, 변경후 최대주주], HD_NM: {re: &org_name_re '주식회사|\(주\)|㈜|\(유\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\.P|Ltd|LTD|Limited|LIMITED|Co\.|B\.V|GmbH|S\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$'}}, entity: Organization, set: {ext_id: "${norm.HD_NM}", name: "${val.HD_NM}"}}
+        - {each: HD_REL, relationship: ORG_PARTICIPATES_IN, from: holder_org, to: event, set: {role: "${val.HD_REL}"}}
+        - {as: holder_person, each: HD_REL, when: {HD_REL: [변경전 최대주주, 변경후 최대주주], HD_NM: {not_re: &not_person_re '주식회사|\(주\)|㈜|\(유\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|[Cc]orp|CORP|Inc|INC|LLC|L\.P|Ltd|LTD|Limited|LIMITED|Co\.|B\.V|GmbH|S\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\s및\s'}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.HD_NM}:", name: "${val.HD_NM}"}}
+        - {each: HD_REL, relationship: PERSON_PARTICIPATES_IN, from: holder_person, to: event, set: {role: "${val.HD_REL}"}}
+    "최대주주변경을수반하는주식양수도계약체결":
+      title: 최대주주변경을수반하는주식양수도계약체결
+      labels:
+        ST_AMT: 양수도 대금(원)
+        ST_DT: 계약일자
+      tables:
+        - *holder_table
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "최대주주변경을수반하는주식양수도계약체결|${norm.doc.corp_name}|${date.ST_DT}"
+            name: 최대주주변경을수반하는주식양수도계약체결
+            kind: 최대주주변경을수반하는주식양수도계약체결
+            event_date: "${date.ST_DT}"
+            amount: "${val.ST_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: seller_org, each: HD_REL, when: {HD_REL: 변경전 최대주주, HD_NM: {re: *org_name_re}}, entity: Organization, set: {ext_id: "${norm.HD_NM}", name: "${val.HD_NM}"}}
+        - {each: HD_REL, relationship: ORG_PARTICIPATES_IN, from: seller_org, to: event, set: {role: 양도}}
+        - {as: seller_person, each: HD_REL, when: {HD_REL: 변경전 최대주주, HD_NM: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.HD_NM}:", name: "${val.HD_NM}"}}
+        - {each: HD_REL, relationship: PERSON_PARTICIPATES_IN, from: seller_person, to: event, set: {role: 양도}}
+        - {as: buyer_org, each: HD_REL, when: {HD_REL: [변경예정 최대주주, 변경후 최대주주], HD_NM: {re: *org_name_re}}, entity: Organization, set: {ext_id: "${norm.HD_NM}", name: "${val.HD_NM}"}}
+        - {each: HD_REL, relationship: ORG_PARTICIPATES_IN, from: buyer_org, to: event, set: {role: 양수}}
+        - {as: buyer_person, each: HD_REL, when: {HD_REL: [변경예정 최대주주, 변경후 최대주주], HD_NM: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.HD_NM}:", name: "${val.HD_NM}"}}
+        - {each: HD_REL, relationship: PERSON_PARTICIPATES_IN, from: buyer_person, to: event, set: {role: 양수}}
+    "경영권변경등에관한계약체결":
+      title: 경영권변경등에관한계약체결
+      labels:
+        CC_SELLER: 양도인
+        CC_BUYER: 양수인
+        CC_AMT: 양수도 대금(원)
+        CC_DT: 계약일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "경영권변경등에관한계약체결|${norm.doc.corp_name}|${date.CC_DT}"
+            name: 경영권변경등에관한계약체결
+            kind: 경영권변경등에관한계약체결
+            event_date: "${date.CC_DT}"
+            amount: "${val.CC_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: seller_org, when: {CC_SELLER: {re: *org_name_re}}, entity: Organization, set: {ext_id: "${norm.CC_SELLER}", name: "${val.CC_SELLER}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: seller_org, to: event, set: {role: 양도}}
+        - {as: seller_person, when: {CC_SELLER: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.CC_SELLER}:", name: "${val.CC_SELLER}"}}
+        - {relationship: PERSON_PARTICIPATES_IN, from: seller_person, to: event, set: {role: 양도}}
+        - {as: buyer_org, when: {CC_BUYER: {re: *org_name_re}}, entity: Organization, set: {ext_id: "${norm.CC_BUYER}", name: "${val.CC_BUYER}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: buyer_org, to: event, set: {role: 양수}}
+        - {as: buyer_person, when: {CC_BUYER: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.CC_BUYER}:", name: "${val.CC_BUYER}"}}
+        - {relationship: PERSON_PARTICIPATES_IN, from: buyer_person, to: event, set: {role: 양수}}
+    "최대주주변경을수반하는주식담보제공계약체결":
+      title: 최대주주변경을수반하는주식담보제공계약체결
+      labels:
+        PL_NM: 명칭(성명, 법인명, 조합명, 단체명)
+        PL_AMT: 담보설정금액 총액(원)
+        PL_DT: 담보권 설정계약 체결일(당해 건)
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "최대주주변경을수반하는주식담보제공계약체결|${norm.doc.corp_name}|${norm.PL_NM}|${date.PL_DT}"
+            name: 최대주주변경을수반하는주식담보제공계약체결
+            kind: 최대주주변경을수반하는주식담보제공계약체결
+            event_date: "${date.PL_DT}"
+            amount: "${val.PL_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: pledgor_org, when: {PL_NM: {re: *org_name_re}}, entity: Organization, set: {ext_id: "${norm.PL_NM}", name: "${val.PL_NM}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: pledgor_org, to: event, set: {role: 담보제공자}}
+        - {as: pledgor_person, when: {PL_NM: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.PL_NM}:", name: "${val.PL_NM}"}}
+        - {relationship: PERSON_PARTICIPATES_IN, from: pledgor_person, to: event, set: {role: 담보제공자}}
+    "대표이사변경": &i001_ceo
+      title: 대표이사변경
+      labels:
+        CEO_OLD: [변경전 대표이사, 변경전]
+        CEO_NEW: [변경후 대표이사, 변경후]
+        CEO_DT: [변경일, 변경일자, 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "대표이사변경|${norm.doc.corp_name}|${date.CEO_DT}"
+            name: 대표이사변경
+            kind: 대표이사변경
+            event_date: "${date.CEO_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: former, when: {CEO_OLD: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.CEO_OLD}:", name: "${val.CEO_OLD}"}}
+        - {relationship: PERSON_PARTICIPATES_IN, from: former, to: event, set: {role: 전임 대표이사}}
+        - {as: new_ceo, when: {CEO_NEW: {not_re: *not_person_re}}, entity: Person, set: {ext_id: "${doc.corp_code}:${norm.CEO_NEW}:", name: "${val.CEO_NEW}"}}
+        - {relationship: PERSON_PARTICIPATES_IN, from: new_ceo, to: event, set: {role: 신임 대표이사}}
+    "대표이사(대표집행임원)변경(안내공시)": *i001_ceo
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

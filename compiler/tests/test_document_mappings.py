@@ -345,3 +345,19 @@ def test_when_null_means_code_absent_is_valid() -> None:
     doc = deepcopy(_DOC)
     doc["emit"][2]["when"] = {"DSM_SKIP": None}
     validate_document_mappings(*_ctx(doc))
+
+
+def test_when_pattern_conditions_are_valid() -> None:
+    doc = deepcopy(_DOC)
+    doc["emit"][2]["when"] = {"DSM_NM": {"re": "주식회사|\\(주\\)"}}
+    validate_document_mappings(*_ctx(doc))
+    doc["emit"][2]["when"] = {"DSM_NM": {"not_re": "주식회사"}}
+    validate_document_mappings(*_ctx(doc))
+
+
+@pytest.mark.parametrize("cond", [{"re": "("}, {"like": "x"}, {"re": "a", "not_re": "b"}, {"re": ""}])
+def test_when_bad_pattern_condition_is_rejected(cond: dict[str, str]) -> None:
+    doc = deepcopy(_DOC)
+    doc["emit"][2]["when"] = {"DSM_NM": cond}
+    with pytest.raises(ValueError, match="DSM_NM"):
+        validate_document_mappings(*_ctx(doc))
