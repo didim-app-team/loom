@@ -119,3 +119,17 @@ def test_normalize_routes_review_to_evidence_review_pending() -> None:
     result = normalize_extract(payload, schema=SCHEMA, meta=meta, source_id="opendart:docmap:1:9:0")
     assert [p.reason for p in result.pending] == ["evidence_review"]
     assert result.pending[0].raw_type == "OFFICER_OF"
+
+
+def test_relationship_llm_hint_is_appended_to_system_prompt() -> None:
+    seen: list[Any] = []
+    schema = {**SCHEMA, "relationships": {"OFFICER_OF": {**SCHEMA["relationships"]["OFFICER_OF"], "extract_hints": {"status_values": ["현직", "전직"], "llm_hint": "당사는 뽑지 않는다."}}}}
+    TaskLlmExtractor(_chat([], seen)).extract_task(text=TEXT, task=TASK, schema=schema)
+    assert seen[0][0][0]["content"].endswith("당사는 뽑지 않는다.")
+
+
+def test_llm_skip_names_are_dropped() -> None:
+    schema = {**SCHEMA, "relationships": {"OFFICER_OF": {**SCHEMA["relationships"]["OFFICER_OF"], "extract_hints": {"status_values": ["현직", "전직"], "llm_skip_names": ["당사"]}}}}
+    llm = TaskLlmExtractor(_chat([{"name": "당사", "position": "이사", "status": "현직"}, {"name": "예시전자", "position": "사외이사", "status": "현직"}]))
+    out = llm.extract_task(text="당사 이사 " + TEXT, task=TASK, schema=schema)
+    assert [r.to_keys["ext_id"] for r in out.relationships] == ["예시전자"] and out.review == []

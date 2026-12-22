@@ -48,18 +48,21 @@ class TaskLlmExtractor:
             f"채울 속성: {', '.join(fill)}" + "".join(f"\n{p} 값: {' / '.join(v)}" for p, v in enums.items()) + f"\n텍스트:\n{text}"
         )
         try:
-            r = self._chat([{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}], _format(fill, enums))
+            hint = (rel.get("extract_hints") or {}).get("llm_hint")
+            system = f"{_SYSTEM} {hint}" if hint else _SYSTEM
+            r = self._chat([{"role": "system", "content": system}, {"role": "user", "content": user}], _format(fill, enums))
             items = json.loads(r["content"])["items"]
         except Exception:  # 모델 실패는 아무것도 만들지 않는다
             return ExtractPayload(entities=[], relationships=[])
 
         haystack = _squash(text)
+        skip = {_squash(n) for n in (rel.get("extract_hints") or {}).get("llm_skip_names") or ()}
         entities: dict[str, ExtractedEntity] = {}
         relationships: list[ExtractedRelationship] = []
         review: list[dict[str, Any]] = []
         for item in items if isinstance(items, list) else []:
             name = str((item or {}).get("name") or "").strip()
-            if not name:
+            if not name or _squash(name) in skip:
                 continue
             values = {p: str(item.get(p) or "").strip() for p in fill}
             grounded = _squash(name) in haystack and all(
