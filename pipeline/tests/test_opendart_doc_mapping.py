@@ -987,3 +987,25 @@ def test_html_stake_acquisition_by_subsidiary_uses_subsidiary_as_acquirer(artifa
     event_id = "타법인주식및출자증권취득결정|00100000|예시테크|20261214"
     assert _edge(fields, "HOLDS_STAKE") == [("예시자회사", "예시테크", {"ratio": 5.44, "as_of": "20261222", "canonical_source": "I001"})]
     assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시자회사", event_id, {"role": "양수"}), ("예시테크", event_id, {"role": "발행회사"})]
+
+
+def test_html_stake_acquisition_subsidiary_title_variant(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    html = (
+        I001_HTML.replace(
+            "/타법인주식및출자증권취득결정/(2026.12.14)",
+            "/타법인 주식 및 출자증권 취득결정(종속회사의 주요경영사항) /(2026.12.14)",
+        ).replace(
+            '<tbody>\n     <tr>\n      <td rowspan="3"',
+            '<tbody>\n     <tr><td><span>종속회사인</span></td><td><span>Example Global Pte. Ltd.</span></td><td><span>의 주요경영사항 신고</span></td></tr>\n     <tr>\n      <td rowspan="3"',
+            1,
+        )
+    )
+    filing = parse_html_filing(html)
+    assert filing.acode == "타법인주식및출자증권취득결정(종속회사의주요경영사항)"
+    docs = artifacts["document_mappings"]["documents"]
+    assert "타법인주식및출자증권취득결정(자율공시)(종속회사의주요경영사항)" in docs
+    row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정(종속회사의주요경영사항)", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
+    fields = [r["fields"] for r in apply_document_mapping(docs[filing.acode], filing, row, schema=artifacts["extract_schema"])]
+    assert _edge(fields, "HOLDS_STAKE") == [("exampleglobalpteltd", "예시테크", {"ratio": 5.44, "as_of": "20261222", "canonical_source": "I001"})]

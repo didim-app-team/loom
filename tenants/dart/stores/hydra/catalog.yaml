@@ -240,11 +240,11 @@ mappings:
         # 보고 회사가 존속일 때도 소멸일 때도 있어 주어를 고정하지 않는다(양끝: 소멸 → 존속)
         - {llm: ABSORBED_BY, text: "${val.MGR_MTH}", set: {effective_date: "${val.MGR_DT}"}}
     # 거래소 HTML(I001, 키 = <title> 서식명). 발행회사 지분 취득 = 이벤트(금액) + HOLDS_STAKE(취득 후 지분율). 주식수는 puppy 정본이라 제외.
-    # 첫 행 '자회사인 X의 주요경영사항신고'(TA_SUB)면 취득 주체 = 자회사 X. 제목에 '(종속회사의 주요경영사항)'이 붙은 변형은 표 모양이 달라 미매핑
+    # 첫 행 '자회사인|종속회사인 X의 주요경영사항신고'(TA_SUB)면 취득 주체 = 자회사 X. 제목 '(종속회사의 주요경영사항)' 변형도 같은 표
     "타법인주식및출자증권취득결정": &i001_stake_acq
       title: 타법인 주식 및 출자증권 취득결정
       labels:
-        TA_SUB: 자회사인
+        TA_SUB: [자회사인, 종속회사인]
         TA_NM: [회사명(국적), 회사명]
         TA_AMT: 취득금액(원)
         TA_RT: 지분비율(%)
@@ -278,6 +278,8 @@ mappings:
         - &ta_stake {when: {TA_SUB: ~}, relationship: HOLDS_STAKE, from: org, to: issuer, set: {ratio: "${val.TA_RT}", as_of: "${date.TA_DT}", canonical_source: I001}}
         - {<<: *ta_stake, when: null, from: subsidiary}
     "타법인주식및출자증권취득결정(자율공시)": *i001_stake_acq
+    "타법인주식및출자증권취득결정(종속회사의주요경영사항)": *i001_stake_acq
+    "타법인주식및출자증권취득결정(자율공시)(종속회사의주요경영사항)": *i001_stake_acq
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

@@ -7196,7 +7196,10 @@
                 "회사명"
               ],
               "TA_RT": "지분비율(%)",
-              "TA_SUB": "자회사인"
+              "TA_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
             },
             "title": "타법인 주식 및 출자증권 취득결정"
           },
@@ -7326,7 +7329,276 @@
                 "회사명"
               ],
               "TA_RT": "지분비율(%)",
-              "TA_SUB": "자회사인"
+              "TA_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "타법인 주식 및 출자증권 취득결정"
+          },
+          "타법인주식및출자증권취득결정(자율공시)(종속회사의주요경영사항)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.TA_AMT}",
+                  "event_date": "${date.TA_BD}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TA_SUB}",
+                  "name": "${val.TA_SUB}"
+                }
+              },
+              {
+                "as": "issuer",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TA_NM}",
+                  "name": "${val.TA_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event",
+                "when": {
+                  "TA_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "issuer",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "발행회사"
+                },
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${date.TA_DT}",
+                  "canonical_source": "I001",
+                  "ratio": "${val.TA_RT}"
+                },
+                "to": "issuer",
+                "when": {
+                  "TA_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${date.TA_DT}",
+                  "canonical_source": "I001",
+                  "ratio": "${val.TA_RT}"
+                },
+                "to": "issuer",
+                "when": null
+              }
+            ],
+            "labels": {
+              "TA_AMT": "취득금액(원)",
+              "TA_BD": "이사회결의일(결정일)",
+              "TA_DT": "취득예정일자",
+              "TA_KEY_DT": [
+                "이사회결의일(결정일)",
+                "취득예정일자"
+              ],
+              "TA_NM": [
+                "회사명(국적)",
+                "회사명"
+              ],
+              "TA_RT": "지분비율(%)",
+              "TA_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "타법인 주식 및 출자증권 취득결정"
+          },
+          "타법인주식및출자증권취득결정(종속회사의주요경영사항)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.TA_AMT}",
+                  "event_date": "${date.TA_BD}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TA_SUB}",
+                  "name": "${val.TA_SUB}"
+                }
+              },
+              {
+                "as": "issuer",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TA_NM}",
+                  "name": "${val.TA_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event",
+                "when": {
+                  "TA_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양수"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "issuer",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "발행회사"
+                },
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${date.TA_DT}",
+                  "canonical_source": "I001",
+                  "ratio": "${val.TA_RT}"
+                },
+                "to": "issuer",
+                "when": {
+                  "TA_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "HOLDS_STAKE",
+                "set": {
+                  "as_of": "${date.TA_DT}",
+                  "canonical_source": "I001",
+                  "ratio": "${val.TA_RT}"
+                },
+                "to": "issuer",
+                "when": null
+              }
+            ],
+            "labels": {
+              "TA_AMT": "취득금액(원)",
+              "TA_BD": "이사회결의일(결정일)",
+              "TA_DT": "취득예정일자",
+              "TA_KEY_DT": [
+                "이사회결의일(결정일)",
+                "취득예정일자"
+              ],
+              "TA_NM": [
+                "회사명(국적)",
+                "회사명"
+              ],
+              "TA_RT": "지분비율(%)",
+              "TA_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
             },
             "title": "타법인 주식 및 출자증권 취득결정"
           }
