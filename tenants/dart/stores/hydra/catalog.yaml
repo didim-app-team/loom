@@ -280,6 +280,77 @@ mappings:
     "타법인주식및출자증권취득결정(자율공시)": *i001_stake_acq
     "타법인주식및출자증권취득결정(종속회사의주요경영사항)": *i001_stake_acq
     "타법인주식및출자증권취득결정(자율공시)(종속회사의주요경영사항)": *i001_stake_acq
+    # 거래소 HTML(I001). 처분 = 이벤트(처분금액) + 양도·발행회사. 처분 후 지분율은 대부분 '-'라 HOLDS_STAKE는 만들지 않는다
+    "타법인주식및출자증권처분결정": &i001_stake_disp
+      title: 타법인 주식 및 출자증권 처분결정
+      labels:
+        TD_SUB: [자회사인, 종속회사인]
+        TD_NM: [회사명(국적), 회사명]
+        TD_AMT: 처분금액(원)
+        TD_BD: 이사회결의일(결정일)
+        TD_KEY_DT: [이사회결의일(결정일), 처분예정일자]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.TD_BD}"
+            amount: "${val.TD_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.TD_SUB}", name: "${val.TD_SUB}"}}
+        - {as: issuer, entity: Organization, set: {ext_id: "${norm.TD_NM}", name: "${val.TD_NM}"}}
+        - &td_seller {when: {TD_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 양도}}
+        - {<<: *td_seller, when: null, from: subsidiary}
+        - {relationship: ORG_PARTICIPATES_IN, from: issuer, to: event, set: {role: 발행회사}}
+    "타법인주식및출자증권처분결정(자율공시)": *i001_stake_disp
+    "타법인주식및출자증권처분결정(종속회사의주요경영사항)": *i001_stake_disp
+    "타법인주식및출자증권처분결정(자율공시)(종속회사의주요경영사항)": *i001_stake_disp
+    # 거래소 HTML(I001). 공급계약 = 이벤트(계약금액 총액·계약일) + 공급자(보고 회사 또는 자회사)·계약상대방.
+    # 상대가 영업비밀로 비공개('-')면 상대 노드 없이 키에 계약 내용을 쓴다
+    "단일판매ㆍ공급계약체결": &i001_supply
+      title: 단일판매ㆍ공급계약체결
+      labels:
+        SC_SUB: [자회사인, 종속회사인]
+        SC_CP: [계약상대방, 계약상대]
+        SC_KEY: [계약상대방, 계약상대, 판매ㆍ공급계약 내용, 판매ㆍ공급계약 구분]
+        SC_AMT: [계약금액 총액(원), 계약금액(원), 계약금액]
+        SC_DT: [계약(수주)일자, 계약(수주)일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.SC_KEY}|${date.SC_DT}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.SC_DT}"
+            amount: "${val.SC_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.SC_SUB}", name: "${val.SC_SUB}"}}
+        - {as: counterparty, entity: Organization, set: {ext_id: "${norm.SC_CP}", name: "${val.SC_CP}"}}
+        - &sc_supplier {when: {SC_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 공급자}}
+        - {<<: *sc_supplier, when: null, from: subsidiary}
+        - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 계약상대방}}
+    "단일판매ㆍ공급계약체결(자율공시)": *i001_supply
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

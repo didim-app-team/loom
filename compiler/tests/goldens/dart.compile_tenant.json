@@ -7070,6 +7070,666 @@
             ],
             "title": "대규모내부거래 약관 금융거래"
           },
+          "단일판매ㆍ공급계약체결": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.SC_AMT}",
+                  "event_date": "${date.SC_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.SC_KEY}|${date.SC_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.SC_SUB}",
+                  "name": "${val.SC_SUB}"
+                }
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.SC_CP}",
+                  "name": "${val.SC_CP}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "공급자"
+                },
+                "to": "event",
+                "when": {
+                  "SC_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "공급자"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "계약상대방"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "SC_AMT": [
+                "계약금액 총액(원)",
+                "계약금액(원)",
+                "계약금액"
+              ],
+              "SC_CP": [
+                "계약상대방",
+                "계약상대"
+              ],
+              "SC_DT": [
+                "계약(수주)일자",
+                "계약(수주)일"
+              ],
+              "SC_KEY": [
+                "계약상대방",
+                "계약상대",
+                "판매ㆍ공급계약 내용",
+                "판매ㆍ공급계약 구분"
+              ],
+              "SC_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "단일판매ㆍ공급계약체결"
+          },
+          "단일판매ㆍ공급계약체결(자율공시)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.SC_AMT}",
+                  "event_date": "${date.SC_DT}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.SC_KEY}|${date.SC_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.SC_SUB}",
+                  "name": "${val.SC_SUB}"
+                }
+              },
+              {
+                "as": "counterparty",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.SC_CP}",
+                  "name": "${val.SC_CP}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "공급자"
+                },
+                "to": "event",
+                "when": {
+                  "SC_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "공급자"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "counterparty",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "계약상대방"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "SC_AMT": [
+                "계약금액 총액(원)",
+                "계약금액(원)",
+                "계약금액"
+              ],
+              "SC_CP": [
+                "계약상대방",
+                "계약상대"
+              ],
+              "SC_DT": [
+                "계약(수주)일자",
+                "계약(수주)일"
+              ],
+              "SC_KEY": [
+                "계약상대방",
+                "계약상대",
+                "판매ㆍ공급계약 내용",
+                "판매ㆍ공급계약 구분"
+              ],
+              "SC_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "단일판매ㆍ공급계약체결"
+          },
+          "타법인주식및출자증권처분결정": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.TD_AMT}",
+                  "event_date": "${date.TD_BD}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_SUB}",
+                  "name": "${val.TD_SUB}"
+                }
+              },
+              {
+                "as": "issuer",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_NM}",
+                  "name": "${val.TD_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": {
+                  "TD_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "issuer",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "발행회사"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "TD_AMT": "처분금액(원)",
+              "TD_BD": "이사회결의일(결정일)",
+              "TD_KEY_DT": [
+                "이사회결의일(결정일)",
+                "처분예정일자"
+              ],
+              "TD_NM": [
+                "회사명(국적)",
+                "회사명"
+              ],
+              "TD_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "타법인 주식 및 출자증권 처분결정"
+          },
+          "타법인주식및출자증권처분결정(자율공시)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.TD_AMT}",
+                  "event_date": "${date.TD_BD}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_SUB}",
+                  "name": "${val.TD_SUB}"
+                }
+              },
+              {
+                "as": "issuer",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_NM}",
+                  "name": "${val.TD_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": {
+                  "TD_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "issuer",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "발행회사"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "TD_AMT": "처분금액(원)",
+              "TD_BD": "이사회결의일(결정일)",
+              "TD_KEY_DT": [
+                "이사회결의일(결정일)",
+                "처분예정일자"
+              ],
+              "TD_NM": [
+                "회사명(국적)",
+                "회사명"
+              ],
+              "TD_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "타법인 주식 및 출자증권 처분결정"
+          },
+          "타법인주식및출자증권처분결정(자율공시)(종속회사의주요경영사항)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.TD_AMT}",
+                  "event_date": "${date.TD_BD}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_SUB}",
+                  "name": "${val.TD_SUB}"
+                }
+              },
+              {
+                "as": "issuer",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_NM}",
+                  "name": "${val.TD_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": {
+                  "TD_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "issuer",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "발행회사"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "TD_AMT": "처분금액(원)",
+              "TD_BD": "이사회결의일(결정일)",
+              "TD_KEY_DT": [
+                "이사회결의일(결정일)",
+                "처분예정일자"
+              ],
+              "TD_NM": [
+                "회사명(국적)",
+                "회사명"
+              ],
+              "TD_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "타법인 주식 및 출자증권 처분결정"
+          },
+          "타법인주식및출자증권처분결정(종속회사의주요경영사항)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.TD_AMT}",
+                  "event_date": "${date.TD_BD}",
+                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${doc.form_name}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_SUB}",
+                  "name": "${val.TD_SUB}"
+                }
+              },
+              {
+                "as": "issuer",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.TD_NM}",
+                  "name": "${val.TD_NM}"
+                }
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": {
+                  "TD_SUB": null
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "양도"
+                },
+                "to": "event",
+                "when": null
+              },
+              {
+                "from": "issuer",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "발행회사"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "TD_AMT": "처분금액(원)",
+              "TD_BD": "이사회결의일(결정일)",
+              "TD_KEY_DT": [
+                "이사회결의일(결정일)",
+                "처분예정일자"
+              ],
+              "TD_NM": [
+                "회사명(국적)",
+                "회사명"
+              ],
+              "TD_SUB": [
+                "자회사인",
+                "종속회사인"
+              ]
+            },
+            "title": "타법인 주식 및 출자증권 처분결정"
+          },
           "타법인주식및출자증권취득결정": {
             "emit": [
               {

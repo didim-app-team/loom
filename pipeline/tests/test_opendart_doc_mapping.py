@@ -1026,3 +1026,74 @@ def test_html_correction_table_is_not_read_for_labels(artifacts: Mapping[str, An
     row = {**A003_ROW, "report_nm": "[기재정정]타법인주식및출자증권취득결정", "rcept_no": "20261215900001", "rcept_dt": "20261215"}
     fields = [r["fields"] for r in apply_document_mapping(spec, filing, row, schema=artifacts["extract_schema"])]
     assert [s[2]["as_of"] for s in _edge(fields, "HOLDS_STAKE")] == ["20261222"]
+
+
+def _xforms(form: str, rows: list[list[str]]) -> str:
+    body = "".join("<tr>" + "".join(f"<td><span>{c}</span></td>" for c in r) + "</tr>" for r in rows)
+    return f"<html><head><title>예시전자/{form}/(2026.12.14){form}</title></head><body><table><tbody>{body}</tbody></table></body></html>"
+
+
+SUPPLY_ROWS = [
+    ["1. 판매ㆍ공급계약 내용", "메모리반도체 공급"],
+    ["2. 계약내역", "조건부 계약여부", "미해당"],
+    ["계약금액 총액(원)", "6,091,248,000"],
+    ["3. 계약상대방", "Example Communications LTD"],
+    ["5. 계약기간", "시작일", "2026-10-13"],
+    ["종료일", "2026-11-06"],
+    ["8. 계약(수주)일자", "2026-10-13"],
+]
+
+
+def test_html_supply_contract_emits_event_and_parties(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    filing = parse_html_filing(_xforms("단일판매ㆍ공급계약체결", SUPPLY_ROWS))
+    docs = artifacts["document_mappings"]["documents"]
+    assert "단일판매ㆍ공급계약체결(자율공시)" in docs
+    row = {**A003_ROW, "report_nm": "단일판매ㆍ공급계약체결", "rcept_no": "20261013900001", "rcept_dt": "20261013"}
+    fields = [r["fields"] for r in apply_document_mapping(docs[filing.acode], filing, row, schema=artifacts["extract_schema"])]
+    event_id = "단일판매ㆍ공급계약체결|00100000|examplecommunicationsltd|20261013"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "단일판매ㆍ공급계약체결", "kind": "단일판매ㆍ공급계약체결", "event_date": "20261013", "amount": 6091248000.0}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [
+        ("00100000", event_id, {"role": "공급자"}),
+        ("examplecommunicationsltd", event_id, {"role": "계약상대방"}),
+    ]
+    assert _edge(fields, "DISCLOSES") == [("20261013900001", event_id, {})]
+
+
+def test_html_supply_contract_with_hidden_counterparty_keys_by_content(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    rows = [r if r[0] != "3. 계약상대방" else ["3. 계약상대방", "-"] for r in SUPPLY_ROWS]
+    filing = parse_html_filing(_xforms("단일판매ㆍ공급계약체결", rows))
+    row = {**A003_ROW, "report_nm": "단일판매ㆍ공급계약체결", "rcept_no": "20261013900001", "rcept_dt": "20261013"}
+    fields = [r["fields"] for r in apply_document_mapping(artifacts["document_mappings"]["documents"][filing.acode], filing, row, schema=artifacts["extract_schema"])]
+    assert [f["ext_id"] for f in fields if f.get("type") == "CorporateEvent"] == ["단일판매ㆍ공급계약체결|00100000|메모리반도체공급|20261013"]
+    assert [e[2]["role"] for e in _edge(fields, "ORG_PARTICIPATES_IN")] == ["공급자"]
+
+
+def test_html_stake_disposal_emits_event_seller_and_issuer(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    rows = [
+        ["자회사인", "예시자회사㈜", "의 주요경영사항신고"],
+        ["1. 발행회사", "회사명(국적)", "(주)예시테크(대한민국)", "대표이사", "홍길동"],
+        ["2. 처분내역", "처분주식수(주)", "750"],
+        ["처분금액(원)", "351,268,500"],
+        ["지분비율(%)", "-"],
+        ["5. 처분예정일자", "2026-12-11"],
+        ["6. 이사회결의일(결정일)", "2026-12-10"],
+    ]
+    filing = parse_html_filing(_xforms("타법인주식및출자증권처분결정(종속회사의주요경영사항)", rows))
+    docs = artifacts["document_mappings"]["documents"]
+    assert {"타법인주식및출자증권처분결정", "타법인주식및출자증권처분결정(자율공시)", "타법인주식및출자증권처분결정(자율공시)(종속회사의주요경영사항)"} <= set(docs)
+    row = {**A003_ROW, "report_nm": "타법인주식및출자증권처분결정", "rcept_no": "20261211900001", "rcept_dt": "20261211"}
+    fields = [r["fields"] for r in apply_document_mapping(docs[filing.acode], filing, row, schema=artifacts["extract_schema"])]
+    event_id = "타법인주식및출자증권처분결정(종속회사의주요경영사항)|00100000|예시테크|20261210"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "타법인주식및출자증권처분결정(종속회사의주요경영사항)", "kind": "타법인주식및출자증권처분결정(종속회사의주요경영사항)", "event_date": "20261210", "amount": 351268500.0}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시자회사", event_id, {"role": "양도"}), ("예시테크", event_id, {"role": "발행회사"})]
+    assert _edge(fields, "HOLDS_STAKE") == []
