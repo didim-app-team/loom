@@ -1217,3 +1217,37 @@ def test_html_litigation_emits_case_event_and_reporter(artifacts: Mapping[str, A
     assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", event_id, {"role": "보고자"})]
     ruling = _xforms_fields(artifacts, "소송등의판결ㆍ결정", [["1. 사건의 명칭", "신주발행금지가처분", "사건번호", "-"], ["6. 판결ㆍ결정일자", "2026-10-12"]])
     assert [f["ext_id"] for f in ruling if f.get("type") == "CorporateEvent"] == ["소송등의판결ㆍ결정|예시전자|신주발행금지가처분|20261012"]
+
+
+SINGLE_ORG_FORMS = [
+    "현금ㆍ현물배당결정", "주식소각결정", "주식병합결정", "신규시설투자등", "신규시설투자등(자율공시)",
+    "유형자산취득결정", "유형자산취득결정(종속회사의주요경영사항)", "단기차입금증가결정", "유상증자결정(종속회사의주요경영사항)",
+    "거래처와의거래중단", "단일판매ㆍ공급계약해지", "생산중단", "회생절차개시결정", "횡령ㆍ배임혐의발생",
+    "중대재해발생", "중대재해발생(종속회사의주요경영사항)", "전환사채(해외전환사채포함)발행후만기전사채취득",
+    "신주인수권부사채(해외신주인수권부사채포함)발행후만기전사채취득", "교환사채(해외교환사채포함)발행후만기전사채취득",
+]
+
+
+def test_html_single_org_forms_are_mapped(artifacts: Mapping[str, Any]) -> None:
+    assert set(SINGLE_ORG_FORMS) <= set(artifacts["document_mappings"]["documents"])
+
+
+def test_html_single_org_event_uses_actor_amount_and_date(artifacts: Mapping[str, Any]) -> None:
+    dividend = [
+        ["자회사인", "예시캐피탈(주)", "의 주요경영사항신고"],
+        ["5. 배당금총액(원)", "4,725,000,000"],
+        ["10. 이사회결의일(결정일)", "2026-12-11"],
+    ]
+    fields = _xforms_fields(artifacts, "현금ㆍ현물배당결정", dividend)
+    event_id = "현금ㆍ현물배당결정|예시캐피탈|20261211"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "현금ㆍ현물배당결정", "kind": "현금ㆍ현물배당결정", "event_date": "20261211", "amount": 4725000000.0}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시캐피탈", event_id, {"role": "주체"})]
+    embezzle = _xforms_fields(artifacts, "횡령ㆍ배임혐의발생", [["2. 횡령 등 금액", "혐의발생금액(원)", "17,730,099,751"], ["4. 발생일자", "2025-06-24"]])
+    assert [(f["ext_id"], f["amount"]) for f in embezzle if f.get("type") == "CorporateEvent"] == [("횡령ㆍ배임혐의발생|예시전자|20250624", 17730099751.0)]
+    assert _edge(embezzle, "ORG_PARTICIPATES_IN") == [("00100000", "횡령ㆍ배임혐의발생|예시전자|20250624", {"role": "주체"})]
+    bond = _xforms_fields(artifacts, "교환사채(해외교환사채포함)발행후만기전사채취득", [["- 취득일자", "2026-12-14"]])
+    assert [f for f in bond if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": "교환사채(해외교환사채포함)발행후만기전사채취득|예시전자|20261214", "name": "교환사채(해외교환사채포함)발행후만기전사채취득", "kind": "교환사채(해외교환사채포함)발행후만기전사채취득", "event_date": "20261214"}
+    ]

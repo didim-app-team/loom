@@ -522,6 +522,448 @@ mappings:
     "소송등의판결ㆍ결정": *i001_litigation
     "소송등의판결ㆍ결정(일정금액이상의청구)": *i001_litigation
     "소송등의판결ㆍ결정(자율공시:일정금액미만의청구)": *i001_litigation
+    # 거래소 HTML(I001) 한 회사 사건(2단계): 이벤트(키 = 서식명|실행 주체|날짜, 금액) + 주체(보고 회사 또는 자회사).
+    # 유상증자결정 본 서식은 B001 XML이 정본이라 여기서는 종속회사·소수 HTML만. 사채 만기 전 취득 금액은 통화가 섞여 넣지 않는다
+    "현금ㆍ현물배당결정": &i001_dividend
+      title: 현금ㆍ현물배당결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: 배당금총액(원)
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "현금ㆍ현물배당결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 현금ㆍ현물배당결정
+            kind: 현금ㆍ현물배당결정
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_dividend_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_dividend_actor, when: null, from: subsidiary}
+    "주식소각결정": &i001_retire
+      title: 주식소각결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: 소각예정금액(원)
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "주식소각결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 주식소각결정
+            kind: 주식소각결정
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_retire_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_retire_actor, when: null, from: subsidiary}
+    "주식병합결정": &i001_consolidate
+      title: 주식병합결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "주식병합결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 주식병합결정
+            kind: 주식병합결정
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_consolidate_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_consolidate_actor, when: null, from: subsidiary}
+    "신규시설투자등": &i001_capex
+      title: 신규시설투자등
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: 투자금액(원)
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "신규시설투자등|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 신규시설투자등
+            kind: 신규시설투자등
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_capex_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_capex_actor, when: null, from: subsidiary}
+    "신규시설투자등(자율공시)": *i001_capex
+    "유형자산취득결정": &i001_tangible
+      title: 유형자산취득결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: [취득가액(원), 취득금액(원)]
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "유형자산취득결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 유형자산취득결정
+            kind: 유형자산취득결정
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_tangible_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_tangible_actor, when: null, from: subsidiary}
+    "유형자산취득결정(자율공시)": *i001_tangible
+    "유형자산취득결정(종속회사의주요경영사항)": *i001_tangible
+    "단기차입금증가결정": &i001_stborrow
+      title: 단기차입금증가결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: 차입금액(원)
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "단기차입금증가결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 단기차입금증가결정
+            kind: 단기차입금증가결정
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_stborrow_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_stborrow_actor, when: null, from: subsidiary}
+    "단기차입금증가결정(자율공시)": *i001_stborrow
+    "유상증자결정": &i001_rights
+      title: 유상증자결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: [이사회결의일(결정일), 이사회결의일]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "유상증자결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 유상증자결정
+            kind: 유상증자결정
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_rights_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_rights_actor, when: null, from: subsidiary}
+    "유상증자결정(종속회사의주요경영사항)": *i001_rights
+    "유상증자결정(자율공시)(종속회사의주요경영사항)": *i001_rights
+    "거래처와의거래중단": &i001_halt
+      title: 거래처와의거래중단
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: 해당 거래처에 대한 매출액(원)
+        EV_DT: 중단일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "거래처와의거래중단|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 거래처와의거래중단
+            kind: 거래처와의거래중단
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_halt_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_halt_actor, when: null, from: subsidiary}
+    "단일판매ㆍ공급계약해지": &i001_supply_cancel
+      title: 단일판매ㆍ공급계약해지
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: 해지금액(원)
+        EV_DT: 해지일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "단일판매ㆍ공급계약해지|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 단일판매ㆍ공급계약해지
+            kind: 단일판매ㆍ공급계약해지
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_supply_cancel_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_supply_cancel_actor, when: null, from: subsidiary}
+    "단일판매ㆍ공급계약해지(자율공시)": *i001_supply_cancel
+    "생산중단": &i001_production_halt
+      title: 생산중단
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: [생산중단일자, 이사회결의일(결정일)]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "생산중단|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 생산중단
+            kind: 생산중단
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_production_halt_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_production_halt_actor, when: null, from: subsidiary}
+    "회생절차개시결정": &i001_rehab
+      title: 회생절차개시결정
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: 결정일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "회생절차개시결정|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 회생절차개시결정
+            kind: 회생절차개시결정
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_rehab_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_rehab_actor, when: null, from: subsidiary}
+    "횡령ㆍ배임혐의발생": &i001_embezzle
+      title: 횡령ㆍ배임혐의발생
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_AMT: [발생금액(원), 혐의발생금액(원)]
+        EV_DT: [사고발생일자, 발생일자]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "횡령ㆍ배임혐의발생|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 횡령ㆍ배임혐의발생
+            kind: 횡령ㆍ배임혐의발생
+            event_date: "${date.EV_DT}"
+            amount: "${val.EV_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_embezzle_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_embezzle_actor, when: null, from: subsidiary}
+    "중대재해발생": &i001_accident
+      title: 중대재해발생
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: 중대재해 발생일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "중대재해발생|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 중대재해발생
+            kind: 중대재해발생
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_accident_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_accident_actor, when: null, from: subsidiary}
+    "중대재해발생(종속회사의주요경영사항)": *i001_accident
+    "전환사채(해외전환사채포함)발행후만기전사채취득": &i001_cb_buyback
+      title: 전환사채(해외전환사채포함)발행후만기전사채취득
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: 취득일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "전환사채(해외전환사채포함)발행후만기전사채취득|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 전환사채(해외전환사채포함)발행후만기전사채취득
+            kind: 전환사채(해외전환사채포함)발행후만기전사채취득
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_cb_buyback_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_cb_buyback_actor, when: null, from: subsidiary}
+    "신주인수권부사채(해외신주인수권부사채포함)발행후만기전사채취득": &i001_bw_buyback
+      title: 신주인수권부사채(해외신주인수권부사채포함)발행후만기전사채취득
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: 취득일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "신주인수권부사채(해외신주인수권부사채포함)발행후만기전사채취득|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 신주인수권부사채(해외신주인수권부사채포함)발행후만기전사채취득
+            kind: 신주인수권부사채(해외신주인수권부사채포함)발행후만기전사채취득
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_bw_buyback_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_bw_buyback_actor, when: null, from: subsidiary}
+    "교환사채(해외교환사채포함)발행후만기전사채취득": &i001_eb_buyback
+      title: 교환사채(해외교환사채포함)발행후만기전사채취득
+      labels:
+        EV_SUB: [자회사인, 종속회사인]
+        EV_DT: 취득일자
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "교환사채(해외교환사채포함)발행후만기전사채취득|${norm.EV_SUB|norm.doc.corp_name}|${date.EV_DT}"
+            name: 교환사채(해외교환사채포함)발행후만기전사채취득
+            kind: 교환사채(해외교환사채포함)발행후만기전사채취득
+            event_date: "${date.EV_DT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.EV_SUB}", name: "${val.EV_SUB}"}}
+        - &i001_eb_buyback_actor {when: {EV_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+        - {<<: *i001_eb_buyback_actor, when: null, from: subsidiary}
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:
