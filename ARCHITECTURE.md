@@ -163,7 +163,7 @@ compiler는 `hosts`(⊆ 온톨로지, 관계 호스팅 시 양 끝 entity 호스
 
 **로드·compile (M6):** `compiler.load.load_tenant`가 `ontology.yaml` + `stores/*/catalog.yaml`을 읽고, store `ontology_version` ≠ SSOT이면 실패한다. `compiler.validate.validate_ontology`가 이름 정규식·예약어·`id_keys`/`filterable` 불변을 검사한다. `validate_store_hosts` / `validate_hosts_coverage`가 `hosts` ⊆ 온톨로지·관계 엔드포인트·전 타입 ≥1 스토어·Puppy 호스팅 타입 mappings를 검사한다. `compiler.compile.compile_tenant`가 스토어별 산출물(`store_id`·`backend`)과 테넌트 `mcp_tool_descriptors`(`stores[]`·`hosts`·`entities`/`relationships` detail)를 발행한다. Hydra `extract_schema` 범위는 스토어 `hosts`(타입·속성 키 정렬로 결정적). MERGE Cypher는 `$store_id` 바인딩. golden/pytest = `compiler/tests/goldens` (`demo`/`dart` `compile_tenant` + 복합 `id_keys` artifacts).
 
-**결정(2026-12-18, 모양 2026-12-20):** 문서 원천의 결정적 매핑(서식·의미 코드·표 열 → 속성)은 Hydra 스토어 `catalog.yaml`의 `mappings.documents`에 둔다(Puppy `mappings`는 테이블 매핑으로 그대로). 키 = `DOCUMENT-NAME@ACODE`(서식 코드, 문자열). XML이 아닌 거래소 HTML 원문(xforms, 의미 코드 없음)은 `<title>`(`회사/서식명/(날짜)서식명`)의 두 번째 구간에서 공백을 뺀 서식명(예: `타법인주식및출자증권취득결정`)이 키이고 `acode`·`form_name`도 그 값이다. HTML 서식은 코드가 없으므로 `labels`·`tables`(아래 H2)로만 값을 읽는다. 값 = 문서 1건이 만드는 노드·엣지 목록 `emit`:
+**결정(2026-12-18, 모양 2026-12-20):** 문서 원천의 결정적 매핑(서식·의미 코드·표 열 → 속성)은 Hydra 스토어 `catalog.yaml`의 `mappings.documents`에 둔다(Puppy `mappings`는 테이블 매핑으로 그대로). 키 = `DOCUMENT-NAME@ACODE`(서식 코드, 문자열). XML이 아닌 거래소 HTML 원문(xforms, 의미 코드 없음)은 `<title>`(`회사/서식명/(날짜)서식명`)의 두 번째 구간에서 공백을 뺀 서식명(예: `타법인주식및출자증권취득결정`)이 키이고 `acode`·`form_name`도 그 값이다. HTML 서식은 코드가 없으므로 `labels`·`tables`(아래 H2)로만 값을 읽는다. 정정 공시 앞머리의 정정 표(`정정전`·`정정후` 칸이 있는 표)는 읽지 않는다 — 본문에 정정 후 값이 다시 실리고, 라벨이 정정 표에서 먼저 잡히면 정정 전 값이 된다. 값 = 문서 1건이 만드는 노드·엣지 목록 `emit`:
 
 ```yaml
 mappings:

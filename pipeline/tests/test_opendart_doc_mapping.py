@@ -1009,3 +1009,20 @@ def test_html_stake_acquisition_subsidiary_title_variant(artifacts: Mapping[str,
     row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정(종속회사의주요경영사항)", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
     fields = [r["fields"] for r in apply_document_mapping(docs[filing.acode], filing, row, schema=artifacts["extract_schema"])]
     assert _edge(fields, "HOLDS_STAKE") == [("exampleglobalpteltd", "예시테크", {"ratio": 5.44, "as_of": "20261222", "canonical_source": "I001"})]
+
+
+def test_html_correction_table_is_not_read_for_labels(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    correction = (
+        '<table><tbody><tr><td>정정일자</td><td>2026-12-15</td></tr>'
+        "<tr><td>4. 정정사항</td></tr><tr><td>정정항목</td><td>정정전</td><td>정정후</td></tr>"
+        "<tr><td>6. 취득예정일자</td><td>2026-12-01</td><td>2026-12-22</td></tr></tbody></table>\n"
+    )
+    html = I001_HTML.replace('<table border="1" id="XFormD6_Form0_Table0">', correction + '<table border="1" id="XFormD6_Form0_Table0">', 1)
+    filing = parse_html_filing(html)
+    assert len(list(filing._root.iter("TR"))) == 12
+    spec = artifacts["document_mappings"]["documents"]["타법인주식및출자증권취득결정"]
+    row = {**A003_ROW, "report_nm": "[기재정정]타법인주식및출자증권취득결정", "rcept_no": "20261215900001", "rcept_dt": "20261215"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, filing, row, schema=artifacts["extract_schema"])]
+    assert [s[2]["as_of"] for s in _edge(fields, "HOLDS_STAKE")] == ["20261222"]

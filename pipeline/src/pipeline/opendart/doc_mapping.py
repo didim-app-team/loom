@@ -135,6 +135,15 @@ def parse_html_filing(html_text: str) -> Filing:
     parser = _HtmlTables()
     parser.feed(html_text)
     parser.close()
+    parent = {child: el for el in parser.root.iter() for child in el}
+    for tr in list(parser.root.iter("TR")):
+        if {"정정전", "정정후"} <= {_key(_cell_text(c)) for c in tr}:
+            table = parent.get(tr)
+            while table is not None and table.tag != "TABLE":
+                table = parent.get(table)
+            if table is not None and table in parent:
+                parent[table].remove(table)
+                del parent[table]
     parts = parser.title.split("/")
     form = _SPACE.sub("", parts[1]) if len(parts) >= 3 else ""
     return Filing(acode=form, corp_code="", _root=parser.root, form_name=form)
