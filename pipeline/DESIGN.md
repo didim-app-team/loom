@@ -85,6 +85,8 @@ flowchart TD
 | Ollama LLM | 비정형 문장 → `extract_schema` 정렬 JSON. **`format`(JSON Schema)** + temperature 0. 1차 모델: `gemma4:e2b-mlx` |
 | Normalize/가드 | 타입·`id_keys` 검증. 환각·키 누락·unknown 타입 → **`:PendingReview`**. LLM 결과를 Active에 직행 금지 |
 
+**주어 고정 과업(H3, `pipeline.llm_extract`):** ingest 행 `fields._llm`(ARCHITECTURE §4 주어 고정 LLM 항목)이 있으면 규칙 추출 대신 과업 추출기(`task_llm`)가 `text`에서 목적어 목록(이름 + `fill` 속성)을 Ollama `format`으로 닫아 받는다. 게이트 통과분은 관계 + 목적어 엔티티(`ext_id` = 정규화 이름), 미통과분은 `evidence_review` pending. 과업 추출기가 없으면 그 행은 아무것도 만들지 않는다(결정적 적재와 분리). 1차 모델 `qwen4:35b-a3b-nvfp4`(스킬 측정 기준).
+
 전용 NER 전처리는 초기 제외(필요 시 Defer). Puppy 경로에는 Extract 없음.
 
 ### 스토어 `backend: puppy`

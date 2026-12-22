@@ -16,6 +16,7 @@ _DEFAULT_POLICY: dict[str, str | bool] = {
     "unknown_type": STORAGE_PENDING_REVIEW,
     "unknown_relationship": STORAGE_PENDING_REVIEW,
     "validation_failure": STORAGE_PENDING_REVIEW,
+    "evidence_review": STORAGE_PENDING_REVIEW,
     "identity_ambiguous": STORAGE_ER_PENDING,
     "discard": False,
 }

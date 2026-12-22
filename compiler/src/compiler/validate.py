@@ -492,6 +492,47 @@ def _validate_amount_unit(unit: Any, key: str, allowed: set[str], *, path: str) 
         raise ValueError(f"{path}.units must map unit text → positive number")
 
 
+def _validate_llm_item(
+    item: Mapping[str, Any],
+    declared: Mapping[str, tuple[str, bool]],
+    is_row: bool,
+    entity_index: Mapping[str, Any],
+    relationship_index: Mapping[str, Any],
+    hosted_entities: set[str],
+    hosted_relationships: set[str],
+    *,
+    path: str,
+) -> None:
+    """주어 고정 LLM 항목 (ARCHITECTURE §4 H3)."""
+    relationship = item["llm"]
+    if relationship not in relationship_index or relationship not in hosted_relationships:
+        raise ValueError(f"{path}.llm {relationship!r} is not a hosted ontology relationship")
+    rel = relationship_index[relationship]
+    target = rel.get("to")
+    target_spec = entity_index.get(target) or {}
+    if target not in hosted_entities or list(target_spec.get("id_keys") or []) != ["ext_id"] or "name" not in {
+        p["name"] for p in target_spec.get("properties") or []
+    }:
+        raise ValueError(f"{path}.llm target {target!r} must be hosted with id_keys [ext_id] and a name property")
+    ref = item.get("from")
+    if ref not in declared or declared[ref][0] != rel.get("from"):
+        raise ValueError(f"{path}.from {ref!r} must be an earlier `as` of type {rel.get('from')}")
+    if declared[ref][1] and not is_row:
+        raise ValueError(f"{path}.from {ref!r} is a row item (each); the llm item needs each too")
+    text = item.get("text")
+    if not isinstance(text, str) or not text:
+        raise ValueError(f"{path}.text must be a non-empty interpolation string")
+    _validate_interpolation(text, path=f"{path}.text")
+    props = {p["name"] for p in rel.get("properties") or []}
+    sets = _require_mapping(item.get("set") or {}, path=f"{path}.set")
+    for key in sets:
+        if key not in props:
+            raise ValueError(f"{path}.set key {key!r} is not a property of {relationship}")
+    fill = _require_list(item.get("fill"), path=f"{path}.fill")
+    if not fill or any(f not in props or f in sets for f in fill):
+        raise ValueError(f"{path}.fill must be non-empty properties of {relationship} not fixed in set")
+
+
 def validate_document_mappings(
     ontology: Mapping[str, Any],
     catalog: Mapping[str, Any],
@@ -520,9 +561,9 @@ def validate_document_mappings(
         for i, item in enumerate(emit):
             path = f"{base}.emit[{i}]"
             item = _require_mapping(item, path=path)
-            entity, relationship = item.get("entity"), item.get("relationship")
-            if (entity is None) == (relationship is None):
-                raise ValueError(f"{path} needs exactly one of entity / relationship")
+            entity, relationship, llm = item.get("entity"), item.get("relationship"), item.get("llm")
+            if sum(x is not None for x in (entity, relationship, llm)) != 1:
+                raise ValueError(f"{path} needs exactly one of entity / relationship / llm")
             each = item.get("each")
             if each is not None and (not isinstance(each, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", each)):
                 raise ValueError(f"{path}.each must be an ACODE like DSM_NM")
@@ -531,6 +572,10 @@ def validate_document_mappings(
             sets = _require_mapping(item.get("set") or {}, path=f"{path}.set")
             for key, value in sets.items():
                 _validate_interpolation(value, path=f"{path}.set[{key!r}]")
+
+            if llm is not None:
+                _validate_llm_item(item, declared, is_row, entity_index, relationship_index, hosted_entities, hosted_relationships, path=path)
+                continue
 
             if entity is not None:
                 if entity not in entity_index:

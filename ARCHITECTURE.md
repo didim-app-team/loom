@@ -182,6 +182,7 @@ mappings:
 - `each: <CODE>`는 그 코드를 가진 표 행(`TR`)마다 1회 생성. 없으면 문서당 1회. 행 항목은 문서 항목을 참조할 수 있고 반대는 안 된다.
 - `when: {<CODE>: <문자열 | 문자열[]>}`(선택)는 해당 코드의 `${val.<CODE>}`(행 항목이면 그 행, 아니면 문서 첫 셀)가 지정 값(목록이면 원소 중 하나)과 같을 때만 항목을 생성한다. 불일치면 그 항목(과 종속 엣지)을 건너뛴다.
 - 값은 문자열 보간 `${doc.<필드>}`(`rcept_no`·`rcept_dt`·`corp_code`·`corp_name`(목록 행)·`report_nm`·`is_correction`·`acode`(서식 코드 — 여러 서식이 YAML 앵커로 같은 `emit`을 공유할 때 출처 구분)·`form_name`(본문 `DOCUMENT-NAME` 텍스트, 정정 표시 없는 서식명)) · `${val.<CODE>}`(셀 `AUNITVALUE`, 없으면 표시 텍스트. 문서 머리 `SUMMARY/EXTRACTION` 코드도 문서 수준 셀로 읽는다) · `${text.<CODE>}`(표시 텍스트) · `${ym.<CODE>}`(`YYMMDD` 6자리 생년월일 또는 `YYYYMM` → `yyyymm`, `YY < 20`이면 `20YY`·아니면 `19YY`, 형식 불일치면 null) · `${bizr.<CODE>}`(`XXX-XX-XXXXX` 또는 10자리 사업자등록번호 → 숫자 10자리, 형식 불일치면 null) · `${jurir.<CODE>}`(`XXXXXX-XXXXXXX` 또는 13자리 법인등록번호 → 숫자 13자리, 해외 등록번호 등 형식 불일치면 null) · `${date.<CODE>}`(`YYYY.MM.DD`·`YYYY-MM-DD`·`YYYY년 MM월 DD일`·`'YY.MM.DD`·`YY.MM.DD`(→`20YY`), 끝 `.` 허용 → `yyyymmdd`, 형식 불일치면 null) · `${norm.<CODE>}`(조직 이름 키: NFKC·공백·법인격 표기(`(주)`·`주식회사` 등)·끝 괄호 주석·끝 각주 표시(`※1`·`*1`·`주1)`·`註1)`, 반복) 제거, 소문자 영숫자·한글만). 값이 `-`·빈값이면 null이고, 문자열 중간 null이면 전체 null. 변환은 대상 속성 타입(`float` 쉼표 제거, `bool` Y/N)을 따르고 id 키가 null이면 그 항목은 건너뛴다. 표에 없는 코드는 추측하지 않는다.
+- **주어 고정 LLM 항목(H3):** `{each?, llm: <관계>, from: <as>, text: "<보간>", fill: [<관계 속성>…], set?: {…}}` — 셀 서술(예: 임원 주요경력 `SH5_SKL`)에서 주어가 정해진 관계만 모델이 뽑는다. 주어 = `from`(앞선 항목 `as`, 관계 `from` 타입), 목적어 = 관계 `to` 타입(`id_keys`가 `[ext_id]`이고 `name` 속성이 있어야 함), 목적어 `ext_id` = 정규화 이름. 모델은 목적어 이름과 `fill` 속성만 채우고(`<속성>_values` 힌트가 있으면 열거로 닫음), `set`은 고정 속성. `text`가 null이면 건너뛴다. Pipeline은 이 항목을 `text` = 셀 원문, `fields._llm` = 과업으로 ingest 행 1개로 내보내고, 모델이 있을 때만 추출한다. 근거 게이트: 목적어 이름과 채운 `position` 류 문자열 값이 원문에 그대로(공백 무시) 있으면 통과, 아니면 `evidence_review`.
 - **코드 없는 서식(표 파서, H2):** 서식 항목에 `labels`·`tables`(선택)를 두면 Pipeline이 라벨·표 머리글을 **가상 코드**(`[A-Z][A-Z0-9_]*`, 실제 코드와 겹치지 않게 서식별 접두 권장)로 바꿔 셀처럼 넣는다. 이후 `emit`·`each`·`when`·보간은 위 규칙 그대로다.
   - `labels: {<CODE>: <라벨 | 라벨[]>}` — 같은 행에서 라벨 셀 바로 다음 **물리 셀**(COLSPAN 펼치기 전) 텍스트가 문서 수준 값. 라벨 비교는 공백·앞 번호(`1.`·번호 빠진 `.`·`가.`·`(1)`·`-`·`※`)·끝 `:`를 무시한다. 목록이면 앞 원소가 우선(문서에 있고 값이 `-`·빈값이 아닌 첫 원소), 같은 라벨은 문서 순서 첫 일치만. 여러 서식이 앵커로 공유할 때 서식별 표기 차이를 목록으로 흡수한다.
   - `amount_unit: {codes: [...], units: {<단위>: <배수>}}`(선택, 서식 수준)는 `labels` 코드에 표의 `amount_unit`과 같은 규칙을 문서 전체 `단위 : X` 표기로 적용한다.
@@ -245,11 +246,12 @@ Extract 단계 산출(정규화 전). Pipeline만 소비한다. 적재·pending 
 |-----------------|------|-------------|
 | `unknown_type` / `unknown_relationship` | 온톨로지에 없는 타입·관계 | 테넌트 ontology YAML 확장 → 버전 bump → compiler → 재처리 잡. 격리: `:PendingReview` + `store_id` |
 | `validation_failure` | 필수 키 누락·타입 불일치 등 | `extract_hints` 보강 후 재추출, 또는 수동 보정 후 재투입. 격리: `:PendingReview` + `store_id` |
+| `evidence_review` | LLM 추출 관계의 근거 게이트 미통과(목적어·채운 값이 원문에 그대로 없음) | 사람 검수 후 수동 보정·재투입 또는 폐기 표시. 격리: `:PendingReview` + `store_id` |
 | `identity_ambiguous` (ER Pending) | `id_keys` 불일치·이름/벡터 후보가 다른 Active를 가리킴(하드 충돌) 또는 벡터 유사도 중간 밴드 | **수동** Active 승격 또는 Rejected. Active 본그래프를 오염시키지 않음. **벡터만으로 Active 병합 금지** (`id_keys` 정확 매칭만 Active merge) |
 | Rejected | 유사도가 낮은 밴드(또는 수동 거절) | `loom` 스키마 별도 테이블에 보관. 그래프 Active에 넣지 않음 |
 
 스키마/`validation` pending과 ER Pending·Rejected는 폐기하지 않는다. Active 승격은 수동이다.
-**저장 위치 혼용 금지:** 스키마/`validation`(`unknown_*` · `validation_failure`)는 Hydra `:PendingReview`만; `identity_ambiguous`(ER Pending)와 Rejected는 Postgres `loom`만(상세 DDL·write-intent: [pipeline/DESIGN.md](pipeline/DESIGN.md)).
+**저장 위치 혼용 금지:** 스키마/`validation`/근거(`unknown_*` · `validation_failure` · `evidence_review`)는 Hydra `:PendingReview`만; `identity_ambiguous`(ER Pending)와 Rejected는 Postgres `loom`만(상세 DDL·write-intent: [pipeline/DESIGN.md](pipeline/DESIGN.md)).
 
 ### 5.5 적재·인덱스 경계
 

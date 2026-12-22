@@ -276,3 +276,41 @@ def test_table_column_alternatives_are_validated() -> None:
         bad["tables"][0]["columns"]["J4_AMT"] = bad_ref
         with pytest.raises(ValueError, match="columns"):
             validate_document_mappings(*_ctx(bad))
+
+
+_LLM = {"each": "DSM_NM", "llm": "OFFICER_OF", "from": "person", "text": "${val.DSM_SKL}", "fill": ["position", "status"], "set": {"source": "LLM:${doc.acode}"}}
+
+
+def test_llm_item_is_valid() -> None:
+    doc = deepcopy(_DOC)
+    doc["emit"].append(deepcopy(_LLM))
+    validate_document_mappings(*_ctx(doc))
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needle"),
+    [
+        (lambda i: i.update({"llm": "NOPE"}), "llm"),
+        (lambda i: i.update({"from": "org"}), "from"),
+        (lambda i: i.pop("text"), "text"),
+        (lambda i: i.update({"fill": []}), "fill"),
+        (lambda i: i.update({"fill": ["nope"]}), "fill"),
+        (lambda i: i.update({"fill": ["source"]}), "fill"),
+        (lambda i: i.update({"set": {"nope": "x"}}), "set"),
+        (lambda i: i.update({"entity": "Person"}), "exactly one"),
+        (lambda i: i.update({"llm": "FILED_BY", "from": "person"}), "from"),
+    ],
+)
+def test_invalid_llm_item(mutate, needle: str) -> None:
+    doc = deepcopy(_DOC)
+    item = deepcopy(_LLM)
+    mutate(item)
+    doc["emit"].append(item)
+    with pytest.raises(ValueError, match=needle):
+        validate_document_mappings(*_ctx(doc))
+
+
+def test_pending_review_policy_routes_evidence_review_to_pending_review() -> None:
+    from compiler.artifacts import pending_review_policy
+
+    assert pending_review_policy()["evidence_review"] == "pending_review"

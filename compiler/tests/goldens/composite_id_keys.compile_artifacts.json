@@ -35,6 +35,7 @@
     "ontology_version": "0.1.0",
     "pending_review_policy": {
       "discard": false,
+      "evidence_review": "pending_review",
       "identity_ambiguous": "er_pending",
       "unknown_relationship": "pending_review",
       "unknown_type": "pending_review",

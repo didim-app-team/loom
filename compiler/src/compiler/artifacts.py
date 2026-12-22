@@ -24,6 +24,7 @@ _PENDING_REVIEW_POLICY: dict[str, str | bool] = {
     "unknown_type": "pending_review",
     "unknown_relationship": "pending_review",
     "validation_failure": "pending_review",
+    "evidence_review": "pending_review",
     "identity_ambiguous": "er_pending",
     "discard": False,
 }
