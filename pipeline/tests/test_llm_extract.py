@@ -133,3 +133,26 @@ def test_llm_skip_names_are_dropped() -> None:
     llm = TaskLlmExtractor(_chat([{"name": "당사", "position": "이사", "status": "현직"}, {"name": "예시전자", "position": "사외이사", "status": "현직"}]))
     out = llm.extract_task(text="당사 이사 " + TEXT, task=TASK, schema=schema)
     assert [r.to_keys["ext_id"] for r in out.relationships] == ["예시전자"] and out.review == []
+
+
+def test_review_row_becomes_evidence_review_payload() -> None:
+    review = {"raw_type": "OFFICER_OF", "payload": {"item": {"name": "x"}}}
+    out = extract_from_document(IngestDocument(source_id="s", text="t", fields={"_review": review}), schema=SCHEMA, llm=None)
+    assert out.entities == [] and out.relationships == [] and out.review == [review]
+
+
+def test_materialize_rows_rewrites_task_rows_and_keeps_others() -> None:
+    from pipeline.llm_extract import materialize_rows
+
+    person = {"source_id": "p", "text": "", "fields": {"type": "Person", "ext_id": "001:홍길동:196201", "name": "홍길동"}}
+    task = {"source_id": "t", "text": TEXT, "fields": {"_llm": TASK}}
+    llm = TaskLlmExtractor(_chat([{"name": "예시전자", "position": "사외이사", "status": "현직"}, {"name": "없는회사", "position": "이사", "status": "현직"}]))
+    rows = list(materialize_rows([person, task], llm, schema=SCHEMA))
+    assert rows[0] == person
+    assert [r["fields"] for r in rows[1:]] == [
+        {"type": "Organization", "ext_id": "예시전자", "name": "예시전자"},
+        {"rel_type": "OFFICER_OF", "from_type": "Person", "to_type": "Organization", "from_keys": {"ext_id": "001:홍길동:196201"}, "to_keys": {"ext_id": "예시전자"}, "position": "사외이사", "status": "현직", "source": "LLM:11013"},
+        {"_review": {"raw_type": "OFFICER_OF", "payload": {"item": {"name": "없는회사", "position": "이사", "status": "현직"}, "task": TASK, "text": TEXT}}},
+    ]
+    assert [r["source_id"] for r in rows[1:]] == ["t:0", "t:1", "t:2"]
+    assert all(r["text"] == "" for r in rows[1:])

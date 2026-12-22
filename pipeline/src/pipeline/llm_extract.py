@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
-from typing import Any, Callable, Mapping
+import sys
+from collections import Counter
+from pathlib import Path
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 from pipeline.opendart.doc_mapping import normalize_org_name
 from pipeline.types import ExtractedEntity, ExtractedRelationship, ExtractPayload
@@ -84,3 +88,54 @@ class TaskLlmExtractor:
                 )
             )
         return ExtractPayload(entities=list(entities.values()), relationships=relationships, review=review)
+
+
+def materialize_rows(rows: Iterable[Mapping[str, Any]], extractor: TaskLlmExtractor, *, schema: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
+    """과업 행(``fields._llm``) → 엔티티·관계·``_review`` ingest 행. 다른 행은 그대로."""
+    for row in rows:
+        task = (row.get("fields") or {}).get("_llm")
+        if not isinstance(task, Mapping):
+            yield dict(row)
+            continue
+        p = extractor.extract_task(text=str(row.get("text") or ""), task=task, schema=schema)
+        fields: list[dict[str, Any]] = [{"type": e.type, **e.properties} for e in p.entities]
+        fields += [
+            {"rel_type": r.type, "from_type": r.from_type, "to_type": r.to_type, "from_keys": r.from_keys, "to_keys": r.to_keys, **r.properties}
+            for r in p.relationships
+        ]
+        fields += [{"_review": item} for item in p.review]
+        for i, f in enumerate(fields):
+            yield {"source_id": f"{row['source_id']}:{i}", "text": "", "fields": f}
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    from compiler.compile import compile_artifacts
+    from compiler.load import load_catalog, load_ontology
+
+    from pipeline.er_assist import ollama_chat
+
+    ap = argparse.ArgumentParser(description="주어 고정 과업 물질화: 과업 행 → 엔티티·관계·_review 행 (org_identity·hydra_load 전에)")
+    ap.add_argument("--ingest", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--tenant-id", default="dart")
+    ap.add_argument("--store-id", default="hydra")
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--host", default="http://localhost:11434")
+    args = ap.parse_args(argv)
+    root = Path("tenants") / args.tenant_id
+    schema = compile_artifacts(load_ontology(root / "ontology.yaml"), load_catalog(root / "stores" / args.store_id / "catalog.yaml"))["extract_schema"]
+    rows = [json.loads(line) for line in args.ingest.read_text(encoding="utf-8").splitlines() if line.strip()]
+    extractor = TaskLlmExtractor(ollama_chat(args.host, args.model, num_predict=2000))
+    counts: Counter[str] = Counter()
+    with args.out.open("w", encoding="utf-8") as out:
+        for row in materialize_rows(rows, extractor, schema=schema):
+            f = row["fields"]
+            counts["review" if "_review" in f else "relationship" if "rel_type" in f else "entity"] += 1
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            out.flush()
+    print(json.dumps(dict(counts), ensure_ascii=False), file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

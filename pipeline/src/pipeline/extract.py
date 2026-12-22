@@ -181,6 +181,9 @@ def extract_from_document(
     task_llm: TaskExtractor | None = None,
 ) -> ExtractPayload:
     """Rule extract first; LLM fills gaps. Rules win on the same id_keys. ``fields._llm`` rows go to ``task_llm`` only."""
+    review = doc.fields.get("_review")
+    if isinstance(review, Mapping):
+        return ExtractPayload(entities=[], relationships=[], review=[dict(review)])
     task = doc.fields.get("_llm")
     if isinstance(task, Mapping):
         if task_llm is None:

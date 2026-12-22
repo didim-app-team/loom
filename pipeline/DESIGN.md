@@ -85,7 +85,7 @@ flowchart TD
 | Ollama LLM | 비정형 문장 → `extract_schema` 정렬 JSON. **`format`(JSON Schema)** + temperature 0. 1차 모델: `gemma4:e2b-mlx` |
 | Normalize/가드 | 타입·`id_keys` 검증. 환각·키 누락·unknown 타입 → **`:PendingReview`**. LLM 결과를 Active에 직행 금지 |
 
-**주어 고정 과업(H3, `pipeline.llm_extract`):** ingest 행 `fields._llm`(ARCHITECTURE §4 주어 고정 LLM 항목)이 있으면 규칙 추출 대신 과업 추출기(`task_llm`)가 `text`에서 목적어 목록(이름 + `fill` 속성)을 Ollama `format`으로 닫아 받는다. 게이트 통과분은 관계 + 목적어 엔티티(`ext_id` = 정규화 이름), 미통과분은 `evidence_review` pending. 과업 추출기가 없으면 그 행은 아무것도 만들지 않는다(결정적 적재와 분리). 1차 모델 `qwen4:35b-a3b-nvfp4`(스킬 측정 기준).
+**주어 고정 과업(H3, `pipeline.llm_extract`):** ingest 행 `fields._llm`(ARCHITECTURE §4 주어 고정 LLM 항목)이 있으면 규칙 추출 대신 과업 추출기(`task_llm`)가 `text`에서 목적어 목록(이름 + `fill` 속성)을 Ollama `format`으로 닫아 받는다. 게이트 통과분은 관계 + 목적어 엔티티(`ext_id` = 정규화 이름), 미통과분은 `evidence_review` pending. 과업 추출기가 없으면 그 행은 아무것도 만들지 않는다(결정적 적재와 분리). 적재 전 물질화 CLI(`python -m pipeline.llm_extract`)는 과업 행을 일반 ingest 행(엔티티·관계)과 `fields._review` 행으로 바꿔 쓰고 나머지 행은 그대로 둔다 — 목적어 이름 키를 `org_identity`로 `corp_code`에 맞춘 뒤 `hydra_load`하기 위함이고, `_review` 행은 Extract에서 `evidence_review` pending이 된다. 1차 모델 `qwen4:35b-a3b-nvfp4`(스킬 측정 기준).
 
 전용 NER 전처리는 초기 제외(필요 시 Defer). Puppy 경로에는 Extract 없음.
 
@@ -375,6 +375,8 @@ kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-wor
 .venv/bin/python -m pipeline.fetch_source --tenant-id dart --out-dir data/opendart
 # Hydra 적재 (ingest.jsonl → ER → Active MERGE; port-forward 8443 후, --dry-run은 쓰지 않음)
 HYDRA_AUTH_TOKEN=... .venv/bin/python -m pipeline.hydra_load --ingest data/opendart/ingest.jsonl --out-dir data/opendart --tenant-id dart --store-id hydra --ontology-version 0.4.0 --hydra-url http://localhost:8443 [--dry-run] [--llm-model qwen4:35b-a3b-nvfp4]
+# H3 주어 고정 과업 물질화 (과업 행 → 엔티티·관계·_review 행, org_identity 전에)
+.venv/bin/python -m pipeline.llm_extract --ingest data/opendart/hydra/h3/tasks.jsonl --out data/opendart/hydra/h3/ingest.jsonl --model qwen4:35b-a3b-nvfp4
 # Organization 키 통일 (ingest.jsonl → corp_code 치환본, hydra_load 전에)
 .venv/bin/python -m pipeline.opendart.org_identity --ingest data/opendart/ingest.jsonl --company-dir data/opendart/raw/company --out data/opendart/ingest.canon.jsonl
 # Puppy DART 정형 적재 (fixture)
