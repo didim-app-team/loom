@@ -457,6 +457,71 @@ mappings:
         - {as: borrower, entity: Organization, set: {ext_id: "${norm.LN_CP}", name: "${val.LN_CP}"}}
         - {relationship: ORG_PARTICIPATES_IN, from: borrower, to: event, set: {role: 채무자}}
     "금전대여결정(자율공시)": *i001_loan
+    # 거래소 HTML(I001). 종속회사 합병 = 이벤트 + 종속회사·합병상대회사(계약당사자). 존속·소멸 방향은 합병방법 서술의 양끝 LLM 과업(B001과 같음)
+    "회사합병결정(종속회사의주요경영사항)":
+      title: 회사합병결정(종속회사의 주요경영사항)
+      labels:
+        MG_SUB: [종속회사인, 자회사인]
+        MG_MTH: 합병방법
+        MG_CP: 회사명
+        MG_DT: 합병기일
+        MG_BD: 이사회결의일(결정일)
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "회사합병결정|${norm.MG_SUB}|${norm.MG_CP}|${date.MG_BD}"
+            name: 회사합병결정
+            kind: 회사합병결정
+            event_date: "${date.MG_BD}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.MG_SUB}", name: "${val.MG_SUB}"}}
+        - {as: counterpart, entity: Organization, set: {ext_id: "${norm.MG_CP}", name: "${val.MG_CP}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: subsidiary, to: event, set: {role: 계약당사자}}
+        - {relationship: ORG_PARTICIPATES_IN, from: counterpart, to: event, set: {role: 계약당사자}}
+        - {llm: ABSORBED_BY, text: "${val.MG_MTH}", set: {effective_date: "${date.MG_DT}"}}
+    # 거래소 HTML(I001). 소송 제기·판결 = 이벤트(이름 = 사건의 명칭, 청구금액) + 보고자. 원고·피고는 마스킹·다수 나열이 많아 노드로 만들지 않는다
+    "소송등의제기ㆍ신청(경영권분쟁소송)": &i001_litigation
+      title: 소송 등의 제기ㆍ신청ㆍ판결ㆍ결정
+      labels:
+        LT_NM: 사건의 명칭
+        LT_NO: 사건번호
+        LT_AMT: [청구금액(원), 판결ㆍ결정금액(원)]
+        LT_DT: [제기ㆍ신청일자, 판결ㆍ결정일자]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}"
+            name: "${val.LT_NM}"
+            kind: "${doc.form_name}"
+            event_date: "${date.LT_DT}"
+            amount: "${val.LT_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+    "소송등의제기ㆍ신청(일정금액이상의청구)": *i001_litigation
+    "소송등의제기ㆍ신청(자율공시:일정금액미만의청구)": *i001_litigation
+    "소송등의판결ㆍ결정": *i001_litigation
+    "소송등의판결ㆍ결정(일정금액이상의청구)": *i001_litigation
+    "소송등의판결ㆍ결정(자율공시:일정금액미만의청구)": *i001_litigation
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

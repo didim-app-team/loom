@@ -1173,3 +1173,47 @@ def test_html_loan_emits_lender_and_borrower_for_both_layouts(artifacts: Mapping
     fb = _xforms_fields(artifacts, "금전대여결정", b)
     eb = "금전대여결정|예시바이오|pathwayexampleltd|20261126"
     assert _edge(fb, "ORG_PARTICIPATES_IN") == [("예시바이오", eb, {"role": "채권자"}), ("pathwayexampleltd", eb, {"role": "채무자"})]
+
+
+def test_html_subsidiary_merger_emits_parties_and_direction_task(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    rows = [
+        ["종속회사인", "㈜예시바이오로직스", "의 주요경영사항 신고"],
+        ["1. 합병방법", "㈜예시전자가 ㈜예시바이오로직스를 흡수합병"],
+        ["6. 합병상대회사", "회사명", "㈜예시전자"],
+        ["합병기일", "2027-02-16"],
+        ["10. 이사회결의일(결정일)", "2026-10-06"],
+    ]
+    filing = parse_html_filing(_xforms("회사합병결정(종속회사의주요경영사항)", rows))
+    row = {**A003_ROW, "report_nm": "회사합병결정(자회사의주요경영사항)", "rcept_no": "20261006900001", "rcept_dt": "20261006"}
+    out = apply_document_mapping(artifacts["document_mappings"]["documents"][filing.acode], filing, row, schema=artifacts["extract_schema"])
+    fields = [r["fields"] for r in out if "_llm" not in r["fields"]]
+    event_id = "회사합병결정|예시바이오로직스|예시전자|20261006"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "회사합병결정", "kind": "회사합병결정", "event_date": "20261006"}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시바이오로직스", event_id, {"role": "계약당사자"}), ("예시전자", event_id, {"role": "계약당사자"})]
+    tasks = [r for r in out if "_llm" in r["fields"]]
+    assert [t["text"] for t in tasks] == ["㈜예시전자가 ㈜예시바이오로직스를 흡수합병"]
+    assert tasks[0]["fields"]["_llm"]["relationship"] == "ABSORBED_BY"
+    assert tasks[0]["fields"]["_llm"]["set"] == {"effective_date": "20270216"}
+
+
+def test_html_litigation_emits_case_event_and_reporter(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 사건의 명칭", "손해배상(기)청구의소", "사건번호", "2026가합1234"],
+        ["2. 원고(신청인)", "노○○ 외 434명"],
+        ["4. 청구금액", "청구금액(원)", "47,945,917,874"],
+        ["7. 제기ㆍ신청일자", "2026-12-10"],
+    ]
+    docs = artifacts["document_mappings"]["documents"]
+    assert {"소송등의제기ㆍ신청(경영권분쟁소송)", "소송등의판결ㆍ결정", "소송등의판결ㆍ결정(자율공시:일정금액미만의청구)"} <= set(docs)
+    fields = _xforms_fields(artifacts, "소송등의제기ㆍ신청(일정금액이상의청구)", rows)
+    event_id = "소송등의제기ㆍ신청(일정금액이상의청구)|예시전자|2026가합1234|20261210"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "손해배상(기)청구의소", "kind": "소송등의제기ㆍ신청(일정금액이상의청구)", "event_date": "20261210", "amount": 47945917874.0}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", event_id, {"role": "보고자"})]
+    ruling = _xforms_fields(artifacts, "소송등의판결ㆍ결정", [["1. 사건의 명칭", "신주발행금지가처분", "사건번호", "-"], ["6. 판결ㆍ결정일자", "2026-10-12"]])
+    assert [f["ext_id"] for f in ruling if f.get("type") == "CorporateEvent"] == ["소송등의판결ㆍ결정|예시전자|신주발행금지가처분|20261012"]

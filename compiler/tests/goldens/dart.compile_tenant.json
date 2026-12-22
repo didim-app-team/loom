@@ -7510,6 +7510,408 @@
             },
             "title": "단일판매ㆍ공급계약체결"
           },
+          "소송등의제기ㆍ신청(경영권분쟁소송)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.LT_AMT}",
+                  "event_date": "${date.LT_DT}",
+                  "ext_id": "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${val.LT_NM}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "LT_AMT": [
+                "청구금액(원)",
+                "판결ㆍ결정금액(원)"
+              ],
+              "LT_DT": [
+                "제기ㆍ신청일자",
+                "판결ㆍ결정일자"
+              ],
+              "LT_NM": "사건의 명칭",
+              "LT_NO": "사건번호"
+            },
+            "title": "소송 등의 제기ㆍ신청ㆍ판결ㆍ결정"
+          },
+          "소송등의제기ㆍ신청(일정금액이상의청구)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.LT_AMT}",
+                  "event_date": "${date.LT_DT}",
+                  "ext_id": "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${val.LT_NM}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "LT_AMT": [
+                "청구금액(원)",
+                "판결ㆍ결정금액(원)"
+              ],
+              "LT_DT": [
+                "제기ㆍ신청일자",
+                "판결ㆍ결정일자"
+              ],
+              "LT_NM": "사건의 명칭",
+              "LT_NO": "사건번호"
+            },
+            "title": "소송 등의 제기ㆍ신청ㆍ판결ㆍ결정"
+          },
+          "소송등의제기ㆍ신청(자율공시:일정금액미만의청구)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.LT_AMT}",
+                  "event_date": "${date.LT_DT}",
+                  "ext_id": "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${val.LT_NM}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "LT_AMT": [
+                "청구금액(원)",
+                "판결ㆍ결정금액(원)"
+              ],
+              "LT_DT": [
+                "제기ㆍ신청일자",
+                "판결ㆍ결정일자"
+              ],
+              "LT_NM": "사건의 명칭",
+              "LT_NO": "사건번호"
+            },
+            "title": "소송 등의 제기ㆍ신청ㆍ판결ㆍ결정"
+          },
+          "소송등의판결ㆍ결정": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.LT_AMT}",
+                  "event_date": "${date.LT_DT}",
+                  "ext_id": "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${val.LT_NM}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "LT_AMT": [
+                "청구금액(원)",
+                "판결ㆍ결정금액(원)"
+              ],
+              "LT_DT": [
+                "제기ㆍ신청일자",
+                "판결ㆍ결정일자"
+              ],
+              "LT_NM": "사건의 명칭",
+              "LT_NO": "사건번호"
+            },
+            "title": "소송 등의 제기ㆍ신청ㆍ판결ㆍ결정"
+          },
+          "소송등의판결ㆍ결정(일정금액이상의청구)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.LT_AMT}",
+                  "event_date": "${date.LT_DT}",
+                  "ext_id": "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${val.LT_NM}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "LT_AMT": [
+                "청구금액(원)",
+                "판결ㆍ결정금액(원)"
+              ],
+              "LT_DT": [
+                "제기ㆍ신청일자",
+                "판결ㆍ결정일자"
+              ],
+              "LT_NM": "사건의 명칭",
+              "LT_NO": "사건번호"
+            },
+            "title": "소송 등의 제기ㆍ신청ㆍ판결ㆍ결정"
+          },
+          "소송등의판결ㆍ결정(자율공시:일정금액미만의청구)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.LT_AMT}",
+                  "event_date": "${date.LT_DT}",
+                  "ext_id": "${doc.form_name}|${norm.doc.corp_name}|${norm.LT_NO|norm.LT_NM}|${date.LT_DT}",
+                  "kind": "${doc.form_name}",
+                  "name": "${val.LT_NM}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "보고자"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "LT_AMT": [
+                "청구금액(원)",
+                "판결ㆍ결정금액(원)"
+              ],
+              "LT_DT": [
+                "제기ㆍ신청일자",
+                "판결ㆍ결정일자"
+              ],
+              "LT_NM": "사건의 명칭",
+              "LT_NO": "사건번호"
+            },
+            "title": "소송 등의 제기ㆍ신청ㆍ판결ㆍ결정"
+          },
           "타법인주식및출자증권처분결정": {
             "emit": [
               {
@@ -8937,6 +9339,101 @@
               ]
             },
             "title": "타인에대한채무보증결정"
+          },
+          "회사합병결정(종속회사의주요경영사항)": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "entity": "CorporateEvent",
+                "set": {
+                  "event_date": "${date.MG_BD}",
+                  "ext_id": "회사합병결정|${norm.MG_SUB}|${norm.MG_CP}|${date.MG_BD}",
+                  "kind": "회사합병결정",
+                  "name": "회사합병결정"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "as": "subsidiary",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.MG_SUB}",
+                  "name": "${val.MG_SUB}"
+                }
+              },
+              {
+                "as": "counterpart",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${norm.MG_CP}",
+                  "name": "${val.MG_CP}"
+                }
+              },
+              {
+                "from": "subsidiary",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "계약당사자"
+                },
+                "to": "event"
+              },
+              {
+                "from": "counterpart",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "계약당사자"
+                },
+                "to": "event"
+              },
+              {
+                "llm": "ABSORBED_BY",
+                "set": {
+                  "effective_date": "${date.MG_DT}"
+                },
+                "text": "${val.MG_MTH}"
+              }
+            ],
+            "labels": {
+              "MG_BD": "이사회결의일(결정일)",
+              "MG_CP": "회사명",
+              "MG_DT": "합병기일",
+              "MG_MTH": "합병방법",
+              "MG_SUB": [
+                "종속회사인",
+                "자회사인"
+              ]
+            },
+            "title": "회사합병결정(종속회사의 주요경영사항)"
           }
         },
         "ontology_version": "0.4.0",
