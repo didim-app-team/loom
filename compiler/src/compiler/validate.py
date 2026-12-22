@@ -416,12 +416,16 @@ def _validate_interpolation(value: Any, *, path: str) -> None:
     if value.count("${") != len(_INTERPOLATION.findall(value)):
         raise ValueError(f"{path} has an unterminated ${{ in {value!r}")
     for ref in _INTERPOLATION.findall(value):
-        if ref.startswith("doc."):
-            ok = ref[4:] in _DOC_FIELDS
-        else:
-            ok = bool(_CODE_REF.fullmatch(ref))
-        if not ok:
+        if not all(_known_ref(alt) for alt in ref.split("|")):
             raise ValueError(f"{path} unknown reference ${{{ref}}}")
+
+
+def _known_ref(ref: str) -> bool:
+    if ref.startswith("norm.doc."):
+        return ref[9:] in _DOC_FIELDS
+    if ref.startswith("doc."):
+        return ref[4:] in _DOC_FIELDS
+    return bool(_CODE_REF.fullmatch(ref))
 
 
 _COLUMN_REF = re.compile(r"^(.+?)(?:#([1-9]\d*))?$")

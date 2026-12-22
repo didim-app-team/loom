@@ -364,9 +364,14 @@ def normalize_org_name(text: str) -> str | None:
 
 
 def _lookup(ref: str, doc: Mapping[str, Any], filing: Filing, cells: Mapping[str, tuple[str, str]] | None) -> Any:
+    if "|" in ref:
+        return next((v for alt in ref.split("|") if (v := _lookup(alt, doc, filing, cells)) is not None), None)
     kind, _, name = ref.partition(".")
     if kind == "doc":
         return doc.get(name)
+    if kind == "norm" and name.startswith("doc."):
+        got = doc.get(name[4:])
+        return normalize_org_name(str(got)) if got not in (None, "") else None
     pair = (cells or {}).get(name) or filing.first(name)
     if pair is None:
         return None

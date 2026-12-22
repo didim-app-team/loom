@@ -7104,9 +7104,9 @@
                 "set": {
                   "amount": "${val.SC_AMT}",
                   "event_date": "${date.SC_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.SC_KEY}|${date.SC_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "단일판매ㆍ공급계약체결|${norm.SC_SUB|norm.doc.corp_name}|${norm.SC_KEY}|${date.SC_DT}",
+                  "kind": "단일판매ㆍ공급계약체결",
+                  "name": "단일판매ㆍ공급계약체결"
                 }
               },
               {
@@ -7220,9 +7220,9 @@
                 "set": {
                   "amount": "${val.SC_AMT}",
                   "event_date": "${date.SC_DT}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.SC_KEY}|${date.SC_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "단일판매ㆍ공급계약체결|${norm.SC_SUB|norm.doc.corp_name}|${norm.SC_KEY}|${date.SC_DT}",
+                  "kind": "단일판매ㆍ공급계약체결",
+                  "name": "단일판매ㆍ공급계약체결"
                 }
               },
               {
@@ -7336,9 +7336,9 @@
                 "set": {
                   "amount": "${val.TD_AMT}",
                   "event_date": "${date.TD_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권처분결정|${norm.TD_SUB|norm.doc.corp_name}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "타법인주식및출자증권처분결정",
+                  "name": "타법인주식및출자증권처분결정"
                 }
               },
               {
@@ -7443,9 +7443,9 @@
                 "set": {
                   "amount": "${val.TD_AMT}",
                   "event_date": "${date.TD_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권처분결정|${norm.TD_SUB|norm.doc.corp_name}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "타법인주식및출자증권처분결정",
+                  "name": "타법인주식및출자증권처분결정"
                 }
               },
               {
@@ -7550,9 +7550,9 @@
                 "set": {
                   "amount": "${val.TD_AMT}",
                   "event_date": "${date.TD_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권처분결정|${norm.TD_SUB|norm.doc.corp_name}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "타법인주식및출자증권처분결정",
+                  "name": "타법인주식및출자증권처분결정"
                 }
               },
               {
@@ -7657,9 +7657,9 @@
                 "set": {
                   "amount": "${val.TD_AMT}",
                   "event_date": "${date.TD_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권처분결정|${norm.TD_SUB|norm.doc.corp_name}|${norm.TD_NM}|${date.TD_KEY_DT}",
+                  "kind": "타법인주식및출자증권처분결정",
+                  "name": "타법인주식및출자증권처분결정"
                 }
               },
               {
@@ -7764,9 +7764,9 @@
                 "set": {
                   "amount": "${val.TA_AMT}",
                   "event_date": "${date.TA_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권취득결정|${norm.TA_SUB|norm.doc.corp_name}|${norm.TA_NM}|${date.TA_KEY_DT}",
+                  "kind": "타법인주식및출자증권취득결정",
+                  "name": "타법인주식및출자증권취득결정"
                 }
               },
               {
@@ -7897,9 +7897,9 @@
                 "set": {
                   "amount": "${val.TA_AMT}",
                   "event_date": "${date.TA_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권취득결정|${norm.TA_SUB|norm.doc.corp_name}|${norm.TA_NM}|${date.TA_KEY_DT}",
+                  "kind": "타법인주식및출자증권취득결정",
+                  "name": "타법인주식및출자증권취득결정"
                 }
               },
               {
@@ -8030,9 +8030,9 @@
                 "set": {
                   "amount": "${val.TA_AMT}",
                   "event_date": "${date.TA_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권취득결정|${norm.TA_SUB|norm.doc.corp_name}|${norm.TA_NM}|${date.TA_KEY_DT}",
+                  "kind": "타법인주식및출자증권취득결정",
+                  "name": "타법인주식및출자증권취득결정"
                 }
               },
               {
@@ -8163,9 +8163,9 @@
                 "set": {
                   "amount": "${val.TA_AMT}",
                   "event_date": "${date.TA_BD}",
-                  "ext_id": "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}",
-                  "kind": "${doc.form_name}",
-                  "name": "${doc.form_name}"
+                  "ext_id": "타법인주식및출자증권취득결정|${norm.TA_SUB|norm.doc.corp_name}|${norm.TA_NM}|${date.TA_KEY_DT}",
+                  "kind": "타법인주식및출자증권취득결정",
+                  "name": "타법인주식및출자증권취득결정"
                 }
               },
               {

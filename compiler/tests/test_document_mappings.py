@@ -131,6 +131,19 @@ def test_doc_corp_name_interpolation_is_valid() -> None:
     compile_artifacts(ontology, catalog)
 
 
+def test_fallback_and_norm_doc_interpolation_are_valid() -> None:
+    ontology, catalog = _ctx()
+    catalog["mappings"]["documents"]["12020"]["emit"][0]["set"]["name"] = "${norm.ULST_BNUM|norm.doc.corp_name}"
+    compile_artifacts(ontology, catalog)
+
+
+def test_fallback_with_unknown_alternative_is_rejected() -> None:
+    msg = _bad(lambda d: d["emit"][1]["set"].update({"name": "${val.A|doc.nothing}"}))
+    assert "doc.nothing" in msg
+    msg = _bad(lambda d: d["emit"][1]["set"].update({"name": "${val.A|}"}))
+    assert "val.A|" in msg
+
+
 def test_jurir_interpolation_is_valid() -> None:
     ontology, catalog = _ctx()
     catalog["mappings"]["documents"]["12020"]["emit"][0]["set"]["jurir_no"] = "${jurir.ULST_BNUM}"

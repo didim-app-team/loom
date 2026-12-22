@@ -264,9 +264,9 @@ mappings:
         - as: event
           entity: CorporateEvent
           set:
-            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}"
-            name: "${doc.form_name}"
-            kind: "${doc.form_name}"
+            ext_id: "타법인주식및출자증권취득결정|${norm.TA_SUB|norm.doc.corp_name}|${norm.TA_NM}|${date.TA_KEY_DT}"
+            name: 타법인주식및출자증권취득결정
+            kind: 타법인주식및출자증권취득결정
             event_date: "${date.TA_BD}"
             amount: "${val.TA_AMT}"
         - {relationship: DISCLOSES, from: filing, to: event}
@@ -302,9 +302,9 @@ mappings:
         - as: event
           entity: CorporateEvent
           set:
-            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.TD_NM}|${date.TD_KEY_DT}"
-            name: "${doc.form_name}"
-            kind: "${doc.form_name}"
+            ext_id: "타법인주식및출자증권처분결정|${norm.TD_SUB|norm.doc.corp_name}|${norm.TD_NM}|${date.TD_KEY_DT}"
+            name: 타법인주식및출자증권처분결정
+            kind: 타법인주식및출자증권처분결정
             event_date: "${date.TD_BD}"
             amount: "${val.TD_AMT}"
         - {relationship: DISCLOSES, from: filing, to: event}
@@ -339,9 +339,9 @@ mappings:
         - as: event
           entity: CorporateEvent
           set:
-            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.SC_KEY}|${date.SC_DT}"
-            name: "${doc.form_name}"
-            kind: "${doc.form_name}"
+            ext_id: "단일판매ㆍ공급계약체결|${norm.SC_SUB|norm.doc.corp_name}|${norm.SC_KEY}|${date.SC_DT}"
+            name: 단일판매ㆍ공급계약체결
+            kind: 단일판매ㆍ공급계약체결
             event_date: "${date.SC_DT}"
             amount: "${val.SC_AMT}"
         - {relationship: DISCLOSES, from: filing, to: event}

@@ -951,7 +951,7 @@ def test_html_stake_acquisition_emits_event_issuer_and_stake(artifacts: Mapping[
     spec = artifacts["document_mappings"]["documents"]["타법인주식및출자증권취득결정"]
     row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
     fields = [r["fields"] for r in apply_document_mapping(spec, parse_html_filing(I001_HTML), row, schema=artifacts["extract_schema"])]
-    event_id = "타법인주식및출자증권취득결정|00100000|예시테크|20261214"
+    event_id = "타법인주식및출자증권취득결정|예시전자|예시테크|20261214"
     assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
         {"type": "CorporateEvent", "ext_id": event_id, "name": "타법인주식및출자증권취득결정", "kind": "타법인주식및출자증권취득결정", "event_date": "20261214", "amount": 4999998052.0}
     ]
@@ -984,7 +984,7 @@ def test_html_stake_acquisition_by_subsidiary_uses_subsidiary_as_acquirer(artifa
     spec = artifacts["document_mappings"]["documents"]["타법인주식및출자증권취득결정"]
     row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
     fields = [r["fields"] for r in apply_document_mapping(spec, parse_html_filing(html), row, schema=artifacts["extract_schema"])]
-    event_id = "타법인주식및출자증권취득결정|00100000|예시테크|20261214"
+    event_id = "타법인주식및출자증권취득결정|예시자회사|예시테크|20261214"
     assert _edge(fields, "HOLDS_STAKE") == [("예시자회사", "예시테크", {"ratio": 5.44, "as_of": "20261222", "canonical_source": "I001"})]
     assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시자회사", event_id, {"role": "양수"}), ("예시테크", event_id, {"role": "발행회사"})]
 
@@ -1052,7 +1052,7 @@ def test_html_supply_contract_emits_event_and_parties(artifacts: Mapping[str, An
     assert "단일판매ㆍ공급계약체결(자율공시)" in docs
     row = {**A003_ROW, "report_nm": "단일판매ㆍ공급계약체결", "rcept_no": "20261013900001", "rcept_dt": "20261013"}
     fields = [r["fields"] for r in apply_document_mapping(docs[filing.acode], filing, row, schema=artifacts["extract_schema"])]
-    event_id = "단일판매ㆍ공급계약체결|00100000|examplecommunicationsltd|20261013"
+    event_id = "단일판매ㆍ공급계약체결|예시전자|examplecommunicationsltd|20261013"
     assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
         {"type": "CorporateEvent", "ext_id": event_id, "name": "단일판매ㆍ공급계약체결", "kind": "단일판매ㆍ공급계약체결", "event_date": "20261013", "amount": 6091248000.0}
     ]
@@ -1070,7 +1070,7 @@ def test_html_supply_contract_with_hidden_counterparty_keys_by_content(artifacts
     filing = parse_html_filing(_xforms("단일판매ㆍ공급계약체결", rows))
     row = {**A003_ROW, "report_nm": "단일판매ㆍ공급계약체결", "rcept_no": "20261013900001", "rcept_dt": "20261013"}
     fields = [r["fields"] for r in apply_document_mapping(artifacts["document_mappings"]["documents"][filing.acode], filing, row, schema=artifacts["extract_schema"])]
-    assert [f["ext_id"] for f in fields if f.get("type") == "CorporateEvent"] == ["단일판매ㆍ공급계약체결|00100000|메모리반도체공급|20261013"]
+    assert [f["ext_id"] for f in fields if f.get("type") == "CorporateEvent"] == ["단일판매ㆍ공급계약체결|예시전자|메모리반도체공급|20261013"]
     assert [e[2]["role"] for e in _edge(fields, "ORG_PARTICIPATES_IN")] == ["공급자"]
 
 
@@ -1091,9 +1091,13 @@ def test_html_stake_disposal_emits_event_seller_and_issuer(artifacts: Mapping[st
     assert {"타법인주식및출자증권처분결정", "타법인주식및출자증권처분결정(자율공시)", "타법인주식및출자증권처분결정(자율공시)(종속회사의주요경영사항)"} <= set(docs)
     row = {**A003_ROW, "report_nm": "타법인주식및출자증권처분결정", "rcept_no": "20261211900001", "rcept_dt": "20261211"}
     fields = [r["fields"] for r in apply_document_mapping(docs[filing.acode], filing, row, schema=artifacts["extract_schema"])]
-    event_id = "타법인주식및출자증권처분결정(종속회사의주요경영사항)|00100000|예시테크|20261210"
+    event_id = "타법인주식및출자증권처분결정|예시자회사|예시테크|20261210"
     assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
-        {"type": "CorporateEvent", "ext_id": event_id, "name": "타법인주식및출자증권처분결정(종속회사의주요경영사항)", "kind": "타법인주식및출자증권처분결정(종속회사의주요경영사항)", "event_date": "20261210", "amount": 351268500.0}
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "타법인주식및출자증권처분결정", "kind": "타법인주식및출자증권처분결정", "event_date": "20261210", "amount": 351268500.0}
     ]
     assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시자회사", event_id, {"role": "양도"}), ("예시테크", event_id, {"role": "발행회사"})]
     assert _edge(fields, "HOLDS_STAKE") == []
+    self_filed = parse_html_filing(_xforms("타법인주식및출자증권처분결정", rows[1:]))
+    self_row = {**row, "corp_code": "00200000", "corp_name": "예시자회사㈜"}
+    self_fields = [r["fields"] for r in apply_document_mapping(docs[self_filed.acode], self_filed, self_row, schema=artifacts["extract_schema"])]
+    assert [f["ext_id"] for f in self_fields if f.get("type") == "CorporateEvent"] == [event_id]
