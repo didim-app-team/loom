@@ -395,6 +395,31 @@ def apply_document_mapping(
                 continue
             row_nodes = row_nodes_by_row.setdefault(n, {})
             entity = item.get("entity")
+            if item.get("llm") is not None:
+                subject = row_nodes.get(item["from"]) or doc_nodes.get(item["from"])
+                text = _resolve(item["text"], doc, filing, cells)
+                if subject is None or text is None:
+                    continue
+                rel = item["llm"]
+                types = _prop_types(schema, "relationships", rel)
+                sets = {k: coerce_value(_resolve(v, doc, filing, cells), types.get(k)) for k, v in (item.get("set") or {}).items()}
+                out.append(
+                    {
+                        "source_id": f"opendart:docmap:{rcept_no}:{suffix}",
+                        "text": str(text),
+                        "fields": {
+                            "_llm": {
+                                "relationship": rel,
+                                "from_type": subject[0],
+                                "from_keys": subject[1],
+                                "to_type": schema["relationships"][rel]["to"],
+                                "fill": list(item["fill"]),
+                                "set": {k: v for k, v in sets.items() if v is not None},
+                            }
+                        },
+                    }
+                )
+                continue
             if entity is not None:
                 types = _prop_types(schema, "entities", entity)
                 props = {

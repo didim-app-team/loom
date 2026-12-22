@@ -893,3 +893,23 @@ def test_terms_financial_transactions_dash_product_falls_back_to_item(artifacts:
     events = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"]) if r["fields"].get("type") == "CorporateEvent"]
     assert len(events) == 4
     assert events[0]["ext_id"].endswith("|나다은행|예금|예금|2027.01.01.~2027.03.31.|20261125")
+
+
+def test_periodic_report_career_cell_emits_llm_task_row(artifacts: Mapping[str, Any]) -> None:
+    xml = (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml").read_text(encoding="utf-8")
+    spec = artifacts["document_mappings"]["documents"]["11013"]
+    rows = apply_document_mapping(spec, parse_filing(xml), A003_ROW, schema=artifacts["extract_schema"])
+    tasks = [r for r in rows if "_llm" in r["fields"]]
+    # 김예시의 경력 셀은 "-"(null)이라 태스크가 없다
+    assert len(tasks) == 1
+    assert "예시전자 사외이사" in tasks[0]["text"] and "샘플화학 부사장" in tasks[0]["text"]
+    assert tasks[0]["fields"] == {
+        "_llm": {
+            "relationship": "OFFICER_OF",
+            "from_type": "Person",
+            "from_keys": {"ext_id": "00100000:홍길동:196201"},
+            "to_type": "Organization",
+            "fill": ["position", "status"],
+            "set": {"source": "LLM:11013"},
+        }
+    }

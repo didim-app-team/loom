@@ -193,6 +193,8 @@ mappings:
         - <<: *officer_edge
           when: {SH5_REG_DRCT: "2", SH5_FUL: "2"}
           set: {<<: *officer_set, registered: "N", full_time: "N"}
+        # 주요경력(SH5_SKL) — 주어 고정 LLM 태스크(H3). 다른 회사 재직 → OFFICER_OF, 근거 불일치는 evidence_review
+        - {each: SH5_LEV, llm: OFFICER_OF, from: officer, text: "${val.SH5_SKL}", fill: [position, status], set: {source: "LLM:${doc.acode}"}}
         # 계열회사 현황 D-0-9-0-0 · 상세 TTL_APPENDIX. BG_NM이 '-'면 그룹·소속 엣지 없음
         # 계열회사 키 = 법인등록번호 13자리(ontology: corp_code > 법인등록번호). 해외 등록번호는 건너뜀. 보고 회사 자신도 목록에 있어 corp_code 노드와는 ER(H4)에서 합친다
         - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.BG_NM}", name: "${val.BG_NM}"}}

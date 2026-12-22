@@ -1290,6 +1290,19 @@
                 }
               },
               {
+                "each": "SH5_LEV",
+                "fill": [
+                  "position",
+                  "status"
+                ],
+                "from": "officer",
+                "llm": "OFFICER_OF",
+                "set": {
+                  "source": "LLM:${doc.acode}"
+                },
+                "text": "${val.SH5_SKL}"
+              },
+              {
                 "as": "group",
                 "entity": "BusinessGroup",
                 "set": {
@@ -1489,6 +1502,19 @@
                 }
               },
               {
+                "each": "SH5_LEV",
+                "fill": [
+                  "position",
+                  "status"
+                ],
+                "from": "officer",
+                "llm": "OFFICER_OF",
+                "set": {
+                  "source": "LLM:${doc.acode}"
+                },
+                "text": "${val.SH5_SKL}"
+              },
+              {
                 "as": "group",
                 "entity": "BusinessGroup",
                 "set": {
@@ -1686,6 +1712,19 @@
                   "SH5_FUL": "2",
                   "SH5_REG_DRCT": "2"
                 }
+              },
+              {
+                "each": "SH5_LEV",
+                "fill": [
+                  "position",
+                  "status"
+                ],
+                "from": "officer",
+                "llm": "OFFICER_OF",
+                "set": {
+                  "source": "LLM:${doc.acode}"
+                },
+                "text": "${val.SH5_SKL}"
               },
               {
                 "as": "group",

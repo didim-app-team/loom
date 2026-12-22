@@ -52,6 +52,7 @@
           <TU AUNIT="SH5_REG_DRCT" AUNITVALUE="3" ENG="Executive Directors">사내이사</TU>
           <TU AUNIT="SH5_FUL" AUNITVALUE="1" ENG="Full-time">상근</TU>
           <TE ACODE="SH5_OBJ">경영총괄</TE>
+          <TE ACODE="SH5_SKL"><P>('20.03~현재) 예시전자 사외이사</P><P>('15.01~'19.12) 샘플화학 부사장</P></TE>
           <TE ACODE="SH5_RLTN">본인</TE>
           <TU AUNIT="SH5_FIH" AUNITVALUE="20280330">2028.03.30</TU>
         </TR>
@@ -63,6 +64,7 @@
           <TU AUNIT="SH5_REG_DRCT" AUNITVALUE="2" ENG="Unregistered">미등기</TU>
           <TU AUNIT="SH5_FUL" AUNITVALUE="2" ENG="Part-time">비상근</TU>
           <TE ACODE="SH5_OBJ">연구</TE>
+          <TE ACODE="SH5_SKL">-</TE>
           <TE ACODE="SH5_RLTN">-</TE>
           <TU AUNIT="SH5_FIH" AUNITVALUE="-">-</TU>
         </TR>
