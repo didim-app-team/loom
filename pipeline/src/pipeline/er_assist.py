@@ -23,7 +23,7 @@ _CONTEXT_LINES = 6
 _SYSTEM = (
     "두 개체가 같은 실체(같은 법인·같은 사람)인지 판정한다. 표기 차이(법인 형태, 띄어쓰기, 약칭)는 같을 수 있다. "
     "그러나 이름이 같아도 다른 실체일 수 있다(동명이인, 같은 이름의 별개 법인·펀드). "
-    "맥락(식별자·소속·직위·관계)이 서로 어긋나면 다르다. 분명히 같을 때만 same=true, 확신이 낮으면 confidence=low. JSON으로만 답한다."
+    "맥락(식별자·소속·직위·관계)이 서로 어긋나면 다르다. 분명히 같을 때만 same=true, 확신이 낮으면 confidence=low. reason은 한국어로 쓴다. JSON으로만 답한다."
 )
 _FORMAT = {
     "type": "object",
@@ -96,14 +96,16 @@ def candidate_pairs(rows: Sequence[Mapping[str, Any]], schema: Mapping[str, Any]
     return out
 
 
-def judge_pair(pair: Mapping[str, Any], chat: Chat) -> dict[str, Any]:
+def judge_pair(pair: Mapping[str, Any], chat: Chat, *, schema: Mapping[str, Any] | None = None) -> dict[str, Any]:
     def side(tag: str) -> str:
         s = pair[tag]
         return f"{tag.upper()} ({s['ext_id']}):\n" + "\n".join(f"- {line}" for line in s["context"])
 
     user = f"유형: {pair['label']}\n{side('a')}\n{side('b')}"
+    hint = (((schema or {}).get("entities") or {}).get(pair["label"]) or {}).get("extract_hints", {}).get("er_judge_hint")
+    system = f"{_SYSTEM} {hint}" if hint else _SYSTEM
     try:
-        r = chat([{"role": "system", "content": _SYSTEM}, {"role": "user", "content": user}], _FORMAT)
+        r = chat([{"role": "system", "content": system}, {"role": "user", "content": user}], _FORMAT)
         d = json.loads(r["content"])
         reason = str(d.get("reason", ""))
         if bool(d["same"]):
@@ -115,7 +117,7 @@ def judge_pair(pair: Mapping[str, Any], chat: Chat) -> dict[str, Any]:
 
 def assist(rows: Sequence[Mapping[str, Any]], schema: Mapping[str, Any], chat: Chat, *, model: str, limit: int | None = None) -> list[dict[str, Any]]:
     pairs = candidate_pairs(rows, schema)
-    return [{**p, "verdict": judge_pair(p, chat), "model": model} for p in (pairs[:limit] if limit else pairs)]
+    return [{**p, "verdict": judge_pair(p, chat, schema=schema), "model": model} for p in (pairs[:limit] if limit else pairs)]
 
 
 def ollama_chat(host: str, model: str, timeout: int = 300) -> Chat:

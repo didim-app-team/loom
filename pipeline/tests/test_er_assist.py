@@ -107,3 +107,26 @@ def test_label_with_er_name_match_false_has_no_pairs() -> None:
     schema = _schema()
     schema["entities"]["Organization"]["extract_hints"] = {"er_name_match": False}
     assert [p["label"] for p in candidate_pairs(ROWS, schema)] == ["Person"]
+
+
+def test_type_judge_hint_and_korean_reason_are_in_the_system_prompt() -> None:
+    schema = _schema()
+    schema["entities"]["Person"]["extract_hints"]["er_judge_hint"] = "겸직은 흔하다"
+    pairs = candidate_pairs(ROWS, schema)
+    person = next(p for p in pairs if p["label"] == "Person")
+    org = next(p for p in pairs if p["label"] == "Organization")
+    chat = _chat({"same": True, "confidence": "high", "reason": "r"})
+    judge_pair(person, chat, schema=schema)
+    judge_pair(org, chat, schema=schema)
+    assert "겸직은 흔하다" in chat.calls[0][0]["content"] and "한국어" in chat.calls[0][0]["content"]
+    assert "겸직은 흔하다" not in chat.calls[1][0]["content"]
+
+
+def test_sex_in_distinct_by_removes_pair() -> None:
+    schema = _schema()
+    schema["entities"]["Person"]["extract_hints"]["er_distinct_by"] = ["birth_ym", "sex"]
+    rows = [
+        _ent("Person", "00111111:이현:198001", "이현", birth_ym="198001", sex="남"),
+        _ent("Person", "00222222:이현:198001", "이현", birth_ym="198001", sex="여"),
+    ]
+    assert candidate_pairs(rows, schema) == []

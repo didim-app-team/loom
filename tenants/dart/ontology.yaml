@@ -17,7 +17,10 @@ entities:
       - {name: name, type: string}
       - {name: birth_ym, type: string}
       - {name: sex, type: string}
-    extract_hints: {aliases: [person, 임원, 주주], er_distinct_by: [birth_ym]}   # 같은 이름이어도 생년월이 다르면 다른 사람(ER 충돌 아님)
+    extract_hints:
+      aliases: [person, 임원, 주주]
+      er_distinct_by: [birth_ym, sex]   # 같은 이름이어도 생년월·성별이 다르면 다른 사람(ER 충돌 아님)
+      er_judge_hint: "한 사람이 여러 회사의 임원·주주·특별관계자를 겸하는 일은 흔하다. 이름·생년월·성별이 같으면 소속 회사나 직위가 다르다는 것만으로 다른 사람이라 하지 않는다. 식별 정보가 어긋나거나 같은 회사에 두 사람이 따로 나올 때만 different."
     search_hints: {filterable: [name]}
 
   - name: Organization

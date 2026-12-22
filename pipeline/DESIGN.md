@@ -119,7 +119,7 @@ flowchart TD
 | hard conflict / 중간 | ER Pending (`identity_ambiguous`) | Postgres `status=Pending` (Active 그래프 미반영). 승격 **수동** |
 | 낮음 / 수동 거절 | Rejected | **`loom.rejected`** (그래프 Active 미반영) |
 
-**모델 보조 (H4-3, `pipeline.er_assist`):** 결정적 통일 뒤에도 남는 같은 이름·다른 `id_keys` 쌍(`er_distinct_by`로 가려지지 않는 것)을 로컬 Ollama 모델이 판정해 `{same|different|unsure, reason}`과 근거 문맥(속성·이웃 관계)을 검수 큐 파일(`er_review.jsonl`)에 붙인다. 판정은 **제안일 뿐 그래프·ER 결과를 바꾸지 않는다** — 자동 병합 금지(스킬 측정: LLM 자동 병합 정밀도 0.86, 검수 큐 전용 1.00). 프롬프트는 "분명히 같을 때만 same", 파싱 실패·확신 낮음은 `unsure`.
+**모델 보조 (H4-3, `pipeline.er_assist`):** 결정적 통일 뒤에도 남는 같은 이름·다른 `id_keys` 쌍(`er_distinct_by`로 가려지지 않는 것)을 로컬 Ollama 모델이 판정해 `{same|different|unsure, reason}`과 근거 문맥(속성·이웃 관계)을 검수 큐 파일(`er_review.jsonl`)에 붙인다. 판정은 **제안일 뿐 그래프·ER 결과를 바꾸지 않는다** — 자동 병합 금지(스킬 측정: LLM 자동 병합 정밀도 0.86, 검수 큐 전용 1.00). 프롬프트는 "분명히 같을 때만 same", 근거는 한국어, 파싱 실패·확신 낮음은 `unsure`. 타입별 도메인 규칙은 온톨로지 `extract_hints.er_judge_hint`를 덧붙인다(예: Person — 여러 회사 겸직은 흔하므로 소속이 다르다는 것만으로 다른 사람이라 하지 않음).
 
 **적재 전 식별자 통일 (H4-2, dart 전용 `pipeline.opendart.org_identity`):** Organization `ext_id`가 서식마다 `corp_code`·법인등록번호(13자리)·`<구분>:<사업자번호>`·정규화 이름으로 갈려 같은 회사가 다른 노드가 되므로, 적재 전 ingest 행(엔티티 `ext_id`·관계 끝점)을 회사개황(`corp_code`↔`jurir_no`↔`bizr_no`↔이름)으로 `corp_code`로 치환한다. 우선순위 `jurir_no` → `bizr_no` → 키 자체 → 정규화 이름이고, 한 `corp_code`로만 풀릴 때만 치환하며 이름이 둘 이상을 가리키면 그대로 둔다(ER 보류·모델 보조 대상).
 
