@@ -143,3 +143,10 @@ def test_load_known_pages_through_hydra_query() -> None:
         ("Person", "00787057:변대규:196003", "변대규"),
     ]
     assert all("ORDER BY" in c for c in seen)
+
+
+def test_birthless_person_with_spacing_duplicates_of_one_birth_takes_the_unspaced_key() -> None:
+    idx = _index()
+    idx.add_known([("Person", "00787057:변 대 규:196003", "변 대 규"), ("Person", "00787057:변대규:196003", "변대규")])
+    out, _ = canonicalize_rows([_person("00787057:변대규:", "변대규")], idx)
+    assert _ids(out) == ["00787057:변대규:196003"]

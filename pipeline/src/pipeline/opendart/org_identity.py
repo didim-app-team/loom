@@ -53,7 +53,9 @@ class OrgIdentityIndex:
     def resolve_person(self, ext_id: str) -> str:
         m = _BIRTHLESS_PERSON.fullmatch(ext_id)
         found = self._known_person.get((m.group(1), normalize_org_name(m.group(2)) or "")) if m else None
-        return next(iter(found)) if found and len(found) == 1 else ext_id
+        if not found or len({k.rpartition(":")[2] for k in found}) != 1:
+            return ext_id
+        return min(found, key=lambda k: (" " in k, k))
 
     @classmethod
     def from_companies(cls, companies: Iterable[Mapping[str, Any]]) -> OrgIdentityIndex:
