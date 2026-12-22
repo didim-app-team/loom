@@ -332,7 +332,7 @@ CREATE TABLE loom.er_pending (
 - 파라미터: `run_id`·`tenant_id`·**`store_id`**·`ontology_version`·`source_version`·`backend`. catalog/sources 기본 경로 = `tenants/<tenant_id>/stores/<store_id>/` (`pipeline.paths.tenant_store_path`). Hydra 기본 `store_id=hydra`, Puppy 기본 `store_id=puppy`.
 - Hydra 기본 store `hydra` (테넌트 `dart`) (`tenants/dart/stores/hydra/catalog.yaml`). Puppy 기본 store `puppy` (테넌트 `dart`). M4 파일럿 배치는 `tenants/demo/stores/hydra/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
-- 이미지: 전 스텝 `PIPELINE_IMAGE` = `ghcr.io/didim-app-team/loom-pipeline:main`. `pipeline/Dockerfile`(빌드 컨텍스트 = 루트; `compiler`·`pipeline`·`mcp` 설치 + `tenants/` 동봉, `WORKDIR /app` — CLI가 `tenants/…` 상대경로를 읽음). `main` push 시 `.github/workflows/pipeline-image.yml`이 `:main`·`:sha-<sha>` 푸시.
+- 이미지: 전 스텝 `PIPELINE_IMAGE` = `ghcr.io/didim-app-team/loom-pipeline:main`. `pipeline/Dockerfile`(빌드 컨텍스트 = 루트; `compiler`·`pipeline`·`mcp` 설치 + `tenants/` 동봉, `WORKDIR /app` — CLI가 `tenants/…` 상대경로를 읽음). `main` push 시 `.github/workflows/pipeline-image.yml`이 `:main`·`:sha-<sha>` 푸시 (`linux/amd64`·`linux/arm64` 멀티 아키텍처).
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
 - Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
 

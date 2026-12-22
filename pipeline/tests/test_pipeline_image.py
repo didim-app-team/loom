@@ -47,6 +47,8 @@ def test_workflow_pushes_pipeline_image_on_main() -> None:
     assert build["with"]["file"] == "pipeline/Dockerfile"
     assert build["with"]["context"] == "."
     assert f"{repo}:{tag}" in build["with"]["tags"]
+    assert set(build["with"]["platforms"].split(",")) == {"linux/amd64", "linux/arm64"}
+    assert any(str(s.get("uses", "")).startswith("docker/setup-qemu-action") for s in job["steps"])
 
 
 def test_argo_templates_reference_same_image() -> None:
