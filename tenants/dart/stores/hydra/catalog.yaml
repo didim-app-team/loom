@@ -351,6 +351,112 @@ mappings:
         - {<<: *sc_supplier, when: null, from: subsidiary}
         - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 계약상대방}}
     "단일판매ㆍ공급계약체결(자율공시)": *i001_supply
+    # 거래소 HTML(I001). 채무보증 = 이벤트(채무보증금액) + 보증인(보고 회사 또는 자회사)·피보증인(채무자)·채권자
+    "타인에대한채무보증결정": &i001_guarantee
+      title: 타인에대한채무보증결정
+      labels:
+        GU_SUB: [자회사인, 종속회사인]
+        GU_DEBTOR: 채무자
+        GU_CRED: 채권자
+        GU_AMT: 채무보증금액(원)
+        GU_BD: 이사회결의일(결정일)
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "타인에대한채무보증결정|${norm.GU_SUB|norm.doc.corp_name}|${norm.GU_DEBTOR}|${date.GU_BD}"
+            name: 타인에대한채무보증결정
+            kind: 타인에대한채무보증결정
+            event_date: "${date.GU_BD}"
+            amount: "${val.GU_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.GU_SUB}", name: "${val.GU_SUB}"}}
+        - &i001_guarantee_actor {when: {GU_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보증인}}
+        - {<<: *i001_guarantee_actor, when: null, from: subsidiary}
+        - {as: debtor, entity: Organization, set: {ext_id: "${norm.GU_DEBTOR}", name: "${val.GU_DEBTOR}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: debtor, to: event, set: {role: 피보증인}}
+        - {as: creditor, entity: Organization, set: {ext_id: "${norm.GU_CRED}", name: "${val.GU_CRED}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: creditor, to: event, set: {role: 채권자}}
+    "타인에대한채무보증결정(자율공시)": *i001_guarantee
+    # 거래소 HTML(I001). 담보제공 = 이벤트(담보설정금액) + 담보제공자·채무자·채권자
+    "타인에대한담보제공결정": &i001_collateral
+      title: 타인에대한담보제공결정
+      labels:
+        CO_SUB: [자회사인, 종속회사인]
+        CO_DEBTOR: 채무자
+        CO_CRED: 채권자
+        CO_AMT: 담보설정금액(원)
+        CO_BD: 이사회결의일(결정일)
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "타인에대한담보제공결정|${norm.CO_SUB|norm.doc.corp_name}|${norm.CO_DEBTOR}|${date.CO_BD}"
+            name: 타인에대한담보제공결정
+            kind: 타인에대한담보제공결정
+            event_date: "${date.CO_BD}"
+            amount: "${val.CO_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.CO_SUB}", name: "${val.CO_SUB}"}}
+        - &i001_collateral_actor {when: {CO_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 담보제공자}}
+        - {<<: *i001_collateral_actor, when: null, from: subsidiary}
+        - {as: debtor, entity: Organization, set: {ext_id: "${norm.CO_DEBTOR}", name: "${val.CO_DEBTOR}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: debtor, to: event, set: {role: 채무자}}
+        - {as: creditor, entity: Organization, set: {ext_id: "${norm.CO_CRED}", name: "${val.CO_CRED}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: creditor, to: event, set: {role: 채권자}}
+    "타인에대한담보제공결정(자율공시)": *i001_collateral
+    # 거래소 HTML(I001). 금전대여 = 이벤트(대여금액, 키 날짜 = 거래일자) + 채권자(대여 회사)·채무자(대여 상대). 상대 라벨은 서식 두 가지
+    "금전대여결정": &i001_loan
+      title: 금전대여결정
+      labels:
+        LN_SUB: [자회사인, 종속회사인]
+        LN_CP: [대여 상대, 성명(법인명)]
+        LN_AMT: 대여금액(원)
+        LN_DT: 거래일자
+        LN_BD: 이사회결의일(결정일)
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "금전대여결정|${norm.LN_SUB|norm.doc.corp_name}|${norm.LN_CP}|${date.LN_DT}"
+            name: 금전대여결정
+            kind: 금전대여결정
+            event_date: "${date.LN_BD}"
+            amount: "${val.LN_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.LN_SUB}", name: "${val.LN_SUB}"}}
+        - &i001_loan_actor {when: {LN_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 채권자}}
+        - {<<: *i001_loan_actor, when: null, from: subsidiary}
+        - {as: borrower, entity: Organization, set: {ext_id: "${norm.LN_CP}", name: "${val.LN_CP}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: borrower, to: event, set: {role: 채무자}}
+    "금전대여결정(자율공시)": *i001_loan
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

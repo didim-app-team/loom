@@ -1101,3 +1101,75 @@ def test_html_stake_disposal_emits_event_seller_and_issuer(artifacts: Mapping[st
     self_row = {**row, "corp_code": "00200000", "corp_name": "예시자회사㈜"}
     self_fields = [r["fields"] for r in apply_document_mapping(docs[self_filed.acode], self_filed, self_row, schema=artifacts["extract_schema"])]
     assert [f["ext_id"] for f in self_fields if f.get("type") == "CorporateEvent"] == [event_id]
+
+
+def _xforms_fields(artifacts: Mapping[str, Any], form: str, rows: list[list[str]], **doc: str) -> list[dict[str, Any]]:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    filing = parse_html_filing(_xforms(form, rows))
+    row = {**A003_ROW, "report_nm": form, "rcept_no": "20261214900001", "rcept_dt": "20261214", **doc}
+    return [r["fields"] for r in apply_document_mapping(artifacts["document_mappings"]["documents"][filing.acode], filing, row, schema=artifacts["extract_schema"])]
+
+
+def test_html_guarantee_emits_guarantor_debtor_and_creditor(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 채무자", "예시씨엠에스주식회사"],
+        ["- 회사와의 관계", "계열회사"],
+        ["2. 채권자", "KDB산업은행"],
+        ["3. 채무(차입)금액(원)", "30,000,000,000"],
+        ["4. 채무보증내역", "채무보증금액(원)", "36,000,000,000"],
+        ["6. 이사회결의일(결정일)", "2026-12-14"],
+    ]
+    assert "타인에대한채무보증결정(자율공시)" in artifacts["document_mappings"]["documents"]
+    fields = _xforms_fields(artifacts, "타인에대한채무보증결정", rows)
+    event_id = "타인에대한채무보증결정|예시전자|예시씨엠에스|20261214"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "타인에대한채무보증결정", "kind": "타인에대한채무보증결정", "event_date": "20261214", "amount": 36000000000.0}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [
+        ("00100000", event_id, {"role": "보증인"}),
+        ("예시씨엠에스", event_id, {"role": "피보증인"}),
+        ("kdb산업은행", event_id, {"role": "채권자"}),
+    ]
+    sub = _xforms_fields(artifacts, "타인에대한채무보증결정", [["자회사인", "예시자회사㈜", "의 주요경영사항신고"], *rows])
+    assert _edge(sub, "ORG_PARTICIPATES_IN")[0] == ("예시자회사", "타인에대한채무보증결정|예시자회사|예시씨엠에스|20261214", {"role": "보증인"})
+
+
+def test_html_collateral_emits_provider_debtor_and_creditor(artifacts: Mapping[str, Any]) -> None:
+    rows = [
+        ["1. 채무자", "인천예시터미널(주)"],
+        ["2. 채권자", "대주단 (한국산업은행 외 1)"],
+        ["4. 담보제공 내역", "담보설정금액(원)", "468,000,000,000"],
+        ["6. 이사회결의일(결정일)", "2026-12-11"],
+    ]
+    fields = _xforms_fields(artifacts, "타인에대한담보제공결정", rows)
+    event_id = "타인에대한담보제공결정|예시전자|인천예시터미널|20261211"
+    assert [f["amount"] for f in fields if f.get("type") == "CorporateEvent"] == [468000000000.0]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [
+        ("00100000", event_id, {"role": "담보제공자"}),
+        ("인천예시터미널", event_id, {"role": "채무자"}),
+        ("대주단", event_id, {"role": "채권자"}),
+    ]
+
+
+def test_html_loan_emits_lender_and_borrower_for_both_layouts(artifacts: Mapping[str, Any]) -> None:
+    a = [
+        ["1. 대여 상대", "프로젝트예시(주)", "영문", "Project Example Co., Ltd."],
+        ["2. 금전대여 내역", "거래일자", "2025-07-17"],
+        ["대여금액(원)", "200,000,000,000"],
+        ["5. 이사회결의일(결정일)", "2025-07-14"],
+    ]
+    b = [
+        ["자회사인", "(주)예시바이오", "의 주요경영사항신고"],
+        ["1. 성명(법인명)", "PATHWAY EXAMPLE LTD.", "(회사와의 관계)", "종속회사"],
+        ["2. 금전대여 내역", "거래일자", "2026-11-26"],
+        ["대여금액 (원)", "12,540,438,701"],
+        ["5. 이사회결의일(결정일)", "2026-11-26"],
+    ]
+    fa = _xforms_fields(artifacts, "금전대여결정", a)
+    ea = "금전대여결정|예시전자|프로젝트예시|20250717"
+    assert [(f["event_date"], f["amount"]) for f in fa if f.get("type") == "CorporateEvent"] == [("20250714", 200000000000.0)]
+    assert _edge(fa, "ORG_PARTICIPATES_IN") == [("00100000", ea, {"role": "채권자"}), ("프로젝트예시", ea, {"role": "채무자"})]
+    fb = _xforms_fields(artifacts, "금전대여결정", b)
+    eb = "금전대여결정|예시바이오|pathwayexampleltd|20261126"
+    assert _edge(fb, "ORG_PARTICIPATES_IN") == [("예시바이오", eb, {"role": "채권자"}), ("pathwayexampleltd", eb, {"role": "채무자"})]
