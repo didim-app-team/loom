@@ -25,6 +25,8 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
 | `deploy/k8s/argo/` | Stage1 Argo Workflows (controller values·WorkflowTemplate·CronWorkflow; Server/UI off) | `deploy/k8s/argo/` |
 | `.factory/` | 공장 CD·품질 게이트 (`cd.yaml`, `quality.yaml`) | 루트 |
+| `pipeline/Dockerfile` · `.dockerignore` | Argo stage1 이미지 `loom-pipeline` (빌드 컨텍스트 = 루트) | `pipeline/`, 루트 |
+| `.github/workflows/pipeline-image.yml` | `main` push 시 `ghcr.io/didim-app-team/loom-pipeline` 빌드·푸시 | `.github/workflows/` |
 | `pyproject.toml` | Python 모노레포 루트 (editable `compiler` · pytest) | 루트 |
 | `.venv/` | 로컬 가상환경 (gitignore; Commands는 각 `DESIGN.md`) | 루트 |
  

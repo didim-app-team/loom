@@ -63,6 +63,16 @@ bash deploy/k8s/argo/install-controller.sh
 
 계약·빌더: `pipeline.argo` ([pipeline/DESIGN.md](../pipeline/DESIGN.md)).
 
+스텝 이미지 `ghcr.io/didim-app-team/loom-pipeline:main`은 `main` push 시 GitHub Actions(`.github/workflows/pipeline-image.yml`)가 빌드·푸시한다. 패키지가 없거나 private이면 kubelet이 익명 토큰 `403`으로 `ImagePullBackOff`. 첫 푸시 후 GHCR 패키지를 **public**으로 두거나, private이면 pull secret을 SA에 붙인다:
+
+```bash
+kubectl -n loom create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io --docker-username=<user> --docker-password=<PAT read:packages>
+kubectl -n loom patch sa loom-pipeline -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
+```
+
+이미지가 없던 동안 고착된 Workflow는 지워야 Cron이 다시 돈다: `kubectl -n loom delete wf -l workflows.argoproj.io/cron-workflow`.
+
 ## 비고
 
 - Hydra는 M0a에서 **`CLOUD_PROVIDER=local`** 단일 노드(PVC). 프로덕션 Helm(S3/TLS)은 이후.

@@ -332,6 +332,7 @@ CREATE TABLE loom.er_pending (
 - 파라미터: `run_id`·`tenant_id`·**`store_id`**·`ontology_version`·`source_version`·`backend`. catalog/sources 기본 경로 = `tenants/<tenant_id>/stores/<store_id>/` (`pipeline.paths.tenant_store_path`). Hydra 기본 `store_id=hydra`, Puppy 기본 `store_id=puppy`.
 - Hydra 기본 store `hydra` (테넌트 `dart`) (`tenants/dart/stores/hydra/catalog.yaml`). Puppy 기본 store `puppy` (테넌트 `dart`). M4 파일럿 배치는 `tenants/demo/stores/hydra/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
+- 이미지: 전 스텝 `PIPELINE_IMAGE` = `ghcr.io/didim-app-team/loom-pipeline:main`. `pipeline/Dockerfile`(빌드 컨텍스트 = 루트; `compiler`·`pipeline`·`mcp` 설치 + `tenants/` 동봉, `WORKDIR /app` — CLI가 `tenants/…` 상대경로를 읽음). `main` push 시 `.github/workflows/pipeline-image.yml`이 `:main`·`:sha-<sha>` 푸시.
 - 설치: `bash deploy/k8s/argo/install-controller.sh` 후 `kubectl apply -k deploy/k8s/argo`.
 - Active 수동 승격은 Cron에 넣지 않음 (`review_cli`).
 
@@ -366,6 +367,8 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 # 수동 리뷰 CLI
 .venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
+# Stage1 이미지 로컬 빌드 (CI는 main push 시 GHCR 푸시)
+docker build -f pipeline/Dockerfile -t loom-pipeline:local .
 # Argo controller + templates (클러스터)
 bash deploy/k8s/argo/install-controller.sh
 kubectl apply -k deploy/k8s/argo   # includes loom-pipeline SA + loom-stage1-work PVC

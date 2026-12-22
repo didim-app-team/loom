@@ -1,0 +1,37 @@
+name: pipeline-image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - compiler/src/**
+      - pipeline/src/**
+      - pipeline/Dockerfile
+      - mcp/src/**
+      - tenants/**
+      - .github/workflows/pipeline-image.yml
+  workflow_dispatch:
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: pipeline/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/didim-app-team/loom-pipeline:main
+            ghcr.io/didim-app-team/loom-pipeline:sha-${{ github.sha }}
