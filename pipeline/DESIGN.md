@@ -264,6 +264,7 @@ CREATE TABLE loom.er_pending (
 |------|------|
 | `fetch_source` | `sources.yaml` 원천 수집 → `ingest.jsonl` (`source_id`·`text`·`fields`). `type: opendart`는 `pipeline.opendart.fetch`. 당일 `list`·`document.xml`은 계획만 — [today-filings.md](../tenants/dart/stores/puppy/docs/today-filings.md). 키는 `secret_ref` env만 |
 | `opendart.fetch` | Open DART `company`·`exctvSttus` → ingest 문서 |
+| `opendart.doc_mapping` | 문서 원문 → `mappings.documents`(ARCHITECTURE §3) 행. XML은 `parse_filing`(ElementTree), XML 파싱에 실패한 거래소 HTML(xforms)은 `parse_html_filing`(stdlib `html.parser`로 `TABLE/TR/TD` 트리만 재구성, 키 = `<title>` 서식명) |
 | `opendart.pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart/stores/puppy/docs/corp-master.md)). `--corp-profile`은 `company.json` → `dart.corp_profile`, 하루 상한·이어받기 ([corp-profile.md](../tenants/dart/stores/puppy/docs/corp-profile.md)) |
 | `opendart.stake` | 지분공시 `majorstock`·`elestock` → `dart.major_stock`·`dart.exec_stock`. 상장사 회사 1회 호출, 진행표 `dart.stake_fetch`로 이어받기, 응답 JSON dump 재사용 ([stake-filings.md](../tenants/dart/stores/puppy/docs/stake-filings.md)) |
 | `opendart.fnltt` | 재무정보 일괄다운로드 ZIP/TXT → `dart.fs_bs`·`fs_is`·`fs_cf`·`fs_sce`. 슬라이스 교체 `COPY`, 생성일자 같으면 건너뜀. 끝에 비상장 `corp_code`를 확장 계정 접두어 `entity{corp_code}_`와 수동 alias 표(`fnltt-corp-alias.csv`)로 채움. 1차 `--apply-kubectl`만 ([fnltt-bulk.md](../tenants/dart/stores/puppy/docs/fnltt-bulk.md)) |

@@ -326,3 +326,9 @@ def test_pair_llm_item_needs_named_ext_id_from_type() -> None:
     doc["emit"].append({"llm": "FILED_BY", "text": "${val.MGR_MTH}"})
     with pytest.raises(ValueError, match="FILED_BY"):
         validate_document_mappings(*_ctx(doc))
+
+
+def test_when_null_means_code_absent_is_valid() -> None:
+    doc = deepcopy(_DOC)
+    doc["emit"][2]["when"] = {"DSM_SKIP": None}
+    validate_document_mappings(*_ctx(doc))

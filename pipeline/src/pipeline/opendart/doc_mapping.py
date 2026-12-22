@@ -10,6 +10,7 @@ import re
 import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from html.parser import HTMLParser
 from typing import Any, Mapping
 
 _REF = re.compile(r"\$\{([^}]*)\}")
@@ -79,6 +80,64 @@ def parse_filing(xml: str) -> Filing:
     if summary:
         filing._rows.append(summary)
     return filing
+
+
+class _HtmlTables(HTMLParser):
+    """HTML → ``TABLE/TR/TD/TH`` tree (other tags dropped, text kept; STYLE/SCRIPT skipped)."""
+
+    _KEEP = ("table", "tr", "td", "th")
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = ET.Element("DOCUMENT")
+        self._stack = [self.root]
+        self._skip = 0
+        self._title: list[str] | None = None
+        self.title = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("style", "script"):
+            self._skip += 1
+        elif tag == "title":
+            self._title = []
+        elif tag == "br":
+            self.handle_data(" ")
+        elif tag in self._KEEP:
+            el = ET.SubElement(self._stack[-1], tag.upper(), {k.upper(): v or "" for k, v in attrs if k in ("rowspan", "colspan")})
+            self._stack.append(el)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("style", "script"):
+            self._skip = max(0, self._skip - 1)
+        elif tag == "title" and self._title is not None:
+            self.title, self._title = "".join(self._title), None
+        elif tag in self._KEEP:
+            for i in range(len(self._stack) - 1, 0, -1):
+                if self._stack[i].tag == tag.upper():
+                    del self._stack[i:]
+                    break
+
+    def handle_data(self, data: str) -> None:
+        if self._skip:
+            return
+        if self._title is not None:
+            self._title.append(data)
+            return
+        el = self._stack[-1]
+        if len(el):
+            el[-1].tail = (el[-1].tail or "") + data
+        else:
+            el.text = (el.text or "") + data
+
+
+def parse_html_filing(html_text: str) -> Filing:
+    """Exchange HTML (xforms, no ACODE) → table-only Filing. ``acode``/``form_name`` = ``<title>`` 서식명 (공백 제거)."""
+    parser = _HtmlTables()
+    parser.feed(html_text)
+    parser.close()
+    parts = parser.title.split("/")
+    form = _SPACE.sub("", parts[1]) if len(parts) >= 3 else ""
+    return Filing(acode=form, corp_code="", _root=parser.root, form_name=form)
 
 
 def _key(text: str) -> str:
@@ -328,6 +387,10 @@ def _matches_when(
         return True
     for code, expected in when.items():
         pair = (cells or {}).get(code) or filing.first(code)
+        if expected is None:
+            if pair is not None and pair[0] not in _NULLS:
+                return False
+            continue
         if pair is None:
             return False
         allowed = {expected} if isinstance(expected, str) else set(expected)

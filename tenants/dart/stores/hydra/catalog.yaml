@@ -239,6 +239,45 @@ mappings:
         - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 합병상대}}
         # 보고 회사가 존속일 때도 소멸일 때도 있어 주어를 고정하지 않는다(양끝: 소멸 → 존속)
         - {llm: ABSORBED_BY, text: "${val.MGR_MTH}", set: {effective_date: "${val.MGR_DT}"}}
+    # 거래소 HTML(I001, 키 = <title> 서식명). 발행회사 지분 취득 = 이벤트(금액) + HOLDS_STAKE(취득 후 지분율). 주식수는 puppy 정본이라 제외.
+    # 첫 행 '자회사인 X의 주요경영사항신고'(TA_SUB)면 취득 주체 = 자회사 X. 제목에 '(종속회사의 주요경영사항)'이 붙은 변형은 표 모양이 달라 미매핑
+    "타법인주식및출자증권취득결정": &i001_stake_acq
+      title: 타법인 주식 및 출자증권 취득결정
+      labels:
+        TA_SUB: 자회사인
+        TA_NM: [회사명(국적), 회사명]
+        TA_AMT: 취득금액(원)
+        TA_RT: 지분비율(%)
+        TA_DT: 취득예정일자
+        TA_BD: 이사회결의일(결정일)
+        TA_KEY_DT: [이사회결의일(결정일), 취득예정일자]
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "${doc.form_name}|${doc.corp_code}|${norm.TA_NM}|${date.TA_KEY_DT}"
+            name: "${doc.form_name}"
+            kind: "${doc.form_name}"
+            event_date: "${date.TA_BD}"
+            amount: "${val.TA_AMT}"
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: subsidiary, entity: Organization, set: {ext_id: "${norm.TA_SUB}", name: "${val.TA_SUB}"}}
+        - {as: issuer, entity: Organization, set: {ext_id: "${norm.TA_NM}", name: "${val.TA_NM}"}}
+        - &ta_buyer {when: {TA_SUB: ~}, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 양수}}
+        - {<<: *ta_buyer, when: null, from: subsidiary}
+        - {relationship: ORG_PARTICIPATES_IN, from: issuer, to: event, set: {role: 발행회사}}
+        - &ta_stake {when: {TA_SUB: ~}, relationship: HOLDS_STAKE, from: org, to: issuer, set: {ratio: "${val.TA_RT}", as_of: "${date.TA_DT}", canonical_source: I001}}
+        - {<<: *ta_stake, when: null, from: subsidiary}
+    "타법인주식및출자증권취득결정(자율공시)": *i001_stake_acq
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

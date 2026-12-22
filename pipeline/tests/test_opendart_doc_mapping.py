@@ -930,3 +930,60 @@ def test_merger_method_emits_pair_llm_task_row(artifacts: Mapping[str, Any]) -> 
             "set": {"effective_date": "20261231"},
         }
     }
+
+
+I001_HTML = (ROOT / "pipeline/tests/fixtures/opendart/i001_stake_acq.html").read_text(encoding="utf-8")
+
+
+def test_parse_html_filing_reads_title_form_and_table_cells() -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    filing = parse_html_filing(I001_HTML)
+    assert filing.acode == filing.form_name == "타법인주식및출자증권취득결정"
+    trs = list(filing._root.iter("TR"))
+    assert len(trs) == 12
+    assert [c.get("ROWSPAN") for c in trs[0] if c.tag == "TD"][:1] == ["3"]
+
+
+def test_html_stake_acquisition_emits_event_issuer_and_stake(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    spec = artifacts["document_mappings"]["documents"]["타법인주식및출자증권취득결정"]
+    row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_html_filing(I001_HTML), row, schema=artifacts["extract_schema"])]
+    event_id = "타법인주식및출자증권취득결정|00100000|예시테크|20261214"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "타법인주식및출자증권취득결정", "kind": "타법인주식및출자증권취득결정", "event_date": "20261214", "amount": 4999998052.0}
+    ]
+    assert {"type": "Organization", "ext_id": "예시테크", "name": "(주)예시테크"} in fields
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", event_id, {"role": "양수"}), ("예시테크", event_id, {"role": "발행회사"})]
+    assert _edge(fields, "HOLDS_STAKE") == [("00100000", "예시테크", {"ratio": 5.44, "as_of": "20261222", "canonical_source": "I001"})]
+    assert _edge(fields, "DISCLOSES") == [("20261214900001", event_id, {})]
+    assert "타법인주식및출자증권취득결정(자율공시)" in artifacts["document_mappings"]["documents"]
+
+
+def test_mapped_rows_fall_back_to_html(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.documents import _mapped_rows
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("20261214900001.xml", I001_HTML)
+    row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
+    rows = _mapped_rows(buf.getvalue(), row, artifacts["document_mappings"]["documents"], artifacts["extract_schema"])
+    assert rows and any(r["fields"].get("rel_type") == "HOLDS_STAKE" for r in rows)
+
+
+def test_html_stake_acquisition_by_subsidiary_uses_subsidiary_as_acquirer(artifacts: Mapping[str, Any]) -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    html = I001_HTML.replace(
+        '<tbody>\n     <tr>\n      <td rowspan="3"',
+        '<tbody>\n     <tr><td><span>자회사인</span></td><td><span>예시자회사㈜</span></td><td><span>의 주요경영사항신고</span></td></tr>\n     <tr>\n      <td rowspan="3"',
+        1,
+    ).replace("<td><span>회사명(국적)</span></td>", "<td><span>회사명</span></td>")
+    spec = artifacts["document_mappings"]["documents"]["타법인주식및출자증권취득결정"]
+    row = {**A003_ROW, "report_nm": "타법인주식및출자증권취득결정", "rcept_no": "20261214900001", "rcept_dt": "20261214"}
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_html_filing(html), row, schema=artifacts["extract_schema"])]
+    event_id = "타법인주식및출자증권취득결정|00100000|예시테크|20261214"
+    assert _edge(fields, "HOLDS_STAKE") == [("예시자회사", "예시테크", {"ratio": 5.44, "as_of": "20261222", "canonical_source": "I001"})]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("예시자회사", event_id, {"role": "양수"}), ("예시테크", event_id, {"role": "발행회사"})]

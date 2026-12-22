@@ -130,12 +130,13 @@ def _mapped_rows(
 ) -> list[dict[str, Any]] | None:
     if not document_mappings or schema is None:
         return None
-    from pipeline.opendart.doc_mapping import apply_document_mapping, parse_filing
+    from pipeline.opendart.doc_mapping import apply_document_mapping, parse_filing, parse_html_filing
 
+    raw = document_xml_from_zip(data, str(row["rcept_no"]))
     try:
-        filing = parse_filing(document_xml_from_zip(data, str(row["rcept_no"])))
+        filing = parse_filing(raw)
     except ET.ParseError:
-        return None
+        filing = parse_html_filing(raw)
     spec = document_mappings.get(filing.acode)
     if spec is None:
         return None

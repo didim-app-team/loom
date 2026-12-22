@@ -403,6 +403,8 @@ def _validate_when(when: Any, *, path: str) -> None:
     for code, expected in mapping.items():
         if not isinstance(code, str) or not _ACODE.fullmatch(code):
             raise ValueError(f"{path} key {code!r} must be an ACODE")
+        if expected is None:
+            continue
         values = [expected] if isinstance(expected, str) else list(_require_list(expected, path=f"{path}[{code!r}]"))
         if not values or any(not isinstance(v, str) or not v for v in values):
             raise ValueError(f"{path}[{code!r}] must be a non-empty string or non-empty list of strings")
