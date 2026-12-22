@@ -12,7 +12,7 @@ import json
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 
 from pipeline.opendart.doc_mapping import normalize_org_name
 
@@ -20,6 +20,7 @@ _CORP_CODE = re.compile(r"^\d{8}$")
 _JURIR = re.compile(r"^\d{13}$")
 _TYPED_BIZR = re.compile(r"^[A-Z]:(\d{3})-?(\d{2})-?(\d{5})$")
 _BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
+_BIRTHLESS_PERSON = re.compile(r"^(\d{8}):(.+):$")
 
 
 def _digits(match: re.Match[str] | None) -> str | None:
@@ -32,6 +33,27 @@ class OrgIdentityIndex:
         self._jurir: dict[str, set[str]] = defaultdict(set)
         self._bizr: dict[str, set[str]] = defaultdict(set)
         self._name: dict[str, set[str]] = defaultdict(set)
+        self._known_org: dict[str, set[str]] = defaultdict(set)
+        self._known_person: dict[tuple[str, str], set[str]] = defaultdict(set)
+
+    def add_known(self, entities: Iterable[tuple[str, str, str | None]]) -> None:
+        """Graph keys already loaded: identifier-keyed Organizations by name, birth-keyed Persons by (corp_code, name)."""
+        for label, ext_id, name in entities:
+            if label == "Organization" and (_CORP_CODE.fullmatch(ext_id) or _JURIR.fullmatch(ext_id) or _TYPED_BIZR.fullmatch(ext_id)):
+                norm = normalize_org_name(str(name or ""))
+                if norm:
+                    self._known_org[norm].add(ext_id)
+            elif label == "Person":
+                corp, _, rest = ext_id.partition(":")
+                person, _, birth = rest.rpartition(":")
+                norm = normalize_org_name(person)
+                if _CORP_CODE.fullmatch(corp) and birth and norm:
+                    self._known_person[(corp, norm)].add(ext_id)
+
+    def resolve_person(self, ext_id: str) -> str:
+        m = _BIRTHLESS_PERSON.fullmatch(ext_id)
+        found = self._known_person.get((m.group(1), normalize_org_name(m.group(2)) or "")) if m else None
+        return next(iter(found)) if found and len(found) == 1 else ext_id
 
     @classmethod
     def from_companies(cls, companies: Iterable[Mapping[str, Any]]) -> OrgIdentityIndex:
@@ -86,6 +108,9 @@ class OrgIdentityIndex:
             if len(by_name) == 1:
                 return next(iter(by_name)), "resolved"
             return ext_id, "ambiguous"
+        known = self._known_org.get(normalize_org_name(ext_id) or "")
+        if known:
+            return (next(iter(known)), "resolved") if len(known) == 1 else (ext_id, "ambiguous")
         return ext_id, "unknown"
 
 
@@ -94,7 +119,7 @@ def canonicalize_rows(
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """Rewrite Organization ``ext_id`` and relationship endpoints. Stats count entity rows only."""
     out = [copy.deepcopy(dict(r)) for r in rows]
-    stats = {"resolved": 0, "unchanged": 0, "ambiguous": 0, "unknown": 0}
+    stats = {"resolved": 0, "unchanged": 0, "ambiguous": 0, "unknown": 0, "person_resolved": 0}
     cache: dict[str, str] = {}
     for row in out:
         f = row.get("fields") or {}
@@ -102,6 +127,10 @@ def canonicalize_rows(
             new, status = index.resolve(str(f["ext_id"]), f)
             stats[status] += 1
             cache[str(f["ext_id"])] = new
+            f["ext_id"] = new
+        elif f.get("type") == "Person" and f.get("ext_id"):
+            new = index.resolve_person(str(f["ext_id"]))
+            stats["person_resolved"] += new != f["ext_id"]
             f["ext_id"] = new
     for row in out:
         f = row.get("fields") or {}
@@ -112,17 +141,39 @@ def canonicalize_rows(
                 old = str(f[f"{end}_keys"]["ext_id"])
                 new = cache.get(old) or index.resolve(old)[0]
                 f[f"{end}_keys"] = {**f[f"{end}_keys"], "ext_id": new}
+            elif f.get(f"{end}_type") == "Person":
+                f[f"{end}_keys"] = {**f[f"{end}_keys"], "ext_id": index.resolve_person(str(f[f"{end}_keys"]["ext_id"]))}
     return out, stats
 
 
+def load_known(query: Callable[[str], list[list[Any]]], *, page: int = 2000) -> Iterator[tuple[str, str, str | None]]:
+    """(label, ext_id, name) of Organization·Person nodes in the graph, paged by ext_id."""
+    for label in ("Organization", "Person"):
+        skip = 0
+        while rows := query(f"MATCH (n:{label}) RETURN n.ext_id, n.name ORDER BY n.ext_id SKIP {skip} LIMIT {page}"):
+            for ext_id, name in rows:
+                if ext_id:
+                    yield label, str(ext_id), name
+            skip += len(rows)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    import os
+
     ap = argparse.ArgumentParser(description="Organization ext_id → corp_code (ingest JSONL in/out)")
     ap.add_argument("--ingest", type=Path, required=True)
     ap.add_argument("--company-dir", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--known-from-hydra", help="Hydra URL — 그래프 기존 키 참조(H4-4), 토큰은 HYDRA_AUTH_TOKEN")
     args = ap.parse_args(argv)
     rows = [json.loads(line) for line in args.ingest.read_text(encoding="utf-8").splitlines() if line.strip()]
-    out, stats = canonicalize_rows(rows, OrgIdentityIndex.from_company_dir(args.company_dir))
+    index = OrgIdentityIndex.from_company_dir(args.company_dir)
+    if args.known_from_hydra:
+        from pipeline.hydra_client import HydraClient, decode_rows
+
+        client = HydraClient(args.known_from_hydra, token=os.environ.get("HYDRA_AUTH_TOKEN"))
+        index.add_known(load_known(lambda cypher: decode_rows(client.query(cypher, {}))))
+    out, stats = canonicalize_rows(rows, index)
     args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out), encoding="utf-8")
     print(json.dumps(stats))
     return 0

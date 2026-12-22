@@ -79,3 +79,67 @@ def test_index_loads_company_json_dir_skipping_error_files(tmp_path: Path) -> No
     (tmp_path / "bad.json").write_text(json.dumps({"status": "013", "message": "no data"}), encoding="utf-8")
     out, stats = canonicalize_rows([_org("1301110006296")], OrgIdentityIndex.from_company_dir(tmp_path))
     assert _ids(out) == ["00164779"] and stats["resolved"] == 1
+
+
+def _person(ext_id: str, name: str = "홍길동") -> dict[str, Any]:
+    return {"source_id": "s", "text": "", "fields": {"type": "Person", "ext_id": ext_id, "name": name}}
+
+
+def test_name_key_org_takes_the_single_known_identifier_key() -> None:
+    idx = _index()
+    idx.add_known([
+        ("Organization", "I:114-87-05737", "㈜케이엑스에셋"),
+        ("Organization", "케이엑스에셋", "케이엑스에셋"),          # 이름 키는 후보 아님
+        ("Organization", "I:111-11-11111", "(주)둘다"),
+        ("Organization", "W:222-22-22222", "둘다"),
+        ("Organization", "1301110006296", "가나"),               # 회사개황 모호여도 그래프 키는 참조만
+    ])
+    rows = [_org("케이엑스에셋"), _org("둘다"), _org("에스케이하이닉스"), _org("없는회사")]
+    out, stats = canonicalize_rows(rows, idx)
+    assert _ids(out) == ["I:114-87-05737", "둘다", "00164779", "없는회사"]
+    assert stats["resolved"] == 2 and stats["ambiguous"] == 1 and stats["unknown"] == 1
+
+
+def test_birthless_person_takes_the_single_same_company_person_key() -> None:
+    idx = _index()
+    idx.add_known([
+        ("Person", "00787057:변대규:196003", "변대규"),
+        ("Person", "00111111:김철수:197001", "김철수"),
+        ("Person", "00111111:김철수:198002", "김철수"),
+        ("Person", "01444380:임성기:197012", "임성기"),
+    ])
+    rows = [
+        _person("00787057:변대규:", "변대규"),
+        _person("00111111:김철수:", "김철수"),      # 같은 회사 동명이인 둘 → 그대로
+        _person("01098792:임성기:", "임성기"),      # 다른 회사 동명인 → 그대로
+        _person("00787057:변대규:195001", "변대규"),  # 생년월 있음 → 그대로
+        _edge("00787057:변대규:", "00126380", frm_type="Person"),
+    ]
+    out, stats = canonicalize_rows(rows, idx)
+    assert _ids(out) == ["00787057:변대규:196003", "00111111:김철수:", "01098792:임성기:", "00787057:변대규:195001"]
+    assert out[4]["fields"]["from_keys"] == {"ext_id": "00787057:변대규:196003"}
+    assert stats["person_resolved"] == 1
+
+
+def test_load_known_pages_through_hydra_query() -> None:
+    from pipeline.opendart.org_identity import load_known
+
+    pages = {
+        ("Organization", 0): [["I:114-87-05737", "㈜케이엑스에셋"]],
+        ("Organization", 1): [],
+        ("Person", 0): [["00787057:변대규:196003", "변대규"]],
+        ("Person", 1): [],
+    }
+    seen: list[str] = []
+
+    def query(cypher: str) -> list[list[Any]]:
+        seen.append(cypher)
+        label = "Organization" if ":Organization" in cypher else "Person"
+        skip = int(cypher.split("SKIP ")[1].split()[0])
+        return pages[(label, 1 if skip else 0)]
+
+    assert list(load_known(query, page=1)) == [
+        ("Organization", "I:114-87-05737", "㈜케이엑스에셋"),
+        ("Person", "00787057:변대규:196003", "변대규"),
+    ]
+    assert all("ORDER BY" in c for c in seen)
