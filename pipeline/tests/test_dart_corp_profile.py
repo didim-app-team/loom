@@ -112,3 +112,81 @@ def test_pending_profile_codes_skip_loaded_and_respect_limit() -> None:
         daily_limit=2,
     )
     assert pending == ["00100000", "00100002"]
+
+
+class _ThreadedGetter:
+    """Fake company.json getter; quota (020) for corp_codes >= ``quota_from``."""
+
+    def __init__(self, quota_from: str | None = None) -> None:
+        self.calls = 0
+        self.threads: set[int] = set()
+        self.quota_from = quota_from
+        self._lock = __import__("threading").Lock()
+
+    def get_json(self, url: str, params: dict[str, str]) -> dict[str, str]:
+        import threading
+        import time
+
+        with self._lock:
+            self.calls += 1
+            self.threads.add(threading.get_ident())
+        time.sleep(0.01)
+        if self.quota_from is not None and params["corp_code"] >= self.quota_from:
+            return {"status": "020", "message": "limit"}
+        return {**FULL, "corp_code": params["corp_code"]}
+
+
+def _run_profile(tmp_path: Path, codes: list[str], getter: _ThreadedGetter, workers: int):
+    from pipeline.opendart.pg import load_corp_profile_kubectl
+
+    sources = tmp_path / "sources.yaml"
+    sources.write_text(
+        "sources:\n  - name: opendart\n    type: opendart\n    secret_ref: env:DART_CRTFC_KEY\n",
+        encoding="utf-8",
+    )
+    applied: list[str] = []
+
+    def query(sql: str) -> list[str]:
+        if "to_regclass" in sql:
+            return ["f"]
+        if "FROM dart.corp_master" in sql:
+            return codes
+        return []
+
+    result = load_corp_profile_kubectl(
+        sources_path=sources,
+        dump_dir=tmp_path / "dump",
+        daily_limit=200,
+        getter=getter,
+        gap_sec=0,
+        apply_fn=applied.append,
+        query_fn=query,
+        workers=workers,
+    )
+    return result, applied
+
+
+def test_profile_parallel_workers_load_all_in_order(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DART_CRTFC_KEY", "k")
+    codes = [f"{i:08d}" for i in range(120)]
+    getter = _ThreadedGetter()
+    (added, remaining), applied = _run_profile(tmp_path, codes, getter, workers=4)
+    assert (added, remaining) == (120, 0)
+    assert len(getter.threads) > 1
+    inserts = "".join(applied)
+    positions = [inserts.index(f"'{c}'") for c in codes]
+    assert positions == sorted(positions)
+    assert len(list((tmp_path / "dump").glob("*.json"))) == 120
+
+
+def test_profile_parallel_stops_on_quota_with_bounded_overrun(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DART_CRTFC_KEY", "k")
+    codes = [f"{i:08d}" for i in range(120)]
+    getter = _ThreadedGetter(quota_from="00000020")
+    (added, _), _ = _run_profile(tmp_path, codes, getter, workers=4)
+    assert added == 20
+    assert getter.calls <= 20 + 4

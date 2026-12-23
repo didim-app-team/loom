@@ -16,6 +16,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -36,6 +38,7 @@ from pipeline.opendart.keys import organization_ext_id, person_ext_id
 SCHEMA_NAME = "dart"
 DEFAULT_PROFILE_DAILY_LIMIT = 19000
 PROFILE_REQUEST_GAP_SEC = 0.1
+DEFAULT_PROFILE_WORKERS = 4
 PROFILE_TEXT_FIELDS = (
     "corp_name",
     "corp_name_eng",
@@ -583,6 +586,7 @@ def load_corp_profile_kubectl(
     gap_sec: float = PROFILE_REQUEST_GAP_SEC,
     apply_fn: Any = None,
     query_fn: Any = None,
+    workers: int = 1,
 ) -> tuple[int, int]:
     run_apply = apply_fn or apply_sql_kubectl
     run_query = query_fn or query_sql_kubectl
@@ -607,24 +611,45 @@ def load_corp_profile_kubectl(
             run_apply(corp_profile_sql(batch))
             batch.clear()
 
-    for index, corp_code in enumerate(pending):
+    def fetch(corp_code: str) -> Mapping[str, Any]:
         payload = client.get_json(
             f"{OPENDART_BASE}/company.json",
             {"crtfc_key": secret, "corp_code": corp_code},
         )
-        write_company_dump(dump_root, corp_code, payload)
-        try:
-            row = profile_row_from_payload(corp_code, payload)
-        except DartPgQuotaError:
-            flush()
-            remaining = len(master_codes) - len(loaded_codes) - added
-            return added, remaining
-        batch.append(row)
-        added += 1
-        if len(batch) >= 50:
-            flush()
-        if index + 1 < len(pending) and gap_sec > 0:
+        if gap_sec > 0:
             time.sleep(gap_sec)
+        return payload
+
+    # 최대 workers개만 동시에 띄워 두고 corp_code 순서대로 소비한다(020 시 초과 호출 ≤ workers-1).
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        inflight: deque[tuple[str, Any]] = deque()
+        codes = iter(pending)
+
+        def refill() -> None:
+            while len(inflight) < max(1, workers):
+                code = next(codes, None)
+                if code is None:
+                    return
+                inflight.append((code, pool.submit(fetch, code)))
+
+        refill()
+        while inflight:
+            corp_code, future = inflight.popleft()
+            payload = future.result()
+            write_company_dump(dump_root, corp_code, payload)
+            try:
+                row = profile_row_from_payload(corp_code, payload)
+            except DartPgQuotaError:
+                for _, rest in inflight:
+                    rest.cancel()
+                flush()
+                remaining = len(master_codes) - len(loaded_codes) - added
+                return added, remaining
+            batch.append(row)
+            added += 1
+            if len(batch) >= 50:
+                flush()
+            refill()
     flush()
     remaining = len(master_codes) - len(loaded_codes) - added
     return added, remaining
@@ -772,6 +797,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--corp-master", action="store_true")
     parser.add_argument("--corp-profile", action="store_true")
     parser.add_argument("--daily-limit", type=int, default=DEFAULT_PROFILE_DAILY_LIMIT)
+    parser.add_argument("--workers", type=int, default=DEFAULT_PROFILE_WORKERS)
     parser.add_argument("--from-corp-zip", default="")
     parser.add_argument("--dump-dir", default="")
     parser.add_argument("--sql-out", default="")
@@ -806,6 +832,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             sources_path=sources,
             dump_dir=dump_dir,
             daily_limit=args.daily_limit,
+            workers=args.workers,
             apply_fn=apply_fn,
             query_fn=query_fn,
         )
