@@ -136,7 +136,13 @@ class _ThreadedGetter:
         return {**FULL, "corp_code": params["corp_code"]}
 
 
-def _run_profile(tmp_path: Path, codes: list[str], getter: _ThreadedGetter, workers: int):
+def _run_profile(
+    tmp_path: Path,
+    codes: list[str],
+    getter: _ThreadedGetter,
+    workers: int,
+    applied: list[str] | None = None,
+):
     from pipeline.opendart.pg import load_corp_profile_kubectl
 
     sources = tmp_path / "sources.yaml"
@@ -144,7 +150,7 @@ def _run_profile(tmp_path: Path, codes: list[str], getter: _ThreadedGetter, work
         "sources:\n  - name: opendart\n    type: opendart\n    secret_ref: env:DART_CRTFC_KEY\n",
         encoding="utf-8",
     )
-    applied: list[str] = []
+    applied = [] if applied is None else applied
 
     def query(sql: str) -> list[str]:
         if "to_regclass" in sql:
@@ -179,6 +185,36 @@ def test_profile_parallel_workers_load_all_in_order(
     positions = [inserts.index(f"'{c}'") for c in codes]
     assert positions == sorted(positions)
     assert len(list((tmp_path / "dump").glob("*.json"))) == 120
+
+
+class _FlakyGetter(_ThreadedGetter):
+    """Always fails for ``dead_code``."""
+
+    def __init__(self, dead_code: str | None = None) -> None:
+        super().__init__()
+        self.dead_code = dead_code
+
+    def get_json(self, url: str, params: dict[str, str]) -> dict[str, str]:
+        from pipeline.fetch_source import FetchSourceError
+
+        if params["corp_code"] == self.dead_code:
+            raise FetchSourceError("opendart request failed: connection reset")
+        return super().get_json(url, params)
+
+
+def test_profile_flushes_loaded_rows_before_raising_on_persistent_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from pipeline.fetch_source import FetchSourceError
+
+    monkeypatch.setenv("DART_CRTFC_KEY", "k")
+    codes = [f"{i:08d}" for i in range(10)]
+    getter = _FlakyGetter(dead_code="00000007")
+    applied: list[str] = []
+    with pytest.raises(FetchSourceError):
+        _run_profile(tmp_path, codes, getter, workers=3, applied=applied)
+    inserts = "".join(applied)
+    assert "'00000006'" in inserts and "'00000007'" not in inserts
 
 
 def test_profile_parallel_stops_on_quota_with_bounded_overrun(

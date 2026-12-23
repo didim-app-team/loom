@@ -621,36 +621,37 @@ def load_corp_profile_kubectl(
         return payload
 
     # 최대 workers개만 동시에 띄워 두고 corp_code 순서대로 소비한다(020 시 초과 호출 ≤ workers-1).
-    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        inflight: deque[tuple[str, Any]] = deque()
-        codes = iter(pending)
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            inflight: deque[tuple[str, Any]] = deque()
+            codes = iter(pending)
 
-        def refill() -> None:
-            while len(inflight) < max(1, workers):
-                code = next(codes, None)
-                if code is None:
-                    return
-                inflight.append((code, pool.submit(fetch, code)))
+            def refill() -> None:
+                while len(inflight) < max(1, workers):
+                    code = next(codes, None)
+                    if code is None:
+                        return
+                    inflight.append((code, pool.submit(fetch, code)))
 
-        refill()
-        while inflight:
-            corp_code, future = inflight.popleft()
-            payload = future.result()
-            write_company_dump(dump_root, corp_code, payload)
-            try:
-                row = profile_row_from_payload(corp_code, payload)
-            except DartPgQuotaError:
-                for _, rest in inflight:
-                    rest.cancel()
-                flush()
-                remaining = len(master_codes) - len(loaded_codes) - added
-                return added, remaining
-            batch.append(row)
-            added += 1
-            if len(batch) >= 50:
-                flush()
             refill()
-    flush()
+            while inflight:
+                corp_code, future = inflight.popleft()
+                payload = future.result()
+                write_company_dump(dump_root, corp_code, payload)
+                try:
+                    row = profile_row_from_payload(corp_code, payload)
+                except DartPgQuotaError:
+                    for _, rest in inflight:
+                        rest.cancel()
+                    remaining = len(master_codes) - len(loaded_codes) - added
+                    return added, remaining
+                batch.append(row)
+                added += 1
+                if len(batch) >= 50:
+                    flush()
+                refill()
+    finally:
+        flush()
     remaining = len(master_codes) - len(loaded_codes) - added
     return added, remaining
 
