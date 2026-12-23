@@ -77,7 +77,7 @@ set -a && source .env && set +a
 ```
 
 남은 행이 있으면 다음 날 같은 명령을 다시 실행한다. `--daily-limit`으로 그날 상한을 바꿀 수 있다.  
-`--workers N`(기본 4)이면 `company.json`을 N개 동시 요청으로 받는다. 하루 상한은 그대로이고 시간만 줄며, 결과는 `corp_code` 순서대로 dump·upsert하고 `020`을 받으면 진행 중이던 요청만 마치고 멈춘다(최대 N-1건 초과 호출).  
+`--workers N`(기본 4, Argo 스케줄은 1)이면 `company.json`을 N개 동시 요청으로 받는다. 하루 상한은 그대로이고 시간만 줄며, 결과는 `corp_code` 순서대로 dump·upsert하고 `020`을 받으면 진행 중이던 요청만 마치고 멈춘다(최대 N-1건 초과 호출).  
 Argo Cron에는 아직 넣지 않는다.
 
 ## 열어 둔 점

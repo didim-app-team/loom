@@ -315,14 +315,11 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
                 "dag": {
                     "tasks": [
                         _dag_task("corp-master", "corp-master"),
-                        _dag_task("corp-profile", "corp-profile", dependencies=["corp-master"]),
-                        _dag_task("stake-filings", "stake-filings", dependencies=["corp-master"]),
+                        # OpenDART 스텝은 직렬 — 동시 호출이 몰리면 OpenDART가 egress IP를 끊는다.
                         _dag_task("fnltt-bulk", "fnltt-bulk", dependencies=["corp-master"]),
-                        _dag_task(
-                            "graph-views",
-                            "graph-views",
-                            dependencies=["corp-profile", "stake-filings", "fnltt-bulk"],
-                        ),
+                        _dag_task("stake-filings", "stake-filings", dependencies=["fnltt-bulk"]),
+                        _dag_task("corp-profile", "corp-profile", dependencies=["stake-filings"]),
+                        _dag_task("graph-views", "graph-views", dependencies=["corp-profile"]),
                         _dag_task(
                             LOAD_SOURCE_STEP,
                             LOAD_SOURCE_STEP,
@@ -354,6 +351,8 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
                 extra_args=[
                     "--corp-profile",
                     "--apply",
+                    "--workers",
+                    "1",
                     "--dump-dir",
                     f"{WORK_MOUNT_PATH}/opendart/company",
                 ],

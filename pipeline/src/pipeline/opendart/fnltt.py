@@ -10,6 +10,7 @@ import csv
 import http.cookiejar
 import io
 import re
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -17,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
+from pipeline.opendart.fetch import with_backoff
 from pipeline.paths import tenant_store_path
 
 MAIN_URL = "https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do"
@@ -466,16 +468,21 @@ def alias_fill_sql(aliases: Mapping[str, str]) -> str:
 
 
 class FnlttSession:
-    def __init__(self, timeout: float = 300.0) -> None:
+    def __init__(self, timeout: float = 300.0, *, sleep: Callable[[float], None] = time.sleep) -> None:
         self._timeout = timeout
+        self._sleep = sleep
         self._opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
         )
 
     def _get(self, url: str) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA, "Referer": MAIN_URL})
-        with self._opener.open(req, timeout=self._timeout) as resp:
-            return resp.read()
+
+        def read() -> bytes:
+            with self._opener.open(req, timeout=self._timeout) as resp:
+                return resp.read()
+
+        return with_backoff(read, sleep=self._sleep)
 
     def list_links(self) -> list[FnlttLink]:
         self._get(MAIN_URL)
