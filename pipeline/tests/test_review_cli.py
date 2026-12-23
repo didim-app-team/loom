@@ -272,6 +272,74 @@ def test_cli_live_er_pending_uses_loom_connection(capsys: pytest.CaptureFixture[
     assert review_main(["promote", "--loom-dsn", "postgresql://x", "--storage", STORAGE_PENDING_REVIEW, "--id", "fp"]) == 1
 
 
+class _Hydra:
+    def __init__(self, pages: list[list[list[Any]]] | None = None, marked: int = 1) -> None:
+        self.pages, self.marked = list(pages or []), marked
+        self.queries: list[tuple[str, dict[str, Any]]] = []
+
+    def query(self, cypher: str, params: dict[str, Any]) -> dict[str, Any]:
+        self.queries.append((cypher, params))
+        if "SET p.decision" in cypher:
+            return {"rows": [[{"type": "integer", "value": self.marked}]]}
+        rows = self.pages.pop(0) if self.pages else []
+        return {"rows": [[{"type": "string", "value": v} for v in row] for row in rows]}
+
+
+def test_live_pending_review_list_skips_decided_and_pages() -> None:
+    from pipeline.review import list_pending_review
+
+    row = ["fp1", "validation_failure", "Person", '{"name": "x"}', "doc-1", "2026-12-23T00:00:00Z", "r1"]
+    client = _Hydra(pages=[[row], []])
+    items = list_pending_review(client, "hydra", page=1)
+    assert items == [{"storage": "pending_review", "key": "fp1", "reason": "validation_failure", "raw_type": "Person", "payload": {"name": "x"}, "source_id": "doc-1", "created_at": "2026-12-23T00:00:00Z", "run_id": "r1"}]
+    cypher, params = client.queries[0]
+    assert "p.decision IS NULL" in cypher and params == {"store_id": "hydra", "skip": 0}
+    assert client.queries[1][1]["skip"] == 1
+
+
+def test_live_pending_review_mark_keeps_node_and_records_decision() -> None:
+    from compiler.id_keys import physical_id
+    from pipeline.review import mark_pending_review
+
+    client = _Hydra()
+    mark_pending_review(client, "hydra", "fp1", decision="rejected", review_id="eric-1")
+    cypher, params = client.queries[0]
+    assert "DELETE" not in cypher and "p.decision IS NULL" in cypher
+    assert params["id"] == physical_id("hydra", "PendingReview", "fp1") and params["decision"] == "rejected" and params["by"] == "review:eric-1"
+    with pytest.raises(LookupError):
+        mark_pending_review(_Hydra(marked=0), "hydra", "fp1", decision="rejected", review_id="eric-1")
+
+
+def test_cli_live_pending_review_reject_and_promote(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    import pipeline.review_cli as cli
+
+    calls: list[tuple[Any, ...]] = []
+
+    class Conn:
+        def __enter__(self) -> "Conn":
+            return self
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+    item = {"storage": "pending_review", "key": "fp1", "reason": "validation_failure", "raw_type": "Person", "payload": {"name": "x"}, "source_id": "doc-1", "created_at": "t", "run_id": "r1"}
+    monkeypatch.setattr(cli, "_connect", lambda dsn: Conn())
+    monkeypatch.setattr(cli, "_hydra", lambda url: "client")
+    monkeypatch.setattr(cli, "_artifacts", lambda tenant, store: (_schema(), {}))
+    monkeypatch.setattr(cli, "list_pending_review", lambda client, store_id: [item])
+    monkeypatch.setattr(cli, "insert_rejected", lambda conn, store_id, rec, *, reason, review_id: calls.append(("rejected", store_id, rec["key"], reason, review_id)))
+    monkeypatch.setattr(cli, "mark_pending_review", lambda client, store_id, fp, *, decision, review_id: calls.append(("mark", fp, decision, review_id)))
+    monkeypatch.setattr(cli, "write_confirmed", lambda client, confirmed, **kw: calls.append(("write", confirmed.entity_id)))
+
+    base = ["--hydra-url", "http://h", "--store-id", "hydra", "--storage", STORAGE_PENDING_REVIEW, "--id", "fp1", "--review-id", "eric-1"]
+    assert review_main(["reject", *base, "--loom-dsn", "postgresql://x"]) == 0
+    entity = json.dumps({"type": "Person", "properties": {"ext_id": "p-fixed", "name": "Fixed"}, "source_id": "doc-1"})
+    assert review_main(["promote", *base, "--entity", entity]) == 0
+    assert calls == [("rejected", "hydra", "fp1", "manual_reject", "eric-1"), ("mark", "fp1", "rejected", "eric-1"), ("write", "Person:p-fixed"), ("mark", "fp1", "promoted", "eric-1")]
+    assert review_main(["promote", *base]) == 1
+    assert review_main(["reject", *base]) == 1
+
+
 def test_cli_reject_pending_review(capsys: pytest.CaptureFixture[str]) -> None:
     meta = _meta()
     pending = make_pending(

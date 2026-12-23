@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Any, Protocol, Sequence
+from typing import Any, Mapping, Protocol, Sequence
 
 from pipeline.er_pending import ErPendingRecord
 
@@ -153,6 +153,16 @@ def reject_er(conn: Executor, store_id: str, entity_id: str, *, reason: str, rev
         raise LookupError(f"no ER pending {entity_id!r} in store {store_id!r}")
     conn.execute("DELETE FROM loom.er_pending WHERE store_id = %s AND id = %s", (store_id, entity_id))
     conn.execute("DELETE FROM loom.nodes WHERE store_id = %s AND id = %s AND status = 'Pending'", (store_id, entity_id))
+
+
+def insert_rejected(conn: Executor, store_id: str, rec: Mapping[str, Any], *, reason: str, review_id: str) -> None:
+    """Rejected ``:PendingReview`` item — ``id`` and ``fingerprint`` are its fingerprint."""
+    payload = rec.get("payload") or {}
+    conn.execute(
+        "INSERT INTO loom.rejected (store_id, id, label, name, reason, payload, run_id, fingerprint) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s)",
+        (store_id, rec["key"], rec.get("raw_type") or "Unknown", payload.get("name"), reason,
+         json.dumps(payload, ensure_ascii=False, default=str), REVIEW_RUN_PREFIX + review_id, rec["key"]),
+    )
 
 
 def fetch_er_decisions(conn: Executor, store_id: str) -> dict[str, str]:

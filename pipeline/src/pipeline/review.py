@@ -7,7 +7,9 @@ uses Hydra ``:PendingReview``.
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from pipeline.active import ConfirmedActive, confirm_manual
@@ -34,6 +36,57 @@ ER_PENDING_LIST_SQL = (
     "WHERE e.store_id = %s AND n.status = 'Pending'\n"
     "ORDER BY e.created_at"
 )
+
+
+PENDING_REVIEW_LIVE_CYPHER = (
+    "MATCH (p:PendingReview) WHERE p.store_id = $store_id AND p.decision IS NULL\n"
+    "RETURN p.fingerprint, p.reason, p.raw_type, p.payload, p.source_id, p.created_at, p.run_id\n"
+    "ORDER BY p.id SKIP $skip LIMIT {page}"
+)
+
+_MARK_PENDING_REVIEW = (
+    "MATCH (p:PendingReview {id: $id}) WHERE p.decision IS NULL\n"
+    "SET p.decision = $decision, p.decided_by = $by, p.decided_at = $at\n"
+    "RETURN count(p)"
+)
+
+
+def list_pending_review(client: Any, store_id: str, *, page: int = 1000) -> list[dict[str, Any]]:
+    """Undecided Hydra ``:PendingReview`` rows (paged — Hydra caps result rows)."""
+    from pipeline.hydra_client import decode_rows
+
+    out: list[dict[str, Any]] = []
+    while True:
+        rows = decode_rows(client.query(PENDING_REVIEW_LIVE_CYPHER.format(page=page), {"store_id": store_id, "skip": len(out)}))
+        out += [
+            {"storage": STORAGE_PENDING_REVIEW, "key": r[0], "reason": r[1], "raw_type": r[2], "payload": json.loads(r[3] or "{}"),
+             "source_id": r[4], "created_at": r[5], "run_id": r[6]}
+            for r in rows
+        ]
+        if len(rows) < page:
+            return out
+
+
+def mark_pending_review(client: Any, store_id: str, fingerprint: str, *, decision: str, review_id: str) -> None:
+    """Record the decision on the node (kept, never deleted — ARCHITECTURE §1.7)."""
+    from compiler.id_keys import physical_id
+    from pipeline.hydra_client import decode_rows
+
+    params = {
+        "id": physical_id(store_id, "PendingReview", fingerprint),
+        "decision": decision,
+        "by": f"review:{review_id}",
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    if not decode_rows(client.query(_MARK_PENDING_REVIEW, params))[0][0]:
+        raise LookupError(f"no undecided PendingReview {fingerprint!r} in store {store_id!r}")
+
+
+def write_confirmed(client: Any, confirmed: ConfirmedActive, *, schema: Mapping[str, Any], templates: Mapping[str, Any], meta: BatchMeta) -> None:
+    from pipeline.active import plan_active_merge
+    from pipeline.hydra_client import apply_plan
+
+    apply_plan(client, plan_active_merge([confirmed], [], templates=templates, schema=schema, meta=meta))
 
 
 class ReviewCliError(ValueError):

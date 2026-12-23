@@ -109,6 +109,16 @@ def test_fetch_er_decisions_reads_manual_active_and_rejected_ids() -> None:
     assert "run_id LIKE 'review:%%'" in sql and "loom.rejected" in sql and params == ("hydra", "hydra")
 
 
+def test_insert_rejected_keeps_pending_review_fingerprint() -> None:
+    from pipeline.loom_pg import insert_rejected
+
+    conn = _Conn()
+    rec = {"key": "fp1", "raw_type": "Person", "payload": {"name": "x"}}
+    insert_rejected(conn, "hydra", rec, reason="manual_reject", review_id="eric-1")
+    sql, params = conn.calls[0]
+    assert sql.startswith("INSERT INTO loom.rejected") and params == ("hydra", "fp1", "Person", "x", "manual_reject", json.dumps({"name": "x"}, ensure_ascii=False), "review:eric-1", "fp1")
+
+
 def test_list_er_pending_returns_queue_rows() -> None:
     row = ("hydra", "Person:p1", "identity_ambiguous", [{"matched_id": "Person:p0"}], "r1", "2026-12-23", "Person", "Ada", "Pending", "v", "0.4.0")
     items = list_er_pending(_Conn(rows=[row]), "hydra")

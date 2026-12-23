@@ -299,7 +299,8 @@ CREATE TABLE loom.er_pending (
 
 - promote → `loom.nodes` Pending → Active, `run_id = review:<--review-id>`(수동 결정 표지 — 이후 인덱스 동기화의 Active 행과 구분), `er_pending` 행 삭제
 - reject → `loom.rejected`(이름·`id_keys`·충돌 상대 `matched_id`) 기록, `er_pending`·Pending `nodes` 행 삭제
-- `hydra_load --loom-dsn`은 적재 전 결정(`loom_pg.fetch_er_decisions`)을 읽어, ER이 보류로 보낼 개체 중 수동 Active는 `confirm_manual`로 적재하고 거절은 건너뛴다(엣지도 버림). 충돌 없이 풀리는 개체에는 결정을 쓰지 않는다. `:PendingReview`(Hydra)는 아직 스냅샷만.
+- `hydra_load --loom-dsn`은 적재 전 결정(`loom_pg.fetch_er_decisions`)을 읽어, ER이 보류로 보낼 개체 중 수동 Active는 `confirm_manual`로 적재하고 거절은 건너뛴다(엣지도 버림). 충돌 없이 풀리는 개체에는 결정을 쓰지 않는다.
+- `:PendingReview`(Hydra)는 `--hydra-url`(토큰 env `HYDRA_AUTH_TOKEN`)이면 live. 결정은 노드를 지우지 않고 `decision`(`promoted`|`rejected`)·`decided_by`(`review:<id>`)·`decided_at`을 표시한다 — 적재 MERGE는 자기 필드만 SET하므로 표시가 남아 다음 적재에 다시 큐에 오르지 않고(ARCHITECTURE §1.7 폐기 금지), `list`는 표시 없는 것만. promote는 `--entity` 보정 JSON을 `confirm_manual` → Active MERGE(컴파일 템플릿)로 즉시 쓰고, reject는 `loom.rejected`(`--loom-dsn` 필수, `fingerprint` 기록)에도 남긴다.
 
 ```bash
 .venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
@@ -307,6 +308,8 @@ CREATE TABLE loom.er_pending (
 .venv/bin/python -m pipeline.review_cli reject --snapshot @queue.json --storage pending_review --id '<fingerprint>' --reason manual_reject
 .venv/bin/python -m pipeline.review_cli list --loom-dsn "$LOOM_PG_DSN" --store-id hydra
 .venv/bin/python -m pipeline.review_cli promote --loom-dsn "$LOOM_PG_DSN" --store-id hydra --storage er_pending --id 'Organization:00365590' --review-id eric-1
+.venv/bin/python -m pipeline.review_cli list --hydra-url http://localhost:8443 --store-id hydra
+.venv/bin/python -m pipeline.review_cli reject --hydra-url http://localhost:8443 --loom-dsn "$LOOM_PG_DSN" --store-id hydra --storage pending_review --id '<fingerprint>' --review-id eric-1
 ```
 
 - `list` — Hydra pending + ER pending을 한 큐로(storage 필드 유지)
