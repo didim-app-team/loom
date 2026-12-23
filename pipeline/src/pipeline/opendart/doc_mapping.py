@@ -199,8 +199,11 @@ def _unit_factor(scope: ET.Element, unit: Mapping[str, Any]) -> float | None:
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
-def _scaled(text: str, factor: float | None) -> str:
+def _scaled(text: str, factor: float | None, units: Mapping[str, float] | None = None) -> str:
     raw = re.sub(r"^약", "", re.sub(r"[\s,]", "", text))
+    suffix = next((u for u in sorted(units or {}, key=len, reverse=True) if raw.endswith(_key(u))), None)
+    if suffix:
+        raw, factor = raw[: -len(_key(suffix))], (units or {})[suffix]
     if factor is None or not _NUMBER.fullmatch(raw):
         return ""
     value = float(raw) * factor
@@ -239,7 +242,7 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
         factor = _unit_factor(root, doc_unit)
         for code in doc_unit.get("codes") or []:
             if code in found:
-                found[code] = (_scaled(found[code][0], factor),) * 2
+                found[code] = (_scaled(found[code][0], factor, doc_unit.get("units")),) * 2
     if found:
         out.append(found)
 
@@ -283,7 +286,7 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
                     texts = [row[col] if col < len(row) else "" for col in cols]
                     text = next((t for t in texts if t not in _NULLS), texts[0])
                     if code in (unit.get("columns") or []):
-                        text = _scaled(text, factor)
+                        text = _scaled(text, factor, unit.get("units"))
                     cells[code] = (text, text)
                 if cells:
                     out.append(cells)

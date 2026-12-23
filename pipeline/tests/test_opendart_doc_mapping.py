@@ -1362,3 +1362,56 @@ def test_html_multi_name_person_cell_is_skipped(artifacts: Mapping[str, Any]) ->
     fields = _xforms_fields(artifacts, "대표이사변경", rows)
     assert [p[2] for p in _parties(fields)] == ["보고자", "전임 대표이사"]
     assert not any(f.get("type") == "Person" and "이형노" in f["name"] for f in fields)
+
+
+def _xforms_table_fields(artifacts: Mapping[str, Any], form: str, body: str) -> list[dict[str, Any]]:
+    from pipeline.opendart.doc_mapping import parse_html_filing
+
+    html = f"<html><head><title>예시전자/{form}/(2026.12.14){form}</title></head><body><table><tbody>{body}</tbody></table></body></html>"
+    filing = parse_html_filing(html)
+    row = {**A003_ROW, "report_nm": form, "rcept_no": "20261214900001", "rcept_dt": "20261214"}
+    return [r["fields"] for r in apply_document_mapping(artifacts["document_mappings"]["documents"][filing.acode], filing, row, schema=artifacts["extract_schema"])]
+
+
+def test_virtual_rows_cell_unit_suffix() -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing, virtual_rows
+
+    html = "<html><head><title>예시/X/X</title></head><body><table><tbody><tr><td>회차</td><td>청구금액</td></tr><tr><td>11</td><td>2,300,000,000원</td></tr><tr><td>12</td><td>3백만원</td></tr></tbody></table></body></html>"
+    spec = {"tables": [{"header": ["회차", "청구금액"], "columns": {"N": "회차", "A": "청구금액"}, "amount_unit": {"columns": ["A"], "units": {"백만원": 1000000, "원": 1}}}]}
+    assert [r["A"][0] for r in virtual_rows(spec, parse_html_filing(html))] == ["2300000000", "3000000"]
+
+
+def test_html_conversion_price_adjustment_per_series(artifacts: Mapping[str, Any]) -> None:
+    body = (
+        '<tr><td rowspan="3">1. 조정에 관한 사항</td><td>회차</td><td>상장여부</td><td>조정전 전환가액 (원)</td><td>조정후 전환가액 (원)</td></tr>'
+        "<tr><td>13</td><td>비상장</td><td>3,904</td><td>2,733</td></tr>"
+        "<tr><td>14</td><td>비상장</td><td>1,000</td><td>3,500</td></tr>"
+        '<tr><td rowspan="2">2. 전환가능주식수 변동</td><td>회차</td><td>미전환사채의 권면(전자등록)총액 (통화단위)</td><td>조정전 전환가능 주식수 (주)</td></tr>'
+        "<tr><td>14</td><td>10,000,000,000</td><td>10,000,000</td></tr>"
+        "<tr><td>5. 조정가액 적용일</td><td>2026-12-14</td></tr>"
+        "<tr><td>6. 이사회결의일(결정일)</td><td>-</td></tr>"
+    )
+    fields = _xforms_table_fields(artifacts, "전환가액의조정", body)
+    ev13, ev14 = "전환가액의조정|예시전자|13|20261214", "전환가액의조정|예시전자|14|20261214"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": ev13, "name": "제13회 전환가액 3,904→2,733원", "kind": "전환가액의조정", "event_date": "20261214"},
+        {"type": "CorporateEvent", "ext_id": ev14, "name": "제14회 전환가액 1,000→3,500원", "kind": "전환가액의조정", "event_date": "20261214"},
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", ev13, {"role": "주체"}), ("00100000", ev14, {"role": "주체"})]
+
+
+def test_html_conversion_claim_per_claim_row(artifacts: Mapping[str, Any]) -> None:
+    body = (
+        "<tr><td>1. 전환청구권 행사주식수 누계 (주) (기 신고된 주식수량 제외)</td><td>696,125</td></tr>"
+        '<tr><td rowspan="2">청구일자</td><td colspan="2">사채의 명칭</td><td rowspan="2">청구금액</td><td rowspan="2">전환가액</td><td rowspan="2">발행한 주식수</td><td rowspan="2">상장일 또는 예정일</td></tr>'
+        "<tr><td>회차</td><td>종류</td></tr>"
+        "<tr><td>2026-10-12</td><td>11</td><td>무기명식 이권부 무보증 사모 전환사채</td><td>2,300,000,000원</td><td>3,304</td><td>696,125</td><td>2026-11-02</td></tr>"
+        "<tr><td>회차</td><td>발행당시 사채의 권면(전자등록)총액(통화단위)</td><td>전환가능 주식수</td></tr>"
+        "<tr><td>11</td><td>15,000,000,000</td><td>151</td></tr>"
+    )
+    fields = _xforms_table_fields(artifacts, "전환청구권행사", body)
+    event_id = "전환청구권행사|예시전자|11|20261012"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "제11회 전환청구 696,125주(전환가액 3,304원)", "kind": "전환청구권행사", "event_date": "20261012", "amount": 2300000000.0}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", event_id, {"role": "주체"})]

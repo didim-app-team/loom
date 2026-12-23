@@ -9637,6 +9637,83 @@
             },
             "title": "유형자산취득결정"
           },
+          "전환가액의조정": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "each": "CA_NO",
+                "entity": "CorporateEvent",
+                "set": {
+                  "event_date": "${date.CA_DT}",
+                  "ext_id": "전환가액의조정|${norm.doc.corp_name}|${norm.CA_NO}|${date.CA_DT}",
+                  "kind": "전환가액의조정",
+                  "name": "제${val.CA_NO}회 전환가액 ${val.CA_OLD}→${val.CA_NEW}원"
+                }
+              },
+              {
+                "each": "CA_NO",
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "each": "CA_NO",
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "주체"
+                },
+                "to": "event"
+              }
+            ],
+            "labels": {
+              "CA_DT": "조정가액 적용일"
+            },
+            "tables": [
+              {
+                "columns": {
+                  "CA_NEW": "조정후 전환가액 (원)",
+                  "CA_NO": "회차",
+                  "CA_OLD": "조정전 전환가액 (원)"
+                },
+                "header": [
+                  "회차",
+                  "상장여부",
+                  "조정전 전환가액 (원)"
+                ],
+                "until": [
+                  "전환가능주식수 변동"
+                ]
+              }
+            ],
+            "title": "전환가액의조정"
+          },
           "전환사채(해외전환사채포함)발행후만기전사채취득": {
             "emit": [
               {
@@ -9717,6 +9794,94 @@
               ]
             },
             "title": "전환사채(해외전환사채포함)발행후만기전사채취득"
+          },
+          "전환청구권행사": {
+            "emit": [
+              {
+                "as": "org",
+                "entity": "Organization",
+                "set": {
+                  "ext_id": "${doc.corp_code}",
+                  "name": "${doc.corp_name}"
+                }
+              },
+              {
+                "as": "filing",
+                "entity": "Filing",
+                "set": {
+                  "ext_id": "${doc.rcept_no}",
+                  "filed_at": "${doc.rcept_dt}",
+                  "form": "${doc.report_nm}",
+                  "is_correction": "${doc.is_correction}"
+                }
+              },
+              {
+                "from": "filing",
+                "relationship": "FILED_BY",
+                "set": {
+                  "form": "${doc.report_nm}"
+                },
+                "to": "org"
+              },
+              {
+                "as": "event",
+                "each": "CC_DT",
+                "entity": "CorporateEvent",
+                "set": {
+                  "amount": "${val.CC_AMT}",
+                  "event_date": "${date.CC_DT}",
+                  "ext_id": "전환청구권행사|${norm.doc.corp_name}|${norm.CC_NO}|${date.CC_DT}",
+                  "kind": "전환청구권행사",
+                  "name": "제${val.CC_NO}회 전환청구 ${val.CC_SHARES}주(전환가액 ${val.CC_PRICE}원)"
+                }
+              },
+              {
+                "each": "CC_DT",
+                "from": "filing",
+                "relationship": "DISCLOSES",
+                "to": "event"
+              },
+              {
+                "each": "CC_DT",
+                "from": "org",
+                "relationship": "ORG_PARTICIPATES_IN",
+                "set": {
+                  "role": "주체"
+                },
+                "to": "event"
+              }
+            ],
+            "tables": [
+              {
+                "amount_unit": {
+                  "columns": [
+                    "CC_AMT"
+                  ],
+                  "units": {
+                    "원": 1
+                  }
+                },
+                "columns": {
+                  "CC_AMT": "청구금액",
+                  "CC_DT": "청구일자",
+                  "CC_NO": "사채의 명칭#1",
+                  "CC_PRICE": "전환가액",
+                  "CC_SHARES": "발행한 주식수"
+                },
+                "header": [
+                  "청구일자",
+                  "사채의 명칭",
+                  "청구금액"
+                ],
+                "skip": [
+                  "회차"
+                ],
+                "until": [
+                  "발행당시 사채의 권면(전자등록)총액(통화단위)"
+                ]
+              }
+            ],
+            "title": "전환청구권행사"
           },
           "주식병합결정": {
             "emit": [
