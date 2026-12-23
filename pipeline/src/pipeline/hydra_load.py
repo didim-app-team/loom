@@ -54,6 +54,7 @@ class HydraLoadResult:
     pending: list[PendingReviewRecord] = field(default_factory=list)
     pending_written: int = 0
     er_pending_written: int = 0
+    er_pending_cleared: int = 0
 
 
 def _candidates(
@@ -118,6 +119,7 @@ def run_hydra_load(
     dry_run: bool = False,
     task_llm: TaskExtractor | None = None,
     er_writer: Callable[[list[ErPendingRecord]], int] | None = None,
+    er_clear: Callable[[list[str]], int] | None = None,
 ) -> HydraLoadResult:
     pre = run_hydra_pre_er(
         documents,
@@ -166,6 +168,10 @@ def run_hydra_load(
 
     if er_writer and er_records and not dry_run:
         res.er_pending_written = er_writer(er_records)
+    if er_clear and confirmed and not dry_run:
+        res.er_pending_cleared = er_clear(
+            sorted({entity_stable_id(str(c.entity["type"]), c.entity["properties"], schema=schema) for c in confirmed})
+        )
 
     keys = {_key_tuple(str(c.entity["type"]), c.entity["properties"], schema) for c in confirmed}
     rels = []
@@ -239,14 +245,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         tenant_id=args.tenant_id,
     )
     with ExitStack() as stack:
-        er_writer = None
+        er_writer = er_clear = None
         if args.loom_dsn and not args.dry_run:
             import psycopg
 
-            from pipeline.loom_pg import upsert_er_pending
+            from pipeline.loom_pg import clear_resolved, upsert_er_pending
 
             conn = stack.enter_context(psycopg.connect(args.loom_dsn))
             er_writer = lambda records: upsert_er_pending(conn, records)  # noqa: E731
+            er_clear = lambda ids: clear_resolved(conn, meta.store_id, ids)  # noqa: E731
         res = run_hydra_load(
             load_ingest_jsonl(args.ingest),
             schema=artifacts["extract_schema"],
@@ -257,6 +264,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dry_run=args.dry_run,
             task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
             er_writer=er_writer,
+            er_clear=er_clear,
         )
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -270,6 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "pending_count": res.pending_count,
         "pending_written": res.pending_written,
         "er_pending_written": res.er_pending_written,
+        "er_pending_cleared": res.er_pending_cleared,
     }
     (out / "hydra_load.json").write_text(json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "er_pending.json").write_text(json.dumps(res.er_pending, ensure_ascii=False) + "\n", encoding="utf-8")

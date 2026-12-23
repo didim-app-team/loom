@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from pipeline.er_pending import make_er_pending
-from pipeline.loom_pg import LOOM_DDL, upsert_er_pending
+from pipeline.loom_pg import LOOM_DDL, clear_resolved, upsert_er_pending
 from pipeline.types import BatchMeta
 
 
@@ -47,3 +47,14 @@ def test_upsert_er_pending_writes_pending_node_then_review_row() -> None:
     assert er_sql.startswith("INSERT INTO loom.er_pending") and "status = 'Pending'" in er_sql
     assert er_params[:3] == ("hydra", "Organization:01229994", "identity_ambiguous")
     assert json.loads(er_params[3]) == [{"matched_id": "Organization:1101114853291", "outcome": "hard_conflict", "score": None}]
+
+
+def test_clear_resolved_deletes_review_row_then_pending_node_only() -> None:
+    conn = _Conn()
+    clear_resolved(conn, "hydra", ["Organization:00258801", "Person:p1"])
+    (er_sql, er_params), (node_sql, node_params) = conn.calls
+    assert er_sql.startswith("DELETE FROM loom.er_pending") and er_params == ("hydra", ["Organization:00258801", "Person:p1"])
+    assert node_sql.startswith("DELETE FROM loom.nodes") and "status = 'Pending'" in node_sql and node_params == er_params
+    empty = _Conn()
+    clear_resolved(empty, "hydra", [])
+    assert empty.calls == []

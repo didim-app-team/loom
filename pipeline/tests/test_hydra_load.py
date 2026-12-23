@@ -145,6 +145,18 @@ def test_same_name_different_id_keys_goes_to_er_pending_and_drops_edges() -> Non
     assert len(got) == 1
 
 
+def test_confirmed_entities_clear_earlier_er_pending() -> None:
+    cleared: list[list[str]] = []
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=FakeClient(), er_clear=lambda ids: cleared.append(sorted(ids)) or len(ids))
+    assert cleared == [["Organization:o1", "Person:p1"]] and res.er_pending_cleared == 2
+    blocked: list[list[str]] = []
+    run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=FakeClient({"Person": [["other", "Ada"]]}), er_clear=lambda ids: blocked.append(sorted(ids)) or len(ids))
+    assert blocked == [["Organization:o1"]]
+    dry: list[list[str]] = []
+    run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=FakeClient(), er_clear=lambda ids: dry.append(ids) or 0, dry_run=True)
+    assert dry == []
+
+
 def test_empty_input_writes_nothing() -> None:
     client = FakeClient()
     res = run_hydra_load([], schema=_schema(), meta=_meta(), client=client)

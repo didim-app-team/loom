@@ -103,6 +103,16 @@ def upsert_er_pending(conn: Executor, records: Sequence[ErPendingRecord]) -> int
     return len(records)
 
 
+def clear_resolved(conn: Executor, store_id: str, ids: Sequence[str]) -> int:
+    """Drop ER Pending rows for ids now Active in the graph (review row first — FK)."""
+    if not ids:
+        return 0
+    params = (store_id, list(ids))
+    conn.execute("DELETE FROM loom.er_pending WHERE store_id = %s AND id = ANY(%s)", params)
+    conn.execute("DELETE FROM loom.nodes WHERE store_id = %s AND id = ANY(%s) AND status = 'Pending'", params)
+    return len(ids)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] != ["ddl"]:
         raise SystemExit("usage: python -m pipeline.loom_pg ddl")
