@@ -69,7 +69,7 @@ SET r.store_id = row.store_id, r.position = row.position
 
 산출물의 템플릿은 타입의 **전체 속성** 기준이다. 실제 적재 때 Pipeline이 행의 속성 집합(signature)별로 같은 함수(`node_merge_template(label, props)` / `relationship_merge_template(rel, from_label, to_label, props)`)로 문장을 만든다(엔진이 누락·null 필드를 거부하므로). `$store_id`는 SET에 쓸 수 없어 행에 싣는다.
 
-`PendingReview`: `MERGE (p:PendingReview {fingerprint, store_id})` — **미이관**(HydraDB에서 실행 불가; 같은 정수 `id` 방식으로 옮길 때까지 템플릿만 유지).
+`PendingReview`: 본그래프와 같은 정수 `id` 배치 템플릿(`pending_review_merge_template()`, 행 = `id`·`store_id`·고정 필드, ARCHITECTURE §4 「Hydra 물리 식별」).
 
 ### 2b. `document_mappings` (hydra 스토어, 선택)
 

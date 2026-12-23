@@ -254,3 +254,10 @@ def test_task_llm_rows_load_and_review_goes_pending() -> None:
     res = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=FakeClient(), task_llm=FakeTask())
     assert res.written == {"entities": 2, "relationships": 1}
     assert res.pending_count == 1 and [p.reason for p in res.pending] == ["evidence_review"]
+    client = FakeClient()
+    written = run_hydra_load(docs, schema=_schema(), meta=_meta(), client=client, task_llm=FakeTask(), pending_review_template="-- pending")
+    assert written.pending_written == 1
+    assert [len(p["rows"]) for c, p in client.writes if c == "-- pending"] == [1]
+    dry = FakeClient()
+    run_hydra_load(docs, schema=_schema(), meta=_meta(), client=dry, task_llm=FakeTask(), pending_review_template="-- pending", dry_run=True)
+    assert dry.writes == []

@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
+
+from compiler.id_keys import PENDING_REVIEW_FIELDS, physical_id
 
 from pipeline.active import ActiveMergePlan
+from pipeline.types import PendingReviewRecord
 
 Poster = Callable[[str, dict[str, str], bytes], tuple[int, bytes]]
 
@@ -79,6 +82,28 @@ def apply_plan(
                 client.query(batch.cypher, {**batch.params, "rows": chunk})
                 counts[key] += len(chunk)
     return counts
+
+
+def apply_pending_review(
+    client: HydraClient,
+    records: Sequence[PendingReviewRecord],
+    cypher: str,
+    *,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+) -> int:
+    """MERGE ``:PendingReview`` rows (id = H(store_id, PendingReview, fingerprint)); returns row count."""
+    rows = [
+        {
+            "id": physical_id(r.store_id, "PendingReview", r.fingerprint),
+            "store_id": r.store_id,
+            **{f: getattr(r, f) for f in PENDING_REVIEW_FIELDS if f != "payload"},
+            "payload": json.dumps(r.payload, ensure_ascii=False, default=str),
+        }
+        for r in records
+    ]
+    for start in range(0, len(rows), batch_size):
+        client.query(cypher, {"rows": rows[start : start + batch_size]})
+    return len(rows)
 
 
 def decode_rows(result: Mapping[str, Any]) -> list[list[Any]]:

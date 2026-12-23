@@ -12804,7 +12804,7 @@
             "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.birth_ym = row.birth_ym, n.ext_id = row.ext_id, n.name = row.name, n.sex = row.sex",
             "Security": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Security, n.store_id = row.store_id, n.ext_id = row.ext_id, n.issue_date = row.issue_date, n.kind = row.kind, n.maturity = row.maturity, n.name = row.name, n.series = row.series"
           },
-          "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
+          "pending_review": "UNWIND $rows AS row\nMERGE (p {id: row.id})\nSET p:PendingReview, p.store_id = row.store_id, p.fingerprint = row.fingerprint, p.reason = row.reason, p.raw_type = row.raw_type, p.payload = row.payload, p.source_id = row.source_id, p.run_id = row.run_id, p.ontology_version = row.ontology_version, p.created_at = row.created_at",
           "relationships": {
             "ABSORBED_BY": "UNWIND $rows AS row\nMATCH (a:Organization {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:ABSORBED_BY {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.effective_date = row.effective_date",
             "AMENDS": "UNWIND $rows AS row\nMATCH (a:Filing {id: row.from_id}), (b:Filing {id: row.to_id})\nMERGE (a)-[r:AMENDS {id: row.id}]->(b)\nSET r.store_id = row.store_id, r.after = row.after, r.before = row.before, r.inferred = row.inferred, r.item = row.item, r.reason = row.reason",

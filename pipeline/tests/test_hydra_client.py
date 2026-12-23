@@ -90,3 +90,23 @@ def test_apply_plan_chunks_rows_under_hydra_1024_limit() -> None:
     assert counts == {"entities": 2500, "relationships": 0}
     with pytest.raises(ValueError, match="batch_size"):
         apply_plan(_client(poster), plan, batch_size=1025)
+
+
+def test_apply_pending_review_rows_use_fingerprint_id_and_json_payload() -> None:
+    from compiler.id_keys import physical_id
+    from pipeline.hydra_client import apply_pending_review
+    from pipeline.types import PendingReviewRecord
+
+    rec = PendingReviewRecord(
+        fingerprint="fp1", reason="evidence_review", raw_type="OFFICER_OF", payload={"item": {"name": "가"}},
+        run_id="r1", store_id="hydra", ontology_version="0.4.0", source_id="s1", created_at="2026-12-23T00:00:00Z",
+    )
+    poster = _Poster()
+    assert apply_pending_review(_client(poster), [rec] * 1001, "-- pending") == 1001
+    sent = [json.loads(c[2]) for c in poster.calls]
+    assert [s["query"] for s in sent] == ["-- pending", "-- pending"]
+    assert sent[0]["parameters"]["rows"][0] == {
+        "id": physical_id("hydra", "PendingReview", "fp1"), "store_id": "hydra", "fingerprint": "fp1",
+        "reason": "evidence_review", "raw_type": "OFFICER_OF", "payload": '{"item": {"name": "가"}}',
+        "source_id": "s1", "run_id": "r1", "ontology_version": "0.4.0", "created_at": "2026-12-23T00:00:00Z",
+    }

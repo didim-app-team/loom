@@ -78,9 +78,10 @@ def relationship_merge_template(
     )
 
 
+PENDING_REVIEW_FIELDS = ("fingerprint", "reason", "raw_type", "payload", "source_id", "run_id", "ontology_version", "created_at")
+
+
 def pending_review_merge_template() -> str:
-    """MERGE ``:PendingReview`` keyed by fingerprint + ``store_id``."""
-    return (
-        "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\n"
-        "SET p += $properties, p.store_id = $store_id"
-    )
+    """Batch ``:PendingReview`` upsert — row ``id`` = H(store_id, "PendingReview", fingerprint)."""
+    sets = ", ".join(["p:PendingReview", *_set_clause("p", PENDING_REVIEW_FIELDS)])
+    return f"UNWIND $rows AS row\nMERGE (p {{id: row.id}})\nSET {sets}"

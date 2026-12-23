@@ -19,8 +19,11 @@ def test_relationship_merge_template_sets_edge_store_id() -> None:
 def test_pending_review_merge_template_binds_store_id() -> None:
     cypher = pending_review_merge_template()
     assert cypher == (
-        "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\n"
-        "SET p += $properties, p.store_id = $store_id"
+        "UNWIND $rows AS row\n"
+        "MERGE (p {id: row.id})\n"
+        "SET p:PendingReview, p.store_id = row.store_id, p.fingerprint = row.fingerprint, p.reason = row.reason, "
+        "p.raw_type = row.raw_type, p.payload = row.payload, p.source_id = row.source_id, p.run_id = row.run_id, "
+        "p.ontology_version = row.ontology_version, p.created_at = row.created_at"
     )
 
 

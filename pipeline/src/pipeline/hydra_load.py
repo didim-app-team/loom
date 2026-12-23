@@ -27,6 +27,7 @@ from pipeline.hydra_client import (
     DEFAULT_BATCH_SIZE,
     MAX_HYDRA_BATCH_ITEMS,
     HydraClient,
+    apply_pending_review,
     apply_plan,
     decode_rows,
 )
@@ -48,6 +49,7 @@ class HydraLoadResult:
     dropped_relationships: int = 0
     pending_count: int = 0
     pending: list[PendingReviewRecord] = field(default_factory=list)
+    pending_written: int = 0
 
 
 def _candidates(
@@ -121,6 +123,8 @@ def run_hydra_load(
         pending_review_template=pending_review_template,
     )
     res = HydraLoadResult(pending_count=len(pre.pending), pending=list(pre.pending))
+    if pending_review_template and pre.pending and not dry_run:
+        res.pending_written = apply_pending_review(client, pre.pending, pending_review_template)
     candidates = _candidates(client, pre.ok_entities, schema=schema)
 
     confirmed = []
@@ -232,6 +236,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "er_pending_count": len(res.er_pending),
         "dropped_relationships": res.dropped_relationships,
         "pending_count": res.pending_count,
+        "pending_written": res.pending_written,
     }
     (out / "hydra_load.json").write_text(json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "er_pending.json").write_text(json.dumps(res.er_pending, ensure_ascii=False) + "\n", encoding="utf-8")

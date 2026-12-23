@@ -144,7 +144,7 @@
             "Organization": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Organization, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name",
             "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.ext_id = row.ext_id, n.name = row.name"
           },
-          "pending_review": "MERGE (p:PendingReview {fingerprint: $fingerprint, store_id: $store_id})\nSET p += $properties, p.store_id = $store_id",
+          "pending_review": "UNWIND $rows AS row\nMERGE (p {id: row.id})\nSET p:PendingReview, p.store_id = row.store_id, p.fingerprint = row.fingerprint, p.reason = row.reason, p.raw_type = row.raw_type, p.payload = row.payload, p.source_id = row.source_id, p.run_id = row.run_id, p.ontology_version = row.ontology_version, p.created_at = row.created_at",
           "relationships": {
             "WORKS_AT": "UNWIND $rows AS row\nMATCH (a:Person {id: row.from_id}), (b:Organization {id: row.to_id})\nMERGE (a)-[r:WORKS_AT {id: row.id}]->(b)\nSET r.store_id = row.store_id"
           }
