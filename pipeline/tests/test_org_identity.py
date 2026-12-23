@@ -100,6 +100,15 @@ def test_name_key_org_takes_the_single_known_identifier_key() -> None:
     assert stats["resolved"] == 2 and stats["ambiguous"] == 1 and stats["unknown"] == 1
 
 
+def test_ambiguous_master_name_takes_the_single_corp_code_already_in_graph() -> None:
+    one = _index()
+    one.add_known([("Organization", "00222222", "가나 주식회사")])
+    assert _ids(canonicalize_rows([_org("가나")], one)[0]) == ["00222222"]
+    both = _index()
+    both.add_known([("Organization", "00222222", "가나 주식회사"), ("Organization", "00111111", "가나(주)")])
+    assert _ids(canonicalize_rows([_org("가나")], both)[0]) == ["가나"]
+
+
 def test_birthless_person_takes_the_single_same_company_person_key() -> None:
     idx = _index()
     idx.add_known([

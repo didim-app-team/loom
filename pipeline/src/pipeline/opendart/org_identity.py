@@ -34,6 +34,7 @@ class OrgIdentityIndex:
         self._bizr: dict[str, set[str]] = defaultdict(set)
         self._name: dict[str, set[str]] = defaultdict(set)
         self._known_org: dict[str, set[str]] = defaultdict(set)
+        self._known_ids: set[str] = set()
         self._known_person: dict[tuple[str, str], set[str]] = defaultdict(set)
 
     def add_known(self, entities: Iterable[tuple[str, str, str | None]]) -> None:
@@ -43,6 +44,7 @@ class OrgIdentityIndex:
                 norm = normalize_org_name(str(name or ""))
                 if norm:
                     self._known_org[norm].add(ext_id)
+                self._known_ids.add(ext_id)
             elif label == "Person":
                 corp, _, rest = ext_id.partition(":")
                 person, _, birth = rest.rpartition(":")
@@ -107,8 +109,9 @@ class OrgIdentityIndex:
             return ext_id, "unknown"
         by_name = self._name.get(normalize_org_name(ext_id) or "")
         if by_name:
-            if len(by_name) == 1:
-                return next(iter(by_name)), "resolved"
+            in_graph = by_name & self._known_ids
+            if len(by_name) == 1 or len(in_graph) == 1:
+                return next(iter(by_name if len(by_name) == 1 else in_graph)), "resolved"
             return ext_id, "ambiguous"
         known = self._known_org.get(normalize_org_name(ext_id) or "")
         if known:
