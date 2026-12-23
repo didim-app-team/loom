@@ -716,8 +716,36 @@ def apply_sql_dsn(sql: str, dsn: str) -> None:
         conn.commit()
 
 
+def _split_sql_statements(sql_chunk: str) -> list[str]:
+    """Split on ``;`` outside '...' / "..." literals and ``--`` comments."""
+    stmts: list[str] = []
+    start = 0
+    i = 0
+    n = len(sql_chunk)
+    while i < n:
+        ch = sql_chunk[i]
+        if ch in ("'", '"'):
+            i += 1
+            while i < n:
+                if sql_chunk[i] == ch:
+                    if i + 1 < n and sql_chunk[i + 1] == ch:
+                        i += 2
+                        continue
+                    break
+                i += 1
+        elif ch == "-" and sql_chunk.startswith("--", i):
+            nl = sql_chunk.find("\n", i)
+            i = n if nl < 0 else nl
+        elif ch == ";":
+            stmts.append(sql_chunk[start:i])
+            start = i + 1
+        i += 1
+    stmts.append(sql_chunk[start:])
+    return stmts
+
+
 def _exec_sql_chunk(conn: Any, sql_chunk: str) -> None:
-    for stmt in sql_chunk.split(";"):
+    for stmt in _split_sql_statements(sql_chunk):
         piece = stmt.strip()
         if piece:
             conn.execute(piece)
