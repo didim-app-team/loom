@@ -193,7 +193,7 @@ def test_compile_hydra_emits_sorted_document_mappings() -> None:
     out = compile_artifacts(ontology, catalog)
     dm = out["document_mappings"]
     assert list(dm["documents"]) == ["00634", "12020"]
-    assert dm["store_id"] == "hydra" and dm["ontology_version"] == "0.4.0"
+    assert dm["store_id"] == "hydra" and dm["ontology_version"] == "0.4.1"
     assert dm["documents"]["12020"]["emit"][0]["entity"] == "Organization"
 
 

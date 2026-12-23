@@ -161,6 +161,23 @@ class OrgIdentityIndex:
         return self._readings[id(names)]
 
 
+def normalize_person_key(ext_id: str) -> str:
+    """``corp_code:이름:생년월`` — name segment normalized (spaces·footnote marks dropped)."""
+    corp, sep, rest = ext_id.partition(":")
+    name, sep2, birth = rest.rpartition(":")
+    if not (sep and sep2):
+        return ext_id
+    return f"{corp}:{normalize_org_name(name) or name}:{birth}"
+
+
+def person_rows(rows: Iterable[Mapping[str, Any]]) -> Iterator[tuple[str, str, str | None]]:
+    """(``Person``, normalized ext_id, name) of Person entity rows — for ``add_known``."""
+    for row in rows:
+        f = row.get("fields") or {}
+        if f.get("type") == "Person" and f.get("ext_id"):
+            yield "Person", normalize_person_key(str(f["ext_id"])), f.get("name")
+
+
 def canonicalize_rows(
     rows: Sequence[Mapping[str, Any]], index: OrgIdentityIndex
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -168,6 +185,11 @@ def canonicalize_rows(
     out = [copy.deepcopy(dict(r)) for r in rows]
     stats = {"resolved": 0, "unchanged": 0, "ambiguous": 0, "unknown": 0, "person_resolved": 0}
     cache: dict[str, str] = {}
+    index.add_known(person_rows(out))
+
+    def person(ext_id: str) -> str:
+        return normalize_person_key(index.resolve_person(normalize_person_key(ext_id)))
+
     for row in out:
         f = row.get("fields") or {}
         if f.get("type") == "Organization" and f.get("ext_id"):
@@ -178,9 +200,12 @@ def canonicalize_rows(
             for prop, value in index.master_ids.get(new, {}).items():
                 f.setdefault(prop, value)
         elif f.get("type") == "Person" and f.get("ext_id"):
-            new = index.resolve_person(str(f["ext_id"]))
-            stats["person_resolved"] += new != f["ext_id"]
+            new = person(str(f["ext_id"]))
+            stats["person_resolved"] += new != normalize_person_key(str(f["ext_id"]))
             f["ext_id"] = new
+            corp = new.partition(":")[0]
+            if _CORP_CODE.fullmatch(corp):
+                f.setdefault("corp_code", corp)
     for row in out:
         f = row.get("fields") or {}
         if not f.get("rel_type"):
@@ -191,7 +216,7 @@ def canonicalize_rows(
                 new = cache.get(old) or index.resolve(old)[0]
                 f[f"{end}_keys"] = {**f[f"{end}_keys"], "ext_id": new}
             elif f.get(f"{end}_type") == "Person":
-                f[f"{end}_keys"] = {**f[f"{end}_keys"], "ext_id": index.resolve_person(str(f[f"{end}_keys"]["ext_id"]))}
+                f[f"{end}_keys"] = {**f[f"{end}_keys"], "ext_id": person(str(f[f"{end}_keys"]["ext_id"]))}
     return out, stats
 
 
@@ -214,9 +239,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--company-dir", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--known-from-hydra", help="Hydra URL — 그래프 기존 키 참조(H4-4), 토큰은 HYDRA_AUTH_TOKEN")
+    ap.add_argument("--known-ingest", type=Path, action="append", default=[], help="다른 ingest JSONL의 Person 키 참조(H4-6, 반복 가능)")
     args = ap.parse_args(argv)
-    rows = [json.loads(line) for line in args.ingest.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def read(path: Path) -> list[dict[str, Any]]:
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    rows = read(args.ingest)
     index = OrgIdentityIndex.from_company_dir(args.company_dir)
+    for path in args.known_ingest:
+        index.add_known(person_rows(read(path)))
     if args.known_from_hydra:
         from pipeline.hydra_client import HydraClient, decode_rows
 

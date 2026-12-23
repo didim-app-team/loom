@@ -143,11 +143,11 @@ def test_birthless_person_takes_the_single_same_company_person_key() -> None:
         _person("00787057:변대규:", "변대규"),
         _person("00111111:김철수:", "김철수"),      # 같은 회사 동명이인 둘 → 그대로
         _person("01098792:임성기:", "임성기"),      # 다른 회사 동명인 → 그대로
-        _person("00787057:변대규:195001", "변대규"),  # 생년월 있음 → 그대로
+        _person("00787057:변대규:196003", "변대규"),  # 생년월 있음 → 그대로
         _edge("00787057:변대규:", "00126380", frm_type="Person"),
     ]
     out, stats = canonicalize_rows(rows, idx)
-    assert _ids(out) == ["00787057:변대규:196003", "00111111:김철수:", "01098792:임성기:", "00787057:변대규:195001"]
+    assert _ids(out) == ["00787057:변대규:196003", "00111111:김철수:", "01098792:임성기:", "00787057:변대규:196003"]
     assert out[4]["fields"]["from_keys"] == {"ext_id": "00787057:변대규:196003"}
     assert stats["person_resolved"] == 1
 
@@ -181,3 +181,38 @@ def test_birthless_person_with_spacing_duplicates_of_one_birth_takes_the_unspace
     idx.add_known([("Person", "00787057:변 대 규:196003", "변 대 규"), ("Person", "00787057:변대규:196003", "변대규")])
     out, _ = canonicalize_rows([_person("00787057:변대규:", "변대규")], idx)
     assert _ids(out) == ["00787057:변대규:196003"]
+
+
+def test_person_keys_get_normalized_name_segment_and_corp_code() -> None:
+    rows = [
+        _person("00407771:정 관 영:197208", "정 관 영"),
+        _person("00104810:정현철주1):197208", "정현철주1)"),
+        {**_person("00105101:구본혁(*1):197707"), "fields": {**_person("x")["fields"], "ext_id": "00105101:구본혁(*1):197707", "corp_code": "keep"}},
+        _person("bad:홍길동:", "홍길동"),
+        _edge("00147772:한덕희(*):197411", "00126380", frm_type="Person"),
+    ]
+    out, _ = canonicalize_rows(rows, _index())
+    fields = [r["fields"] for r in out]
+    assert _ids(out) == ["00407771:정관영:197208", "00104810:정현철:197208", "00105101:구본혁:197707", "bad:홍길동:"]
+    assert [f.get("corp_code") for f in fields[:4]] == ["00407771", "00104810", "keep", None]
+    assert fields[0]["name"] == "정 관 영"
+    assert fields[4]["from_keys"] == {"ext_id": "00147772:한덕희:197411"}
+
+
+def test_birthless_person_resolves_against_birth_keyed_rows_in_the_same_input() -> None:
+    rows = [_person("01136977:김기현:", "김기현"), _person("01136977:김기현:197501", "김기현")]
+    out, stats = canonicalize_rows(rows, _index())
+    assert _ids(out) == ["01136977:김기현:197501", "01136977:김기현:197501"]
+    assert stats["person_resolved"] == 1
+
+
+def test_cli_known_ingest_adds_birth_keyed_persons_from_other_files(tmp_path: Path) -> None:
+    from pipeline.opendart.org_identity import main
+
+    other = tmp_path / "other.jsonl"
+    other.write_text(json.dumps(_person("01136977:김기현:197501", "김기현"), ensure_ascii=False) + "\n", encoding="utf-8")
+    ingest = tmp_path / "in.jsonl"
+    ingest.write_text(json.dumps(_person("01136977:김 기현:", "김 기현"), ensure_ascii=False) + "\n", encoding="utf-8")
+    out = tmp_path / "out.jsonl"
+    assert main(["--ingest", str(ingest), "--company-dir", str(tmp_path), "--out", str(out), "--known-ingest", str(other)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["fields"]["ext_id"] == "01136977:김기현:197501"

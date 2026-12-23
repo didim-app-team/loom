@@ -11,7 +11,7 @@
 |------|------|
 | 테넌트 | `dart` (`tenants/dart/ontology.yaml` SSOT) |
 | 스토어 | `store_id: hydra`, `backend: hydra` |
-| 온톨로지 | `tenants/dart/ontology.yaml` `0.4.0` (엔티티 12 · 관계 21, 임원=`OFFICER_OF`; 재무 6타입·관계 6개는 puppy 호스팅) |
+| 온톨로지 | `tenants/dart/ontology.yaml` `0.4.1` (엔티티 12 · 관계 21, 임원=`OFFICER_OF`; 재무 6타입·관계 6개는 puppy 호스팅) |
 | 데이터 | Open DART 정형 JSON + 공시 원문. Hydra Pipeline |
 | Puppy | 동일 테넌트 `stores/puppy` (교차 조인·다홉은 MCP M8) |
 | `demo` | 단일 hydra store 스모크 테넌트. DART 원천은 `dart` |

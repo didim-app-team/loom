@@ -253,7 +253,8 @@
           "ext_id",
           "name",
           "birth_ym",
-          "sex"
+          "sex",
+          "corp_code"
         ]
       },
       "Security": {
@@ -277,7 +278,7 @@
     "filter_operators": [
       "eq"
     ],
-    "ontology_version": "0.4.0",
+    "ontology_version": "0.4.1",
     "relationships": {
       "ABSORBED_BY": {
         "default_direction": "out",
@@ -13006,7 +13007,7 @@
             "title": "횡령ㆍ배임혐의발생"
           }
         },
-        "ontology_version": "0.4.0",
+        "ontology_version": "0.4.1",
         "store_id": "hydra",
         "tenant_id": "dart"
       },
@@ -13122,7 +13123,8 @@
               ],
               "er_distinct_by": [
                 "birth_ym",
-                "sex"
+                "sex",
+                "corp_code"
               ],
               "er_judge_hint": "한 사람이 여러 회사의 임원·주주·특별관계자를 겸하는 일은 흔하다. 이름·생년월·성별이 같으면 소속 회사나 직위가 다르다는 것만으로 다른 사람이라 하지 않는다. 식별 정보가 어긋나거나 같은 회사에 두 사람이 따로 나올 때만 different."
             },
@@ -13131,6 +13133,7 @@
             ],
             "properties": {
               "birth_ym": "string",
+              "corp_code": "string",
               "ext_id": "string",
               "name": "string",
               "sex": "string"
@@ -13164,7 +13167,7 @@
             ]
           }
         },
-        "ontology_version": "0.4.0",
+        "ontology_version": "0.4.1",
         "pending_review_policy": {
           "discard": false,
           "evidence_review": "pending_review",
@@ -13400,7 +13403,7 @@
       },
       "hydra_load_templates": {
         "backend": "hydra",
-        "ontology_version": "0.4.0",
+        "ontology_version": "0.4.1",
         "store_id": "hydra",
         "templates": {
           "entities": {
@@ -13408,7 +13411,7 @@
             "CorporateEvent": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:CorporateEvent, n.store_id = row.store_id, n.amount = row.amount, n.event_date = row.event_date, n.ext_id = row.ext_id, n.kind = row.kind, n.name = row.name, n.status = row.status",
             "Filing": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Filing, n.store_id = row.store_id, n.ext_id = row.ext_id, n.filed_at = row.filed_at, n.form = row.form, n.is_correction = row.is_correction",
             "Organization": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Organization, n.store_id = row.store_id, n.acc_mt = row.acc_mt, n.address = row.address, n.bizr_no = row.bizr_no, n.established = row.established, n.ext_id = row.ext_id, n.induty_code = row.induty_code, n.jurir_no = row.jurir_no, n.name = row.name, n.org_kind = row.org_kind, n.stock_code = row.stock_code",
-            "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.birth_ym = row.birth_ym, n.ext_id = row.ext_id, n.name = row.name, n.sex = row.sex",
+            "Person": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Person, n.store_id = row.store_id, n.birth_ym = row.birth_ym, n.corp_code = row.corp_code, n.ext_id = row.ext_id, n.name = row.name, n.sex = row.sex",
             "Security": "UNWIND $rows AS row\nMERGE (n {id: row.id})\nSET n:Security, n.store_id = row.store_id, n.ext_id = row.ext_id, n.issue_date = row.issue_date, n.kind = row.kind, n.maturity = row.maturity, n.name = row.name, n.series = row.series"
           },
           "pending_review": "UNWIND $rows AS row\nMERGE (p {id: row.id})\nSET p:PendingReview, p.store_id = row.store_id, p.fingerprint = row.fingerprint, p.reason = row.reason, p.raw_type = row.raw_type, p.payload = row.payload, p.source_id = row.source_id, p.run_id = row.run_id, p.ontology_version = row.ontology_version, p.created_at = row.created_at",
@@ -15492,7 +15495,7 @@
             "label": "Person"
           }
         ],
-        "ontology_version": "0.4.0",
+        "ontology_version": "0.4.1",
         "store_id": "puppy",
         "tenant_id": "dart"
       }

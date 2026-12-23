@@ -178,7 +178,7 @@ def test_hydra_path_cli_reads_fetch_ingest(tmp_path: Path) -> None:
             "--tenant-id",
             "dart",
             "--ontology-version",
-            "0.4.0",
+            "0.4.1",
             "--source-version",
             "opendart:2025:11011:test",
             "--backend",

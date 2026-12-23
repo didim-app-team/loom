@@ -1,5 +1,6 @@
 # 테넌트 dart Canonical Ontology (SSOT). backend/hosts/source_mapping 없음.
 # 스토어 배치는 stores/<store_id>/catalog.yaml.
+# 0.4.1 (2026-12-21): Person corp_code 속성·er_distinct_by(회사가 다르면 다른 Person, H4-6).
 # 0.4.0 (2026-12-20): 재무 집계/상세 6타입(CQ-25~35), 지분 보고 = CorporateEvent{kind=지분변동}(CQ-37 이력), 지분 엣지 contract_ratio(CQ-39).
 # 근거: 로컬 보고서 data/opendart/reports/opendart-db.md §6·§7.
 # 0.3.0 (2026-12-20): Organization 식별·분류 속성(G1: stock_code·jurir_no·bizr_no·induty_code·acc_mt), Person ext_id 주석을 pipeline keys.py 규칙으로 정정(G2). 근거: 로컬 보고서 data/opendart/reports/opendart-db.md §4. 재무 타입은 view 구현과 함께 0.4.0.
@@ -7,19 +8,20 @@
 # 관계 from/to 는 엔티티 하나라 사람·법인 둘 다 주체인 관계는 PERSON_*/ORG_* 접두어로 나누고 extract_hints.aliases 에 추출 어휘 이름을 둔다.
 # 근거와 결정: skills/ontology-authoring/SKILL.md · 로컬 보고서 data/opendart/reports/opendart-extraction.md (3C·3H).
 
-ontology_version: "0.4.0"
+ontology_version: "0.4.1"
 
 entities:
   - name: Person
-    id_keys: [ext_id]            # ext_id = "{corp_code}:{이름}:{생년월(yyyymm, 없으면 빈값)}" (pipeline keys.py). 회사 간 동일인 병합은 ER 단계
+    id_keys: [ext_id]            # ext_id = "{corp_code}:{정규화 이름}:{생년월(yyyymm, 없으면 빈값)}" (pipeline keys.py · org_identity). 회사 간 동일인 연결은 검수 몫
     properties:
       - {name: ext_id, type: string, required: true}
       - {name: name, type: string}
       - {name: birth_ym, type: string}
       - {name: sex, type: string}
+      - {name: corp_code, type: string}   # 소속 회사(ext_id 앞 구간)
     extract_hints:
       aliases: [person, 임원, 주주]
-      er_distinct_by: [birth_ym, sex]   # 같은 이름이어도 생년월·성별이 다르면 다른 사람(ER 충돌 아님)
+      er_distinct_by: [birth_ym, sex, corp_code]   # 같은 이름이어도 생년월·성별·소속 회사가 다르면 다른 Person(ER 충돌 아님)
       er_judge_hint: "한 사람이 여러 회사의 임원·주주·특별관계자를 겸하는 일은 흔하다. 이름·생년월·성별이 같으면 소속 회사나 직위가 다르다는 것만으로 다른 사람이라 하지 않는다. 식별 정보가 어긋나거나 같은 회사에 두 사람이 따로 나올 때만 different."
     search_hints: {filterable: [name]}
 
