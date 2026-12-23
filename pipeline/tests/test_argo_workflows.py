@@ -149,6 +149,27 @@ def test_puppy_workflow_template_schema_deploy_only() -> None:
     assert "{{inputs.parameters.store_id}}" in load_args
 
 
+PUPPYGRAPH_SCHEMA_URL = "http://puppygraph.loom.svc.cluster.local:8081/schema"
+
+
+def _puppygraph_url(wt: dict) -> str | None:
+    step = next(t for t in wt["spec"]["templates"] if t["name"] == "deploy-schema")
+    env = {e["name"]: e.get("value") for e in step["container"].get("env") or []}
+    return env.get("PUPPYGRAPH_URL")
+
+
+def test_puppy_deploy_schema_targets_in_cluster_puppygraph() -> None:
+    assert _puppygraph_url(build_workflow_template(backend="puppy")) == PUPPYGRAPH_SCHEMA_URL
+    loaded = load_deploy_argo_dir(DEPLOY_ARGO)
+    puppy = next(
+        d
+        for d in loaded.manifests
+        if d["kind"] == "WorkflowTemplate"
+        and d["metadata"]["labels"]["loom.didim.app/backend"] == "puppy"
+    )
+    assert _puppygraph_url(puppy) == PUPPYGRAPH_SCHEMA_URL
+
+
 def test_workflow_template_rejects_unknown_backend() -> None:
     with pytest.raises(ArgoOrchestrationError, match="backend"):
         build_workflow_template(backend="both")

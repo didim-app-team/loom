@@ -426,6 +426,8 @@ spec:
       - '{{inputs.parameters.backend}}'
       env:
       - *id002
+      - name: PUPPYGRAPH_URL
+        value: http://puppygraph.loom.svc.cluster.local:8081/schema
   volumes:
   - name: work
     persistentVolumeClaim:
