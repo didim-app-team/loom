@@ -1168,16 +1168,16 @@ mappings:
     "전환청구권행사": &i001_claim
       title: 전환·교환청구권 행사
       tables:
-        - header: [청구일자]
+        - header: [[청구일자, 청구일]]
           columns:
-            CC_DT: 청구일자
+            CC_DT: [청구일자, 청구일]
             CC_NO: ["사채의 명칭#1", "사채의 종류#1", "전환주식의 종류#1"]
             CC_AMT: 청구금액
             CC_PRICE: [전환가액, 교환가액]
-            CC_SHARES: [발행한 주식수, 교환 주식수, 전환주식수(주)]
+            CC_SHARES: [발행한 주식수, 발행한 주식수(주), 교환 주식수, 전환주식수(주)]
           skip: [회차, 발행일]
           until: [발행당시 사채의 권면(전자등록)총액(통화단위)]
-          amount_unit: {columns: [CC_AMT], units: {원: 1}}
+          amount_unit: {columns: [CC_AMT], units: {원: 1, "원, 주": 1}}
       emit:
         - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
         - as: filing
@@ -1201,6 +1201,7 @@ mappings:
         - {each: CC_DT, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
     "교환청구권행사": *i001_claim
     "전환주식의전환청구권행사": *i001_claim
+    "전환청구권·신주인수권·교환청구권행사": *i001_claim
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

@@ -11,7 +11,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 _REF = re.compile(r"\$\{([^}]*)\}")
 _SPACE = re.compile(r"\s+")
@@ -192,10 +192,14 @@ def _label_key(text: str) -> str:
     return _ENUM.sub("", _key(text)).rstrip(":")
 
 
-def _unit_factor(scope: ET.Element, unit: Mapping[str, Any]) -> float | None:
-    """One distinct ``단위 : X`` in scope and listed in ``units`` → multiplier, else None."""
-    seen = {_key(m.group(1)) for m in _UNIT.finditer("\n".join(scope.itertext()))}
-    return (unit.get("units") or {}).get(seen.pop()) if len(seen) == 1 else None
+def _unit_factor(scope: ET.Element, unit: Mapping[str, Any], local: Sequence[ET.Element] = ()) -> float | None:
+    """One distinct ``단위 : X`` in scope (else in ``local`` elements) listed in ``units`` → multiplier, else None."""
+    units = {_key(k): v for k, v in (unit.get("units") or {}).items()}
+    for parts in ([scope], local):
+        seen = {_key(m.group(1)) for el in parts for m in _UNIT.finditer("\n".join(el.itertext()))}
+        if len(seen) == 1:
+            return units.get(seen.pop())
+    return None
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
@@ -251,23 +255,28 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
         if scope is None:
             continue
         unit = table_spec.get("amount_unit") or {}
-        factor = _unit_factor(scope, unit) if unit else None
         skip = {_key(s) for s in table_spec.get("skip") or []}
-        for table in scope.iter("TABLE"):
+        wanted = [{_key(a) for a in (h if isinstance(h, list) else [h])} for h in table_spec["header"]]
+
+        def has_header(cells: set[str]) -> bool:
+            return all(alts & cells for alts in wanted)
+
+        tables = list(scope.iter("TABLE"))
+        for t_idx, table in enumerate(tables):
             trs = list(table.iter("TR"))
             heads = [tr for tr in trs if any(c.tag == "TH" for c in tr)]
-            wanted = {_key(h) for h in table_spec["header"]}
             if heads:
                 head_grid = _grid(heads)
                 body_grid = _grid([tr for tr in trs if tr not in heads])
-                if not wanted <= {_key(t) for row in head_grid for t in row}:
+                if not has_header({_key(t) for row in head_grid for t in row}):
                     continue
             else:
                 grid = _grid(trs)
-                at = next((i for i, row in enumerate(grid) if wanted <= {_key(t) for t in row}), None)
+                at = next((i for i, row in enumerate(grid) if has_header({_key(t) for t in row})), None)
                 if at is None:
                     continue
                 head_grid, body_grid = [grid[at]], grid[at + 1 :]
+            factor = _unit_factor(scope, unit, tables[max(t_idx - 1, 0) : t_idx + 1]) if unit else None
             until = {_label_key(u) for u in table_spec.get("until") or []}
             end = next((i for i, row in enumerate(body_grid) if any(_label_key(t) in until for t in row)), None)
             body_grid = body_grid if end is None else body_grid[:end]

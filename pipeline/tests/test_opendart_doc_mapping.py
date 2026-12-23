@@ -1381,6 +1381,21 @@ def test_virtual_rows_cell_unit_suffix() -> None:
     assert [r["A"][0] for r in virtual_rows(spec, parse_html_filing(html))] == ["2300000000", "3000000"]
 
 
+def test_virtual_rows_header_alternatives_and_caption_table_unit() -> None:
+    from pipeline.opendart.doc_mapping import parse_html_filing, virtual_rows
+
+    html = (
+        "<html><head><title>예시/X/X</title></head><body>"
+        "<table><tbody><tr><td>일별 청구 내역</td><td>(단위 : 원, 주)</td></tr></tbody></table>"
+        "<table><tbody><tr><td>청구일</td><td>청구금액</td></tr><tr><td>2026-10-07</td><td>4,000,000,000</td></tr></tbody></table>"
+        "<table><tbody><tr><td>잔액</td><td>(단위 : 주)</td></tr></tbody></table>"
+        "<table><tbody><tr><td>회차</td><td>잔액</td></tr><tr><td>15</td><td>3</td></tr></tbody></table>"
+        "</body></html>"
+    )
+    spec = {"tables": [{"header": [["청구일자", "청구일"], "청구금액"], "columns": {"D": ["청구일자", "청구일"], "A": "청구금액"}, "amount_unit": {"columns": ["A"], "units": {"원, 주": 1}}}]}
+    assert [(r["D"][0], r["A"][0]) for r in virtual_rows(spec, parse_html_filing(html))] == [("2026-10-07", "4000000000")]
+
+
 def test_html_conversion_price_adjustment_per_series(artifacts: Mapping[str, Any]) -> None:
     body = (
         '<tr><td rowspan="3">1. 조정에 관한 사항</td><td>회차</td><td>상장여부</td><td>조정전 전환가액 (원)</td><td>조정후 전환가액 (원)</td></tr>'
@@ -1448,6 +1463,9 @@ def test_html_sibling_claims_share_the_mapping(artifacts: Mapping[str, Any]) -> 
     )
     events = [f for f in _xforms_table_fields(artifacts, "교환청구권행사", eb) if f.get("type") == "CorporateEvent"]
     assert events == [{"type": "CorporateEvent", "ext_id": "교환청구권행사|예시전자|16|20260529", "name": "교환청구권행사(16) 38,118주(가액 9,182원)", "kind": "교환청구권행사", "event_date": "20260529"}]
+    combined = eb.replace("청구일자", "청구일").replace("교환 주식수", "교환주식수")
+    events = [f for f in _xforms_table_fields(artifacts, "전환청구권·신주인수권·교환청구권행사", combined) if f.get("type") == "CorporateEvent"]
+    assert [e["ext_id"] for e in events] == ["전환청구권·신주인수권·교환청구권행사|예시전자|16|20260529"]
     preferred = (
         '<tr><td rowspan="2">청구일자</td><td colspan="2">전환주식의 종류</td><td rowspan="2">청구주식수</td><td rowspan="2">전환가액</td><td rowspan="2">전환주식수(주)</td></tr>'
         "<tr><td>발행일</td><td>종류</td></tr>"

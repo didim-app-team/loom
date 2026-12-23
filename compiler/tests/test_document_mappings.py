@@ -221,6 +221,9 @@ _TABLES = {
 def test_labels_and_tables_are_valid() -> None:
     ontology, catalog = _ctx({**_DOC, **deepcopy(_TABLES)})
     validate_document_mappings(ontology, catalog)
+    alt = {**_DOC, **deepcopy(_TABLES)}
+    alt["tables"][0]["header"] = [["채무보증 받은 자", "피보증인"], "채권자"]
+    validate_document_mappings(*_ctx(alt))
 
 
 @pytest.mark.parametrize(
@@ -230,6 +233,8 @@ def test_labels_and_tables_are_valid() -> None:
         (lambda d: d.update({"labels": {"J4_BG_NM": ""}}), "labels"),
         (lambda d: d.update({"tables": {}}), "tables"),
         (lambda d: d["tables"][0].update({"header": []}), "header"),
+        (lambda d: d["tables"][0].update({"header": [[]]}), "header"),
+        (lambda d: d["tables"][0].update({"header": [["채권자", ""]]}), "header"),
         (lambda d: d["tables"][0].update({"columns": {}}), "columns"),
         (lambda d: d["tables"][0].update({"columns": {"bad": "채권자"}}), "columns"),
         (lambda d: d["tables"][0].update({"columns": {"J4_AMT": "채권자#0"}}), "columns"),

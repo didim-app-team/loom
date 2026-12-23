@@ -475,7 +475,11 @@ def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
         if not header:
             raise ValueError(f"{path}.header must be non-empty")
         for j, h in enumerate(header):
-            _require_text(h, path=f"{path}.header[{j}]")
+            alts = _require_list(h, path=f"{path}.header[{j}]") if isinstance(h, list) else [h]
+            if not alts:
+                raise ValueError(f"{path}.header[{j}] must be non-empty")
+            for alt in alts:
+                _require_text(alt, path=f"{path}.header[{j}]")
         columns = _require_mapping(table.get("columns"), path=f"{path}.columns")
         if not columns:
             raise ValueError(f"{path}.columns must be non-empty")
