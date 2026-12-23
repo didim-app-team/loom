@@ -30,6 +30,7 @@ WORK_PVC_NAME = "loom-stage1-work"
 WORK_MOUNT_PATH = "/work"
 OPENDART_SECRET_NAME = "loom-opendart"
 HYDRA_AUTH_SECRET_NAME = "hydradb-auth"
+PUPPYGRAPH_SCHEMA_URL = f"http://puppygraph.{LOOM_WORKFLOW_NS}.svc.cluster.local:8081/schema"
 FETCH_SOURCE_STEP = "fetch-source"
 
 
@@ -396,7 +397,7 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
             _python_step(
                 name="deploy-schema",
                 module_hint="pipeline.puppy_path",
-                env=pg_env,
+                env=[*pg_env, {"name": "PUPPYGRAPH_URL", "value": PUPPYGRAPH_SCHEMA_URL}],
             ),
         ]
     else:
