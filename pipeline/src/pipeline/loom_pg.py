@@ -113,6 +113,53 @@ def clear_resolved(conn: Executor, store_id: str, ids: Sequence[str]) -> int:
     return len(ids)
 
 
+REVIEW_RUN_PREFIX = "review:"
+
+_REJECT_INSERT = """\
+INSERT INTO loom.rejected (store_id, id, label, name, reason, payload, matched_id, source_version, run_id, ontology_version)
+SELECT n.store_id, n.id, n.label, n.name, %s, n.id_keys, e.candidate_scores -> 0 ->> 'matched_id', n.source_version, %s, n.ontology_version
+FROM loom.nodes n JOIN loom.er_pending e ON e.store_id = n.store_id AND e.id = n.id
+WHERE n.store_id = %s AND n.id = %s AND n.status = 'Pending'"""
+
+_DECISIONS = """\
+SELECT id, 'Active' FROM loom.nodes WHERE store_id = %s AND status = 'Active' AND run_id LIKE 'review:%%'
+UNION SELECT id, 'Rejected' FROM loom.rejected WHERE store_id = %s"""
+
+
+def list_er_pending(conn: Executor, store_id: str) -> list[dict[str, Any]]:
+    from pipeline.review import ER_PENDING_LIST_SQL
+
+    rows = conn.execute(ER_PENDING_LIST_SQL, (store_id,)).fetchall()
+    return [
+        {"storage": "er_pending", "key": r[1], "label": r[6], "name": r[7], "reason": r[2], "candidate_scores": r[3], "run_id": r[4], "created_at": str(r[5])}
+        for r in rows
+    ]
+
+
+def promote_er(conn: Executor, store_id: str, entity_id: str, *, review_id: str) -> None:
+    """Manual Active decision; the graph write happens on the next ``hydra_load`` (no full properties here)."""
+    cur = conn.execute(
+        "UPDATE loom.nodes SET status = 'Active', run_id = %s, updated_at = now() WHERE store_id = %s AND id = %s AND status = 'Pending'",
+        (REVIEW_RUN_PREFIX + review_id, store_id, entity_id),
+    )
+    if cur.rowcount != 1:
+        raise LookupError(f"no Pending node {entity_id!r} in store {store_id!r}")
+    conn.execute("DELETE FROM loom.er_pending WHERE store_id = %s AND id = %s", (store_id, entity_id))
+
+
+def reject_er(conn: Executor, store_id: str, entity_id: str, *, reason: str, review_id: str) -> None:
+    cur = conn.execute(_REJECT_INSERT, (reason, REVIEW_RUN_PREFIX + review_id, store_id, entity_id))
+    if cur.rowcount != 1:
+        raise LookupError(f"no ER pending {entity_id!r} in store {store_id!r}")
+    conn.execute("DELETE FROM loom.er_pending WHERE store_id = %s AND id = %s", (store_id, entity_id))
+    conn.execute("DELETE FROM loom.nodes WHERE store_id = %s AND id = %s AND status = 'Pending'", (store_id, entity_id))
+
+
+def fetch_er_decisions(conn: Executor, store_id: str) -> dict[str, str]:
+    """{entity id: 'Active' | 'Rejected'} from manual review."""
+    return {str(i): str(d) for i, d in conn.execute(_DECISIONS, (store_id, store_id)).fetchall()}
+
+
 if __name__ == "__main__":
     if sys.argv[1:] != ["ddl"]:
         raise SystemExit("usage: python -m pipeline.loom_pg ddl")

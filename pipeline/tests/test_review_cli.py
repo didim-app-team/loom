@@ -245,6 +245,33 @@ def test_cli_list_json_and_promote_er(capsys: pytest.CaptureFixture[str]) -> Non
     assert out["clear_intent"]["er_pending_delete"]["id"] == "Person:p-ambig"
 
 
+def test_cli_live_er_pending_uses_loom_connection(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    import pipeline.review_cli as cli
+
+    calls: list[tuple[str, tuple[Any, ...]]] = []
+
+    class Conn:
+        def __enter__(self) -> "Conn":
+            return self
+
+        def __exit__(self, *exc: Any) -> None:
+            return None
+
+    monkeypatch.setattr(cli, "_connect", lambda dsn: Conn())
+    monkeypatch.setattr(cli, "list_er_pending", lambda conn, store_id: calls.append(("list", (store_id,))) or [{"key": "Person:p1"}])
+    monkeypatch.setattr(cli, "promote_er", lambda conn, store_id, key, *, review_id: calls.append(("promote", (store_id, key, review_id))))
+    monkeypatch.setattr(cli, "reject_er", lambda conn, store_id, key, *, reason, review_id: calls.append(("reject", (store_id, key, reason, review_id))))
+
+    assert review_main(["list", "--loom-dsn", "postgresql://x", "--store-id", "hydra"]) == 0
+    assert json.loads(capsys.readouterr().out) == [{"key": "Person:p1"}]
+    base = ["--loom-dsn", "postgresql://x", "--store-id", "hydra", "--storage", STORAGE_ER_PENDING, "--id", "Person:p1", "--review-id", "eric-1"]
+    assert review_main(["promote", *base]) == 0
+    assert json.loads(capsys.readouterr().out) == {"action": "promote", "storage": "er_pending", "id": "Person:p1", "applied": "next hydra_load"}
+    assert review_main(["reject", *base, "--reason", "not_same"]) == 0
+    assert calls == [("list", ("hydra",)), ("promote", ("hydra", "Person:p1", "eric-1")), ("reject", ("hydra", "Person:p1", "not_same", "eric-1"))]
+    assert review_main(["promote", "--loom-dsn", "postgresql://x", "--storage", STORAGE_PENDING_REVIEW, "--id", "fp"]) == 1
+
+
 def test_cli_reject_pending_review(capsys: pytest.CaptureFixture[str]) -> None:
     meta = _meta()
     pending = make_pending(

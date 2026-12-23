@@ -157,6 +157,16 @@ def test_confirmed_entities_clear_earlier_er_pending() -> None:
     assert dry == []
 
 
+def test_review_decisions_override_er_conflicts_only() -> None:
+    conflict = {"Person": [["other", "Ada"]]}
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=FakeClient(conflict), er_decisions={"Person:p1": "Active"})
+    assert res.er_pending == [] and res.written == {"entities": 2, "relationships": 1} and res.er_manual_active == 1
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=FakeClient(conflict), er_decisions={"Person:p1": "Rejected"})
+    assert res.er_pending == [] and res.written == {"entities": 1, "relationships": 0} and res.er_rejected_skipped == 1
+    res = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=FakeClient(), er_decisions={"Person:p1": "Rejected"})
+    assert res.written == {"entities": 2, "relationships": 1} and res.er_rejected_skipped == 0
+
+
 def test_empty_input_writes_nothing() -> None:
     client = FakeClient()
     res = run_hydra_load([], schema=_schema(), meta=_meta(), client=client)

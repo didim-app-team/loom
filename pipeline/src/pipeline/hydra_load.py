@@ -21,6 +21,7 @@ from pipeline.active import (
     _entity_id_keys,
     _keys_from_properties,
     confirm_from_er,
+    confirm_manual,
     plan_active_merge,
 )
 from pipeline.er import ActiveCandidate, resolve_entity
@@ -55,6 +56,8 @@ class HydraLoadResult:
     pending_written: int = 0
     er_pending_written: int = 0
     er_pending_cleared: int = 0
+    er_manual_active: int = 0
+    er_rejected_skipped: int = 0
 
 
 def _candidates(
@@ -120,6 +123,7 @@ def run_hydra_load(
     task_llm: TaskExtractor | None = None,
     er_writer: Callable[[list[ErPendingRecord]], int] | None = None,
     er_clear: Callable[[list[str]], int] | None = None,
+    er_decisions: Mapping[str, str] | None = None,
 ) -> HydraLoadResult:
     pre = run_hydra_pre_er(
         documents,
@@ -143,6 +147,14 @@ def run_hydra_load(
             confirmed.append(confirm_from_er(ent, decision=decision, schema=schema))
             continue
         props = dict(ent.get("properties") or {})
+        review = (er_decisions or {}).get(entity_stable_id(label, props, schema=schema))
+        if review == "Active":
+            confirmed.append(confirm_manual(ent, schema=schema, reason=decision.reason))
+            res.er_manual_active += 1
+            continue
+        if review == "Rejected":
+            res.er_rejected_skipped += 1
+            continue
         er_records.append(
             make_er_pending(
                 reason=decision.reason or "identity_ambiguous",
@@ -245,15 +257,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         tenant_id=args.tenant_id,
     )
     with ExitStack() as stack:
-        er_writer = er_clear = None
+        er_writer = er_clear = er_decisions = None
         if args.loom_dsn and not args.dry_run:
             import psycopg
 
-            from pipeline.loom_pg import clear_resolved, upsert_er_pending
+            from pipeline.loom_pg import clear_resolved, fetch_er_decisions, upsert_er_pending
 
             conn = stack.enter_context(psycopg.connect(args.loom_dsn))
             er_writer = lambda records: upsert_er_pending(conn, records)  # noqa: E731
             er_clear = lambda ids: clear_resolved(conn, meta.store_id, ids)  # noqa: E731
+            er_decisions = fetch_er_decisions(conn, meta.store_id)
         res = run_hydra_load(
             load_ingest_jsonl(args.ingest),
             schema=artifacts["extract_schema"],
@@ -265,6 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
             er_writer=er_writer,
             er_clear=er_clear,
+            er_decisions=er_decisions,
         )
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -279,6 +293,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "pending_written": res.pending_written,
         "er_pending_written": res.er_pending_written,
         "er_pending_cleared": res.er_pending_cleared,
+        "er_manual_active": res.er_manual_active,
+        "er_rejected_skipped": res.er_rejected_skipped,
     }
     (out / "hydra_load.json").write_text(json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "er_pending.json").write_text(json.dumps(res.er_pending, ensure_ascii=False) + "\n", encoding="utf-8")

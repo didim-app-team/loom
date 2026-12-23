@@ -276,7 +276,7 @@ CREATE TABLE loom.er_pending (
 | `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) — 스키마/`validation`만 |
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
-| `loom_pg` | `loom.*` DDL 정본(`LOOM_DDL`, `python -m pipeline.loom_pg ddl`) · `upsert_er_pending(conn, records)` — `loom.nodes`는 Pending 행만 갱신(Active 강등 없음), `loom.er_pending`은 그 노드가 Pending일 때만 · `clear_resolved(conn, store_id, ids)` — 이번 적재에서 Active로 확정된 id의 `er_pending` 행과 Pending `nodes` 행 삭제(보류 해소, Active 행은 그대로) |
+| `loom_pg` | `loom.*` DDL 정본(`LOOM_DDL`, `python -m pipeline.loom_pg ddl`) · `upsert_er_pending(conn, records)` — `loom.nodes`는 Pending 행만 갱신(Active 강등 없음), `loom.er_pending`은 그 노드가 Pending일 때만 · `clear_resolved(conn, store_id, ids)` — 이번 적재에서 Active로 확정된 id의 `er_pending` 행과 Pending `nodes` 행 삭제(보류 해소, Active 행은 그대로) · 검수 결정 `list_er_pending` / `promote_er` / `reject_er` / `fetch_er_decisions`(수동 Active·거절 id) |
 | `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
 | `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`, `--llm-model`이면 LLM 과업 추출), 산출 `hydra_load.json`·`er_pending.json`·`pending_review.jsonl`(로컬 사본). `--dry-run`이 아니면 `pending_review`(스키마·검증·`evidence_review`)를 Hydra `:PendingReview`에 MERGE(`hydra_client.apply_pending_review`, fingerprint 기준 멱등), `--loom-dsn`(기본 env `LOOM_PG_DSN`)이 있으면 ER 보류를 `make_er_pending`(id = `Label:id_keys`, `candidate_scores` = 충돌 노드·판정)으로 `loom_pg.upsert_er_pending`, 이번에 Active로 확정된 개체는 `loom_pg.clear_resolved`로 예전 보류 해소 |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
@@ -287,7 +287,7 @@ CREATE TABLE loom.er_pending (
 | `pg_target` | aura NS PG Ready→reuse; 아니면 동 major CNPG install 플랜; 스키마/`search_path`/`loom.*`만 |
 | `er` | Active 후보 대비 `id_keys`→이름→임베딩 밴드 판정; hard/mid → Pending, low → Rejected; 벡터만 Active 병합 금지 |
 | `active` | `confirm_from_er` / `confirm_manual` → `plan_active_merge`(hydra_load_templates UNWIND) → `merge_confirmed_then_sync`(MERGE 성공 후에만 `index_sync`) |
-| `review` / `review_cli` | `:PendingReview`·`loom.er_pending` 조회/승격/거절 최소 CLI (리뷰 UI 전). 저장소 혼용 금지 · promote=`confirm_manual` + clear-intent · reject=`loom.rejected` · JSON snapshot (`python -m pipeline.review_cli`) |
+| `review` / `review_cli` | `:PendingReview`·`loom.er_pending` 조회/승격/거절 최소 CLI (리뷰 UI 전). 저장소 혼용 금지 · promote=`confirm_manual` + clear-intent · reject=`loom.rejected` · JSON snapshot 또는 live `loom`(`--loom-dsn`, ER 보류만 — 결정 기록 후 다음 적재가 반영) (`python -m pipeline.review_cli`) |
 | `argo` | Stage1 K8s 오케스트레이션: controller Helm values(`server.enabled=false`·UI off) + Hydra/Puppy `WorkflowTemplate`/`CronWorkflow` (`run_id`·스텝 `retryStrategy`). 매니페스트 SoR=`deploy/k8s/argo/` |
 | `batch` | M4 파일럿 테넌트 Hydra **배치 1회**: compiler(pilot YAML + catalog) → pre-ER → embed/index → ER classify → `BatchObservation` 카운트. Active MERGE 없음. `build_oneshot_workflow` + `loom-pipeline` SA. 관측 확인: `summarize_batch_observation` / `verify_observation_run_ids` |
 
@@ -295,12 +295,18 @@ CREATE TABLE loom.er_pending (
 
 ### 수동 리뷰 CLI (`pipeline.review_cli`)
 
-스냅샷 JSON(테스트·오프라인)으로 큐를 다룬다. live Hydra/PG 드라이버는 후속.
+스냅샷 JSON(테스트·오프라인)으로 큐를 다룬다. ER 보류(`er_pending`)는 `--loom-dsn`(기본 env `LOOM_PG_DSN`)이면 live `loom`에서 조회·결정한다. live 결정은 **기록만** 하고 그래프는 다음 `hydra_load`가 반영한다(`loom.er_pending`에 전체 속성이 없으므로):
+
+- promote → `loom.nodes` Pending → Active, `run_id = review:<--review-id>`(수동 결정 표지 — 이후 인덱스 동기화의 Active 행과 구분), `er_pending` 행 삭제
+- reject → `loom.rejected`(이름·`id_keys`·충돌 상대 `matched_id`) 기록, `er_pending`·Pending `nodes` 행 삭제
+- `hydra_load --loom-dsn`은 적재 전 결정(`loom_pg.fetch_er_decisions`)을 읽어, ER이 보류로 보낼 개체 중 수동 Active는 `confirm_manual`로 적재하고 거절은 건너뛴다(엣지도 버림). 충돌 없이 풀리는 개체에는 결정을 쓰지 않는다. `:PendingReview`(Hydra)는 아직 스냅샷만.
 
 ```bash
 .venv/bin/python -m pipeline.review_cli list --snapshot @queue.json
 .venv/bin/python -m pipeline.review_cli promote --snapshot @queue.json --storage er_pending --id 'Person:x'
 .venv/bin/python -m pipeline.review_cli reject --snapshot @queue.json --storage pending_review --id '<fingerprint>' --reason manual_reject
+.venv/bin/python -m pipeline.review_cli list --loom-dsn "$LOOM_PG_DSN" --store-id hydra
+.venv/bin/python -m pipeline.review_cli promote --loom-dsn "$LOOM_PG_DSN" --store-id hydra --storage er_pending --id 'Organization:00365590' --review-id eric-1
 ```
 
 - `list` — Hydra pending + ER pending을 한 큐로(storage 필드 유지)
