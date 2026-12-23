@@ -121,6 +121,16 @@ def test_latin_acronym_reading_links_spelled_out_hangul_names() -> None:
     assert _ids(canonicalize_rows(rows, idx)[0]) == ["00231363", "01592447", "00903503", "kakao", "에스케이", "boa"]
 
 
+def test_corp_code_rows_get_master_identifiers_and_typed_bizr_ignores_prefix() -> None:
+    idx = OrgIdentityIndex.from_companies([{"corp_code": "00123028", "corp_name": "주식회사 보광", "jurir_no": "1812110000419", "bizr_no": "6058109450"}])
+    idx.add_known([("Organization", "N:290-80-03053", "메타엑스1호조합")])
+    out, _ = canonicalize_rows([_org("보광", "(주)보광"), _org("00123028", jurir_no="1111111111111"), _org("C:290-80-03053"), _org("C:999-80-00000")], idx)
+    fields = [r["fields"] for r in out]
+    assert (fields[0]["ext_id"], fields[0]["jurir_no"], fields[0]["bizr_no"]) == ("00123028", "1812110000419", "6058109450")
+    assert fields[1]["jurir_no"] == "1111111111111"
+    assert [f["ext_id"] for f in fields[2:]] == ["N:290-80-03053", "C:999-80-00000"]
+
+
 def test_birthless_person_takes_the_single_same_company_person_key() -> None:
     idx = _index()
     idx.add_known([

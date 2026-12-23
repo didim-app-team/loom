@@ -48,6 +48,8 @@ class OrgIdentityIndex:
         self._known_ids: set[str] = set()
         self._known_person: dict[tuple[str, str], set[str]] = defaultdict(set)
         self._readings: dict[int, dict[str, set[str]]] = {}
+        self.master_ids: dict[str, dict[str, str]] = {}
+        self._known_bizr: dict[str, set[str]] = defaultdict(set)
 
     def add_known(self, entities: Iterable[tuple[str, str, str | None]]) -> None:
         """Graph keys already loaded: identifier-keyed Organizations by name, birth-keyed Persons by (corp_code, name)."""
@@ -58,6 +60,9 @@ class OrgIdentityIndex:
                 if norm:
                     self._known_org[norm].add(ext_id)
                 self._known_ids.add(ext_id)
+                bizr = _digits(_TYPED_BIZR.fullmatch(ext_id))
+                if bizr:
+                    self._known_bizr[bizr].add(ext_id)
             elif label == "Person":
                 corp, _, rest = ext_id.partition(":")
                 person, _, birth = rest.rpartition(":")
@@ -80,11 +85,14 @@ class OrgIdentityIndex:
             if not _CORP_CODE.fullmatch(code):
                 continue
             idx.corp_codes.add(code)
+            ids = idx.master_ids.setdefault(code, {})
             if _JURIR.fullmatch(str(c.get("jurir_no") or "")):
                 idx._jurir[str(c["jurir_no"])].add(code)
+                ids["jurir_no"] = str(c["jurir_no"])
             bizr = _digits(_BIZR.fullmatch(str(c.get("bizr_no") or "")))
             if bizr:
                 idx._bizr[bizr].add(code)
+                ids["bizr_no"] = bizr
             for field in ("corp_name", "stock_name"):
                 name = normalize_org_name(str(c.get(field) or ""))
                 if name:
@@ -118,6 +126,10 @@ class OrgIdentityIndex:
                 return code, "unchanged" if code == ext_id else "resolved"
         if _CORP_CODE.fullmatch(ext_id) and ext_id in self.corp_codes:
             return ext_id, "unchanged"
+        same_bizr = self._known_bizr.get(_digits(_TYPED_BIZR.fullmatch(ext_id)) or "")
+        if same_bizr and len(same_bizr) == 1:
+            key = next(iter(same_bizr))
+            return key, "unchanged" if key == ext_id else "resolved"
         if _JURIR.fullmatch(ext_id) or _TYPED_BIZR.fullmatch(ext_id) or _CORP_CODE.fullmatch(ext_id):
             return ext_id, "unknown"
         norm = normalize_org_name(ext_id) or ""
@@ -163,6 +175,8 @@ def canonicalize_rows(
             stats[status] += 1
             cache[str(f["ext_id"])] = new
             f["ext_id"] = new
+            for prop, value in index.master_ids.get(new, {}).items():
+                f.setdefault(prop, value)
         elif f.get("type") == "Person" and f.get("ext_id"):
             new = index.resolve_person(str(f["ext_id"]))
             stats["person_resolved"] += new != f["ext_id"]

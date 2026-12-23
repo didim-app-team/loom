@@ -39,6 +39,7 @@ entities:
     extract_hints:
       aliases: [org, company, 법인, 회사]
       org_kind_values: [유가증권, 코스닥, 코넥스, 기타]   # org_kind = 시장구분 (corp_cls Y/K/N/E)
+      er_distinct_by: [jurir_no, bizr_no]   # 같은 이름이어도 법인·사업자번호가 다르면 다른 회사(ER 충돌 아님)
     search_hints: {filterable: [name, org_kind, stock_code, induty_code]}
 
   - name: Security

@@ -13083,6 +13083,10 @@
                 "법인",
                 "회사"
               ],
+              "er_distinct_by": [
+                "jurir_no",
+                "bizr_no"
+              ],
               "org_kind_values": [
                 "유가증권",
                 "코스닥",
