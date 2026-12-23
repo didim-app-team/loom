@@ -9,10 +9,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from compiler.compile import compile_artifacts
 from compiler.load import load_catalog, load_ontology
@@ -23,6 +24,7 @@ from pipeline.active import (
     plan_active_merge,
 )
 from pipeline.er import ActiveCandidate, resolve_entity
+from pipeline.er_pending import ErPendingRecord, make_er_pending
 from pipeline.hydra_client import (
     DEFAULT_BATCH_SIZE,
     MAX_HYDRA_BATCH_ITEMS,
@@ -35,6 +37,7 @@ from pipeline.hydra_path import load_ingest_jsonl, run_hydra_pre_er
 from pipeline.er_assist import ollama_chat
 from pipeline.ingest import IngestDocument
 from pipeline.llm_extract import TaskLlmExtractor
+from pipeline.loom_index import entity_stable_id
 from pipeline.paths import tenant_ontology_path, tenant_store_path
 from pipeline.types import BatchMeta, PendingReviewRecord, TaskExtractor
 
@@ -50,6 +53,7 @@ class HydraLoadResult:
     pending_count: int = 0
     pending: list[PendingReviewRecord] = field(default_factory=list)
     pending_written: int = 0
+    er_pending_written: int = 0
 
 
 def _candidates(
@@ -113,6 +117,7 @@ def run_hydra_load(
     pending_review_template: str | None = None,
     dry_run: bool = False,
     task_llm: TaskExtractor | None = None,
+    er_writer: Callable[[list[ErPendingRecord]], int] | None = None,
 ) -> HydraLoadResult:
     pre = run_hydra_pre_er(
         documents,
@@ -128,6 +133,7 @@ def run_hydra_load(
     candidates = _candidates(client, pre.ok_entities, schema=schema)
 
     confirmed = []
+    er_records = []
     for ent in pre.ok_entities:
         label = str(ent["type"])
         decision = resolve_entity(ent, candidates.get(label, []), schema=schema)
@@ -135,6 +141,18 @@ def run_hydra_load(
             confirmed.append(confirm_from_er(ent, decision=decision, schema=schema))
             continue
         props = dict(ent.get("properties") or {})
+        er_records.append(
+            make_er_pending(
+                reason=decision.reason or "identity_ambiguous",
+                label=label,
+                entity_id=entity_stable_id(label, props, schema=schema),
+                properties=props,
+                meta=meta,
+                source_id=str(ent.get("source_id") or ""),
+                candidate_scores=[{"matched_id": decision.matched_id, "outcome": decision.outcome, "score": decision.score}],
+                schema=schema,
+            )
+        )
         res.er_pending.append(
             {
                 "reason": decision.reason or "identity_ambiguous",
@@ -145,6 +163,9 @@ def run_hydra_load(
                 "score": decision.score,
             }
         )
+
+    if er_writer and er_records and not dry_run:
+        res.er_pending_written = er_writer(er_records)
 
     keys = {_key_tuple(str(c.entity["type"]), c.entity["properties"], schema) for c in confirmed}
     rels = []
@@ -197,6 +218,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--llm-model", default="", help="주어 고정 과업(fields._llm) 추출 모델 (없으면 과업 행 건너뜀)")
     p.add_argument("--llm-host", default=os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
+    p.add_argument("--loom-dsn", default=os.environ.get("LOOM_PG_DSN", ""), help="ER 보류 → Postgres loom.er_pending (없으면 로컬 er_pending.json만)")
     return p
 
 
@@ -216,16 +238,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         started_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         tenant_id=args.tenant_id,
     )
-    res = run_hydra_load(
-        load_ingest_jsonl(args.ingest),
-        schema=artifacts["extract_schema"],
-        meta=meta,
-        client=_make_client(args),
-        templates=templates.get("templates"),
-        pending_review_template=(templates.get("templates") or {}).get("pending_review"),
-        dry_run=args.dry_run,
-        task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
-    )
+    with ExitStack() as stack:
+        er_writer = None
+        if args.loom_dsn and not args.dry_run:
+            import psycopg
+
+            from pipeline.loom_pg import upsert_er_pending
+
+            conn = stack.enter_context(psycopg.connect(args.loom_dsn))
+            er_writer = lambda records: upsert_er_pending(conn, records)  # noqa: E731
+        res = run_hydra_load(
+            load_ingest_jsonl(args.ingest),
+            schema=artifacts["extract_schema"],
+            meta=meta,
+            client=_make_client(args),
+            templates=templates.get("templates"),
+            pending_review_template=(templates.get("templates") or {}).get("pending_review"),
+            dry_run=args.dry_run,
+            task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
+            er_writer=er_writer,
+        )
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     summary = {
@@ -237,6 +269,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "dropped_relationships": res.dropped_relationships,
         "pending_count": res.pending_count,
         "pending_written": res.pending_written,
+        "er_pending_written": res.er_pending_written,
     }
     (out / "hydra_load.json").write_text(json.dumps(summary, ensure_ascii=False) + "\n", encoding="utf-8")
     (out / "er_pending.json").write_text(json.dumps(res.er_pending, ensure_ascii=False) + "\n", encoding="utf-8")

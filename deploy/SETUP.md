@@ -39,6 +39,17 @@ bash deploy/k8s/base/smoke.sh
 
 호스트에서 보려면 `kubectl -n loom port-forward svc/hydradb 8443:8443` 등.
 
+## `loom.*` 테이블 (aura DB)
+
+pgvector는 `loom` 스키마에(슈퍼유저), 테이블은 스키마 소유자 `aura`로 만든다. 두 번 실행해도 안전(`IF NOT EXISTS`).
+
+```bash
+kubectl -n aura exec aura-pg-1 -c postgres -- psql -U postgres -d aura -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA loom'
+{ echo 'SET ROLE aura;'; .venv/bin/python -m pipeline.loom_pg ddl; } | kubectl -n aura exec -i aura-pg-1 -c postgres -- psql -U postgres -d aura -v ON_ERROR_STOP=1
+```
+
+호스트에서 ER 보류 쓰기(`hydra_load --loom-dsn`): `kubectl -n aura port-forward svc/aura-pg-rw 5433:5432` 후 `LOOM_PG_DSN`에 `aura-pg-app` 시크릿의 접속 정보(호스트만 `localhost:5433`)를 넣는다.
+
 ## 정리
 
 ```bash

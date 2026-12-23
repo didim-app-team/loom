@@ -134,6 +134,15 @@ def test_same_name_different_id_keys_goes_to_er_pending_and_drops_edges() -> Non
     assert res.er_pending[0]["reason"] == "identity_ambiguous"
     assert res.written == {"entities": 1, "relationships": 0}
     assert res.dropped_relationships == 1
+    got: list[Any] = []
+    written = run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=client, er_writer=lambda recs: got.extend(recs) or len(recs))
+    assert written.er_pending_written == 1
+    assert [(r.id, r.label, r.source_id, r.candidate_scores) for r in got] == [
+        ("Person:p1", "Person", "s1", [{"matched_id": "Person:other", "outcome": "hard_conflict", "score": None}])
+    ]
+    assert got[0].write_intent["nodes_upsert"]["row"]["id_keys"] == {"ext_id": "p1"}
+    run_hydra_load(DOCS, schema=_schema(), meta=_meta(), client=client, er_writer=lambda recs: got.extend(recs) or len(recs), dry_run=True)
+    assert len(got) == 1
 
 
 def test_empty_input_writes_nothing() -> None:

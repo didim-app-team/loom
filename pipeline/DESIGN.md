@@ -158,7 +158,9 @@ flowchart TD
 - `apply_index_sync` — writer 성공분만 cursor 전진; 부분 실패 시 `failed_at_id` + 성공 watermark 유지
 - `replay_index_sync` — 같은 입력·cursor로 잔여만 재적용 (완료 후 noop)
 
-### `loom.*` DDL 초안
+### `loom.*` DDL
+
+정본 = `pipeline.loom_pg.LOOM_DDL`(`IF NOT EXISTS`, 아래와 같은 모양). pgvector는 앱 스키마를 건드리지 않도록 `loom` 스키마에 설치(`CREATE EXTENSION vector WITH SCHEMA loom`, 슈퍼유저)하고 열 타입은 `loom.halfvec(768)`. 적용 절차는 [deploy/SETUP.md](../deploy/SETUP.md).
 
 임베딩: Ollama `embeddinggemma-2:270m-mxfp8-text`, 차원 **768** (`embed_model_key`에 모델명 기록). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
 
@@ -274,8 +276,9 @@ CREATE TABLE loom.er_pending (
 | `pending` | fingerprint + `:PendingReview` write-intent (`hydra_load_templates.pending_review`) — 스키마/`validation`만 |
 | `storage_route` | `pending_review_policy` → `pending_review` \| `er_pending`; 혼용 시 `StorageMixError` |
 | `er_pending` | `identity_ambiguous` → Postgres `loom.nodes`(Pending) + `loom.er_pending` upsert intent (Cypher 없음) |
+| `loom_pg` | `loom.*` DDL 정본(`LOOM_DDL`, `python -m pipeline.loom_pg ddl`) · `upsert_er_pending(conn, records)` — `loom.nodes`는 Pending 행만 갱신(Active 강등 없음), `loom.er_pending`은 그 노드가 Pending일 때만 |
 | `rejected` | 낮은 밴드/`low_similarity` → Postgres `loom.rejected` insert intent (Cypher·`loom.nodes` 없음) |
-| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`, `--llm-model`이면 LLM 과업 추출), 산출 `hydra_load.json`·`er_pending.json`·`pending_review.jsonl`(로컬 사본). `--dry-run`이 아니면 `pending_review`(스키마·검증·`evidence_review`)를 Hydra `:PendingReview`에 MERGE(`hydra_client.apply_pending_review`, fingerprint 기준 멱등) |
+| `hydra_load` | 소스 무관 Hydra 적재: ingest → `run_hydra_pre_er` → ER(같은 라벨·이름 후보를 Hydra에서 조회, `resolve_entity`) → 확정분 `plan_active_merge` → `apply_plan`. id_keys 일치는 물리 id 동일이라 MERGE가 곧 병합, 이름 같고 id_keys 다르면 `identity_ambiguous`로 `er_pending.json`에 기록하고 적재·의존 엣지 제외. 임베딩 밴드는 후보 임베딩 없이는 동작하지 않음(후속). CLI `python -m pipeline.hydra_load` (`--dry-run`, `HYDRA_URL`, `HYDRA_AUTH_TOKEN`, `--llm-model`이면 LLM 과업 추출), 산출 `hydra_load.json`·`er_pending.json`·`pending_review.jsonl`(로컬 사본). `--dry-run`이 아니면 `pending_review`(스키마·검증·`evidence_review`)를 Hydra `:PendingReview`에 MERGE(`hydra_client.apply_pending_review`, fingerprint 기준 멱등), `--loom-dsn`(기본 env `LOOM_PG_DSN`)이 있으면 ER 보류를 `make_er_pending`(id = `Label:id_keys`, `candidate_scores` = 충돌 노드·판정)으로 `loom_pg.upsert_er_pending` |
 | `hydra_path.run_hydra_pre_er` | ingest→extract→normalize + 선택 `er_pending_inputs` (ER·Active MERGE 없음) |
 | `embed` | `EMBED_MODEL_KEY` / `EMBED_DIM=768` · `Embedder` 포트 · `embed_text` 차원 검증 (실 Ollama는 후속) |
 | `loom_index` | 노드 텍스트 + 1홉 관계 텍스트 → `context_text` → 임베딩 → `loom.nodes` upsert intent (`storage=loom_index`); `collect_reembed_ids` / `reembed_affected_entities` (이웃 1홉 변경 시 대상만) |
