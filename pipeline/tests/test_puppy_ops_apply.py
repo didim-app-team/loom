@@ -161,6 +161,34 @@ def test_apply_sql_dsn_handles_psql_copy_stdin_and_query_sql_dsn_booleans(
     assert query_sql_dsn("SELECT 1", "postgresql://u:p@h/db") == ["t", "f", "00126380"]
 
 
+def test_exec_sql_chunk_keeps_semicolons_inside_quotes_and_comments() -> None:
+    from pipeline.opendart.pg import _exec_sql_chunk
+
+    executed: list[str] = []
+
+    class _Conn:
+        def execute(self, stmt: str) -> None:
+            executed.append(stmt)
+
+    chunk = (
+        "BEGIN;\n"
+        "-- note; not a statement\n"
+        "INSERT INTO dart.corp_master (corp_code, corp_eng_name) VALUES "
+        "('00299862', 'Ansung Dyeing Co.; Ltd'), ('00000001', 'O''Brien; Inc');\n"
+        'SELECT 1 AS "a;b";\n'
+        "COMMIT;\n"
+    )
+    _exec_sql_chunk(_Conn(), chunk)
+    assert executed == [
+        "BEGIN",
+        "-- note; not a statement\n"
+        "INSERT INTO dart.corp_master (corp_code, corp_eng_name) VALUES "
+        "('00299862', 'Ansung Dyeing Co.; Ltd'), ('00000001', 'O''Brien; Inc')",
+        'SELECT 1 AS "a;b"',
+        "COMMIT",
+    ]
+
+
 def test_puppy_collector_clis_accept_in_cluster_apply_and_argo_flags(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
