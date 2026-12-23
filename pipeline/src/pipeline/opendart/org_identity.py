@@ -21,6 +21,17 @@ _JURIR = re.compile(r"^\d{13}$")
 _TYPED_BIZR = re.compile(r"^[A-Z]:(\d{3})-?(\d{2})-?(\d{5})$")
 _BIZR = re.compile(r"^(\d{3})-?(\d{2})-?(\d{5})$")
 _BIRTHLESS_PERSON = re.compile(r"^(\d{8}):(.+):$")
+_HANGUL = re.compile(r"[가-힣]")
+_LATIN_RUN = re.compile(r"(?<![a-z])[a-z]{1,4}(?![a-z])")
+_LETTER_NAMES = dict(zip(
+    "abcdefghijklmnopqrstuvwxyz",
+    "에이 비 씨 디 이 에프 지 에이치 아이 제이 케이 엘 엠 엔 오 피 큐 알 에스 티 유 브이 더블유 엑스 와이 제트".split(),
+))
+
+
+def latin_reading(norm: str) -> str:
+    """Spell 1–4 letter Latin runs of a normalized name as Korean letter names (``sk온`` → ``에스케이온``)."""
+    return _LATIN_RUN.sub(lambda m: "".join(_LETTER_NAMES[c] for c in m.group()), norm)
 
 
 def _digits(match: re.Match[str] | None) -> str | None:
@@ -36,9 +47,11 @@ class OrgIdentityIndex:
         self._known_org: dict[str, set[str]] = defaultdict(set)
         self._known_ids: set[str] = set()
         self._known_person: dict[tuple[str, str], set[str]] = defaultdict(set)
+        self._readings: dict[int, dict[str, set[str]]] = {}
 
     def add_known(self, entities: Iterable[tuple[str, str, str | None]]) -> None:
         """Graph keys already loaded: identifier-keyed Organizations by name, birth-keyed Persons by (corp_code, name)."""
+        self._readings.clear()
         for label, ext_id, name in entities:
             if label == "Organization" and (_CORP_CODE.fullmatch(ext_id) or _JURIR.fullmatch(ext_id) or _TYPED_BIZR.fullmatch(ext_id)):
                 norm = normalize_org_name(str(name or ""))
@@ -107,16 +120,33 @@ class OrgIdentityIndex:
             return ext_id, "unchanged"
         if _JURIR.fullmatch(ext_id) or _TYPED_BIZR.fullmatch(ext_id) or _CORP_CODE.fullmatch(ext_id):
             return ext_id, "unknown"
-        by_name = self._name.get(normalize_org_name(ext_id) or "")
+        norm = normalize_org_name(ext_id) or ""
+        found = self._resolve_name(ext_id, norm, self._name, self._known_org)
+        if found[1] == "unknown" and _HANGUL.search(norm):
+            found = self._resolve_name(ext_id, latin_reading(norm), self._reading(self._name), self._reading(self._known_org))
+        return found
+
+    def _resolve_name(
+        self, ext_id: str, key: str, names: Mapping[str, set[str]], known_names: Mapping[str, set[str]]
+    ) -> tuple[str, str]:
+        by_name = names.get(key)
         if by_name:
             in_graph = by_name & self._known_ids
             if len(by_name) == 1 or len(in_graph) == 1:
                 return next(iter(by_name if len(by_name) == 1 else in_graph)), "resolved"
             return ext_id, "ambiguous"
-        known = self._known_org.get(normalize_org_name(ext_id) or "")
+        known = known_names.get(key)
         if known:
             return (next(iter(known)), "resolved") if len(known) == 1 else (ext_id, "ambiguous")
         return ext_id, "unknown"
+
+    def _reading(self, names: dict[str, set[str]]) -> dict[str, set[str]]:
+        if id(names) not in self._readings:
+            index: dict[str, set[str]] = defaultdict(set)
+            for name, codes in names.items():
+                index[latin_reading(name)] |= codes
+            self._readings[id(names)] = index
+        return self._readings[id(names)]
 
 
 def canonicalize_rows(

@@ -109,6 +109,18 @@ def test_ambiguous_master_name_takes_the_single_corp_code_already_in_graph() -> 
     assert _ids(canonicalize_rows([_org("가나")], both)[0]) == ["가나"]
 
 
+def test_latin_acronym_reading_links_spelled_out_hangul_names() -> None:
+    idx = OrgIdentityIndex.from_companies([
+        {"corp_code": "00231363", "corp_name": "LG유플러스"},
+        {"corp_code": "01592447", "corp_name": "에스케이온㈜"},
+        {"corp_code": "00300001", "corp_name": "카카오"},
+        {"corp_code": "01251416", "corp_name": "(주)비오에이"},
+    ])
+    idx.add_known([("Organization", "00903503", "GS에너지(주)")])
+    rows = [_org("엘지유플러스"), _org("sk온"), _org("지에스에너지"), _org("kakao"), _org("에스케이"), _org("boa")]
+    assert _ids(canonicalize_rows(rows, idx)[0]) == ["00231363", "01592447", "00903503", "kakao", "에스케이", "boa"]
+
+
 def test_birthless_person_takes_the_single_same_company_person_key() -> None:
     idx = _index()
     idx.add_known([
