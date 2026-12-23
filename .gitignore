@@ -20,3 +20,12 @@ htmlcov/
 data/*
 !data/README.md
 
+
+# OS / editor
+.DS_Store
+**/.DS_Store
+Thumbs.db
+Desktop.ini
+.AppleDouble
+.LSOverride
+._*
