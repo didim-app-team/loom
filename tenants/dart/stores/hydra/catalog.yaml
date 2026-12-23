@@ -1129,14 +1129,19 @@ mappings:
     "대표이사(대표집행임원)변경(안내공시)": *i001_ceo
     # 거래소 HTML(I001) 메자닌: 값이 회차별 표 행이라 `tables`. 행 = 이벤트(키 = 서식명|보고 회사|회차|날짜) + 주체.
     # 조정 가액은 원/주라 amount가 아니라 이름에 남긴다. 청구금액은 칸 끝 `원` 단위(ARCHITECTURE §4 amount_unit)
-    "전환가액의조정":
-      title: 전환가액의조정
+    # 형제 서식(신주인수권·교환·전환주식)은 열 이름만 달라 대체 목록으로 공유. 전환주식은 회차 대신 발행일이 종목 식별
+    "전환가액의조정": &i001_price_adjust
+      title: 전환가액·행사가액·교환가액 조정
       labels:
         CA_DT: 조정가액 적용일
+        CA_ISSUE: 발행일
       tables:
-        - header: [회차, 상장여부, 조정전 전환가액 (원)]
-          columns: {CA_NO: 회차, CA_OLD: 조정전 전환가액 (원), CA_NEW: 조정후 전환가액 (원)}
-          until: [전환가능주식수 변동]
+        - header: [상장여부]
+          columns:
+            CA_NO: 회차
+            CA_OLD: [조정전 전환가액 (원), 조정전 행사가액 (원), 조정전 교환가액 (원)]
+            CA_NEW: [조정후 전환가액 (원), 조정후 행사가액 (원), 조정후 교환가액 (원)]
+          until: [전환가능주식수 변동, 행사가능주식수 변동, 교환가능주식수 변동]
       emit:
         - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
         - as: filing
@@ -1148,21 +1153,29 @@ mappings:
             is_correction: "${doc.is_correction}"
         - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
         - as: event
-          each: CA_NO
+          each: CA_NEW
           entity: CorporateEvent
           set:
-            ext_id: "전환가액의조정|${norm.doc.corp_name}|${norm.CA_NO}|${date.CA_DT}"
-            name: "제${val.CA_NO}회 전환가액 ${val.CA_OLD}→${val.CA_NEW}원"
-            kind: 전환가액의조정
+            ext_id: "${doc.form_name}|${norm.doc.corp_name}|${norm.CA_NO|norm.CA_ISSUE}|${date.CA_DT}"
+            name: "${doc.form_name}(${val.CA_NO|val.CA_ISSUE}) ${val.CA_OLD}→${val.CA_NEW}원"
+            kind: "${doc.form_name}"
             event_date: "${date.CA_DT}"
-        - {each: CA_NO, relationship: DISCLOSES, from: filing, to: event}
-        - {each: CA_NO, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
-    "전환청구권행사":
-      title: 전환청구권행사
+        - {each: CA_NEW, relationship: DISCLOSES, from: filing, to: event}
+        - {each: CA_NEW, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+    "신주인수권행사가액의조정": *i001_price_adjust
+    "교환가액의조정": *i001_price_adjust
+    "전환주식의전환가액조정": *i001_price_adjust
+    "전환청구권행사": &i001_claim
+      title: 전환·교환청구권 행사
       tables:
-        - header: [청구일자, 사채의 명칭, 청구금액]
-          columns: {CC_DT: 청구일자, CC_NO: "사채의 명칭#1", CC_AMT: 청구금액, CC_PRICE: 전환가액, CC_SHARES: 발행한 주식수}
-          skip: [회차]
+        - header: [청구일자]
+          columns:
+            CC_DT: 청구일자
+            CC_NO: ["사채의 명칭#1", "사채의 종류#1", "전환주식의 종류#1"]
+            CC_AMT: 청구금액
+            CC_PRICE: [전환가액, 교환가액]
+            CC_SHARES: [발행한 주식수, 교환 주식수, 전환주식수(주)]
+          skip: [회차, 발행일]
           until: [발행당시 사채의 권면(전자등록)총액(통화단위)]
           amount_unit: {columns: [CC_AMT], units: {원: 1}}
       emit:
@@ -1179,13 +1192,15 @@ mappings:
           each: CC_DT
           entity: CorporateEvent
           set:
-            ext_id: "전환청구권행사|${norm.doc.corp_name}|${norm.CC_NO}|${date.CC_DT}"
-            name: "제${val.CC_NO}회 전환청구 ${val.CC_SHARES}주(전환가액 ${val.CC_PRICE}원)"
-            kind: 전환청구권행사
+            ext_id: "${doc.form_name}|${norm.doc.corp_name}|${norm.CC_NO}|${date.CC_DT}"
+            name: "${doc.form_name}(${val.CC_NO}) ${val.CC_SHARES}주(가액 ${val.CC_PRICE}원)"
+            kind: "${doc.form_name}"
             event_date: "${date.CC_DT}"
             amount: "${val.CC_AMT}"
         - {each: CC_DT, relationship: DISCLOSES, from: filing, to: event}
         - {each: CC_DT, relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 주체}}
+    "교환청구권행사": *i001_claim
+    "전환주식의전환청구권행사": *i001_claim
     "12020":    # 독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고 (E005). 선임 표=ELC_*, 해임·퇴임 표=DSM_*
       title: 독립이사 선임·해임·중도퇴임
       emit:

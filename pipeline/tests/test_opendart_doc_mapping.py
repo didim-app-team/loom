@@ -1394,10 +1394,33 @@ def test_html_conversion_price_adjustment_per_series(artifacts: Mapping[str, Any
     fields = _xforms_table_fields(artifacts, "전환가액의조정", body)
     ev13, ev14 = "전환가액의조정|예시전자|13|20261214", "전환가액의조정|예시전자|14|20261214"
     assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
-        {"type": "CorporateEvent", "ext_id": ev13, "name": "제13회 전환가액 3,904→2,733원", "kind": "전환가액의조정", "event_date": "20261214"},
-        {"type": "CorporateEvent", "ext_id": ev14, "name": "제14회 전환가액 1,000→3,500원", "kind": "전환가액의조정", "event_date": "20261214"},
+        {"type": "CorporateEvent", "ext_id": ev13, "name": "전환가액의조정(13) 3,904→2,733원", "kind": "전환가액의조정", "event_date": "20261214"},
+        {"type": "CorporateEvent", "ext_id": ev14, "name": "전환가액의조정(14) 1,000→3,500원", "kind": "전환가액의조정", "event_date": "20261214"},
     ]
     assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", ev13, {"role": "주체"}), ("00100000", ev14, {"role": "주체"})]
+
+
+def test_html_sibling_price_adjustments_share_the_mapping(artifacts: Mapping[str, Any]) -> None:
+    bw = (
+        '<tr><td rowspan="2">1. 조정에 관한 사항</td><td>회차</td><td>상장여부</td><td>조정전 행사가액 (원)</td><td>조정후 행사가액 (원)</td></tr>'
+        "<tr><td>8</td><td>비상장</td><td>10,547</td><td>8,965</td></tr>"
+        '<tr><td rowspan="2">2. 행사가능주식수 변동</td><td>회차</td><td>조정전 행사가능 주식수(주)</td></tr>'
+        "<tr><td>8</td><td>2,085,901</td></tr>"
+        "<tr><td>5. 조정가액 적용일</td><td>2026-12-14</td></tr>"
+    )
+    events = [f for f in _xforms_table_fields(artifacts, "신주인수권행사가액의조정", bw) if f.get("type") == "CorporateEvent"]
+    assert events == [{"type": "CorporateEvent", "ext_id": "신주인수권행사가액의조정|예시전자|8|20261214", "name": "신주인수권행사가액의조정(8) 10,547→8,965원", "kind": "신주인수권행사가액의조정", "event_date": "20261214"}]
+    preferred = (
+        '<tr><td colspan="2">1. 전환주식의 종류</td><td>발행일</td><td>2026-03-17</td><td>종류</td><td>전환우선주</td></tr>'
+        '<tr><td rowspan="2" colspan="2">2. 조정에 관한 사항</td><td colspan="2">상장여부</td><td>조정전 전환가액(원)</td><td>조정후 전환가액(원)</td></tr>'
+        '<tr><td colspan="2">비상장</td><td>91,077</td><td>63,800</td></tr>'
+        '<tr><td rowspan="2" colspan="2">3. 전환가능주식수 변동</td><td>신고일 현재 전환주식수(주)</td></tr>'
+        "<tr><td>579,150</td></tr>"
+        '<tr><td colspan="2">6. 조정가액 적용일</td><td>2026-10-19</td></tr>'
+    )
+    events = [f for f in _xforms_table_fields(artifacts, "전환주식의전환가액조정", preferred) if f.get("type") == "CorporateEvent"]
+    assert events == [{"type": "CorporateEvent", "ext_id": "전환주식의전환가액조정|예시전자|20260317|20261019", "name": "전환주식의전환가액조정(2026-03-17) 91,077→63,800원", "kind": "전환주식의전환가액조정", "event_date": "20261019"}]
+    assert "교환가액의조정" in artifacts["document_mappings"]["documents"]
 
 
 def test_html_conversion_claim_per_claim_row(artifacts: Mapping[str, Any]) -> None:
@@ -1412,6 +1435,23 @@ def test_html_conversion_claim_per_claim_row(artifacts: Mapping[str, Any]) -> No
     fields = _xforms_table_fields(artifacts, "전환청구권행사", body)
     event_id = "전환청구권행사|예시전자|11|20261012"
     assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
-        {"type": "CorporateEvent", "ext_id": event_id, "name": "제11회 전환청구 696,125주(전환가액 3,304원)", "kind": "전환청구권행사", "event_date": "20261012", "amount": 2300000000.0}
+        {"type": "CorporateEvent", "ext_id": event_id, "name": "전환청구권행사(11) 696,125주(가액 3,304원)", "kind": "전환청구권행사", "event_date": "20261012", "amount": 2300000000.0}
     ]
     assert _edge(fields, "ORG_PARTICIPATES_IN") == [("00100000", event_id, {"role": "주체"})]
+
+
+def test_html_sibling_claims_share_the_mapping(artifacts: Mapping[str, Any]) -> None:
+    eb = (
+        '<tr><td rowspan="2">청구일자</td><td colspan="2">사채의 종류</td><td rowspan="2">청구금액</td><td rowspan="2">교환가액</td><td rowspan="2">교환 주식수</td></tr>'
+        "<tr><td>회차</td><td>종류</td></tr>"
+        "<tr><td>2026-05-29</td><td>16</td><td>무기명식 무보증 사모 교환사채</td><td>350,000,000</td><td>9,182</td><td>38,118</td></tr>"
+    )
+    events = [f for f in _xforms_table_fields(artifacts, "교환청구권행사", eb) if f.get("type") == "CorporateEvent"]
+    assert events == [{"type": "CorporateEvent", "ext_id": "교환청구권행사|예시전자|16|20260529", "name": "교환청구권행사(16) 38,118주(가액 9,182원)", "kind": "교환청구권행사", "event_date": "20260529"}]
+    preferred = (
+        '<tr><td rowspan="2">청구일자</td><td colspan="2">전환주식의 종류</td><td rowspan="2">청구주식수</td><td rowspan="2">전환가액</td><td rowspan="2">전환주식수(주)</td></tr>'
+        "<tr><td>발행일</td><td>종류</td></tr>"
+        "<tr><td>2026-05-29</td><td>2025-03-27</td><td>의결권부 전환우선주</td><td>29,232</td><td>12,458</td><td>32,107</td></tr>"
+    )
+    events = [f for f in _xforms_table_fields(artifacts, "전환주식의전환청구권행사", preferred) if f.get("type") == "CorporateEvent"]
+    assert events == [{"type": "CorporateEvent", "ext_id": "전환주식의전환청구권행사|예시전자|20250327|20260529", "name": "전환주식의전환청구권행사(2025-03-27) 32,107주(가액 12,458원)", "kind": "전환주식의전환청구권행사", "event_date": "20260529"}]
