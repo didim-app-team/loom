@@ -160,7 +160,7 @@ flowchart TD
 
 ### `loom.*` DDL
 
-정본 = `pipeline.loom_pg.LOOM_DDL`(`IF NOT EXISTS`, 아래와 같은 모양). pgvector는 앱 스키마를 건드리지 않도록 `loom` 스키마에 설치(`CREATE EXTENSION vector WITH SCHEMA loom`, 슈퍼유저)하고 열 타입은 `loom.halfvec(768)`. 적용 절차는 [deploy/SETUP.md](../deploy/SETUP.md).
+정본 = `pipeline.loom_pg.LOOM_DDL`(`IF NOT EXISTS`, 아래와 같은 모양). pgvector는 DB 공용 확장으로 `public` 스키마에 둔다(슈퍼유저 설치, 기존 `loom` 설치본은 `ALTER EXTENSION vector SET SCHEMA public`). 앱은 `search_path`에 기대지 않도록 타입·연산자를 `public.halfvec(768)`·`OPERATOR(public.<=>)`로 명시한다. 적용 절차는 [deploy/SETUP.md](../deploy/SETUP.md).
 
 임베딩: Ollama `embeddinggemma-2:270m-mxfp8-text`, 차원 **768** (`embed_model_key`에 모델명 기록). MCP `search_entities`의 `loom` 경로는 기본 `status='Active'`.
 

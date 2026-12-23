@@ -465,7 +465,7 @@ class HydraLoomClient:
                 sql = (
                     "SELECT id, label, id_keys, name, "
                     "GREATEST("
-                    "  COALESCE(1 - (embedding OPERATOR(loom.<=>) %s::loom.halfvec), 0.0), "
+                    "  COALESCE(1 - (embedding OPERATOR(public.<=>) %s::public.halfvec), 0.0), "
                     "  CASE WHEN lower(COALESCE(name, '')) = lower(%s) THEN 1.0 "
                     "       WHEN COALESCE(name, '') ILIKE %s THEN 0.85 ELSE 0.0 END"
                     ") AS score "

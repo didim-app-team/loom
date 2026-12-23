@@ -41,10 +41,10 @@ bash deploy/k8s/base/smoke.sh
 
 ## `loom.*` 테이블 (aura DB)
 
-pgvector는 `loom` 스키마에(슈퍼유저), 테이블은 스키마 소유자 `aura`로 만든다. 두 번 실행해도 안전(`IF NOT EXISTS`).
+pgvector는 `public` 스키마에(슈퍼유저), 테이블은 스키마 소유자 `aura`로 만든다. 두 번 실행해도 안전(`IF NOT EXISTS`). 예전에 `loom`에 설치했다면 `ALTER EXTENSION vector SET SCHEMA public`으로 옮긴다(기존 열은 그대로 따라감).
 
 ```bash
-kubectl -n aura exec aura-pg-1 -c postgres -- psql -U postgres -d aura -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA loom'
+kubectl -n aura exec aura-pg-1 -c postgres -- psql -U postgres -d aura -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public'
 { echo 'SET ROLE aura;'; .venv/bin/python -m pipeline.loom_pg ddl; } | kubectl -n aura exec -i aura-pg-1 -c postgres -- psql -U postgres -d aura -v ON_ERROR_STOP=1
 ```
 

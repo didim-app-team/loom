@@ -264,7 +264,8 @@ def test_hydra_loom_client_supports_name_and_vector_queries() -> None:
     )
     assert len(conn.calls) == 1
     sql, _ = conn.calls[0]
-    assert "loom.nodes" in sql and "halfvec" in sql and "OPERATOR(loom.<=>)" in sql
+    assert "loom.nodes" in sql and "halfvec" in sql and "OPERATOR(public.<=>)" in sql
+    assert "::public.halfvec" in sql
     assert hits == [
         SearchEntityHit(
             id="Organization:00126380",

@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS loom.nodes (
   id_keys          jsonb       NOT NULL,
   name             text,
   status           text        NOT NULL CHECK (status IN ('Active', 'Pending')),
-  embedding        loom.halfvec(768),
+  embedding        public.halfvec(768),
   embed_model_key  text,
   context_text     text,
   source_version   text,
@@ -180,7 +180,7 @@ INSERT INTO loom.nodes (
 )
 VALUES (
   %s, %s, %s, %s::jsonb, %s, 'Active',
-  %s::loom.halfvec(768), %s, %s,
+  %s::public.halfvec(768), %s, %s,
   %s, %s, %s, %s
 )
 ON CONFLICT (store_id, id) DO UPDATE SET

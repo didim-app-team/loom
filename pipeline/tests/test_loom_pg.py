@@ -48,9 +48,9 @@ class _Conn:
 def test_ddl_creates_loom_tables_idempotently_with_schema_qualified_halfvec() -> None:
     for table in ("loom.nodes", "loom.rejected", "loom.er_pending"):
         assert f"CREATE TABLE IF NOT EXISTS {table} (" in LOOM_DDL
-    assert "loom.halfvec(768)" in LOOM_DDL
+    assert "public.halfvec(768)" in LOOM_DDL
+    assert "loom.halfvec" not in LOOM_DDL
     assert "CREATE EXTENSION" not in LOOM_DDL
-    assert "public." not in LOOM_DDL
 
 
 def test_upsert_er_pending_writes_pending_node_then_review_row() -> None:

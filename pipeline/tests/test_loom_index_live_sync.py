@@ -96,7 +96,7 @@ def test_upsert_active_index_clears_er_pending_and_preserves_review_run_id() -> 
     sql_joined = "\n".join(s for s, _ in executed)
     assert "DELETE FROM loom.er_pending" in sql_joined
     assert "INSERT INTO loom.nodes" in sql_joined
-    assert "::loom.halfvec(768)" in sql_joined
+    assert "::public.halfvec(768)" in sql_joined
     assert "LIKE 'review:%%'" in sql_joined
 
     indexed = fetch_indexed_active_ids(conn, "hydra")
