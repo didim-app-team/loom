@@ -60,7 +60,7 @@ spec:
           - name: backend
             value: '{{workflow.parameters.backend}}'
         dependencies:
-        - corp-master
+        - stake-filings
       - name: stake-filings
         template: stake-filings
         arguments:
@@ -78,7 +78,7 @@ spec:
           - name: backend
             value: '{{workflow.parameters.backend}}'
         dependencies:
-        - corp-master
+        - fnltt-bulk
       - name: fnltt-bulk
         template: fnltt-bulk
         arguments:
@@ -115,8 +115,6 @@ spec:
             value: '{{workflow.parameters.backend}}'
         dependencies:
         - corp-profile
-        - stake-filings
-        - fnltt-bulk
       - name: load-source
         template: load-source
         arguments:
@@ -237,6 +235,8 @@ spec:
       - '{{inputs.parameters.backend}}'
       - --corp-profile
       - --apply
+      - --workers
+      - '1'
       - --dump-dir
       - /work/opendart/company
       volumeMounts:

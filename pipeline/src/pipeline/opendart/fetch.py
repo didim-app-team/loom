@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence, TypeVar
 
 from pipeline.fetch_source import FetchSourceError, HttpJsonGetter
 from pipeline.opendart.keys import organization_ext_id, person_ext_id
@@ -16,9 +18,40 @@ OPENDART_BASE = "https://opendart.fss.or.kr/api"
 _EMPTY_STATUS = "013"
 _OK_STATUS = "000"
 
+# OpenDART는 호출이 몰리면 응답 없이 연결을 끊는다. 대기 5·10·20·40s.
+RETRY_ATTEMPTS = 5
+RETRY_BASE_DELAY_SEC = 5.0
+TRANSIENT_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
+
+T = TypeVar("T")
+
+
+def with_backoff(
+    call: Callable[[], T],
+    *,
+    attempts: int = RETRY_ATTEMPTS,
+    base_delay: float = RETRY_BASE_DELAY_SEC,
+    sleep: Callable[[float], None] = time.sleep,
+) -> T:
+    """끊김·타임아웃·5xx·429만 재시도. 다른 HTTP 오류와 마지막 실패는 그대로 올린다."""
+    for attempt in range(attempts):
+        try:
+            return call()
+        except urllib.error.HTTPError as exc:
+            if (exc.code < 500 and exc.code != 429) or attempt == attempts - 1:
+                raise
+        except TRANSIENT_ERRORS:
+            if attempt == attempts - 1:
+                raise
+        sleep(base_delay * 2**attempt)
+    raise AssertionError("unreachable")
+
 
 class UrllibJsonGetter:
     """GET JSON from Open DART. Failures are often HTTP 200 + ``status``."""
+
+    def __init__(self, *, sleep: Callable[[float], None] = time.sleep) -> None:
+        self._sleep = sleep
 
     def get_json(self, url: str, params: Mapping[str, str]) -> dict[str, Any]:
         query = urllib.parse.urlencode(dict(params))
@@ -26,11 +59,15 @@ class UrllibJsonGetter:
             f"{url}?{query}",
             headers={"User-Agent": "loom-pipeline"},
         )
-        try:
+
+        def read() -> bytes:
             with urllib.request.urlopen(req, timeout=30) as resp:
-                body = resp.read()
-        except urllib.error.URLError as exc:
-            raise FetchSourceError(f"opendart request failed: {exc.reason}") from exc
+                return resp.read()
+
+        try:
+            body = with_backoff(read, sleep=self._sleep)
+        except TRANSIENT_ERRORS as exc:
+            raise FetchSourceError(f"opendart request failed: {getattr(exc, 'reason', exc)}") from exc
         try:
             payload = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:

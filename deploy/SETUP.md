@@ -68,7 +68,7 @@ bash deploy/k8s/argo/install-controller.sh
 ```
 
 - Hydra CronWorkflow → `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify → active-merge, `ontology_version: 0.4.1`)
-- Puppy CronWorkflow → `loom-puppy-stage1` (corp-master → corp-profile·stake-filings·fnltt-bulk → graph-views → load-source → deploy-schema, `ontology_version: 0.4.1`)
+- Puppy CronWorkflow → `loom-puppy-stage1` (corp-master → fnltt-bulk → stake-filings → corp-profile 직렬 → graph-views → load-source → deploy-schema, `ontology_version: 0.4.1`)
 - Puppy 원천 영속성: `puppy-postgres`는 `puppy-postgres-data` PVC(40Gi, `PGDATA=/var/lib/postgresql/data/pgdata`)를 사용한다. 기존 `emptyDir` 기동 파드를 교체할 때는 먼저 `pg_dump` 백업 후 적용한다.
 - 내구성: 스텝 `retryStrategy` + 파라미터 `run_id` (idempotent MERGE)
 - UI 없음 — `kubectl -n loom get wf,cwf,wftmpl` / `argo` CLI

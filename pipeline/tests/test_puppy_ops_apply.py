@@ -65,14 +65,6 @@ def test_argo_templates_and_crons_align_to_dart_ssot_ontology_version_and_puppy_
         "deploy-schema",
     ):
         assert step in dag_tasks, f"missing puppy DAG task {step}"
-    assert dag_tasks["corp-profile"]["dependencies"] == ["corp-master"]
-    assert dag_tasks["stake-filings"]["dependencies"] == ["corp-master"]
-    assert dag_tasks["fnltt-bulk"]["dependencies"] == ["corp-master"]
-    assert set(dag_tasks["graph-views"]["dependencies"]) == {
-        "corp-profile",
-        "stake-filings",
-        "fnltt-bulk",
-    }
     assert dag_tasks["load-source"]["dependencies"] == ["graph-views"]
     assert dag_tasks["deploy-schema"]["dependencies"] == ["load-source"]
 
@@ -87,6 +79,31 @@ def test_argo_templates_and_crons_align_to_dart_ssot_ontology_version_and_puppy_
                 for x in doc["spec"]["workflowSpec"]["arguments"]["parameters"]
             }
             assert p["ontology_version"] == ssot_ver
+
+
+def _puppy_from_deploy() -> dict[str, Any]:
+    loaded = load_deploy_argo_dir(ROOT / "deploy" / "k8s" / "argo")
+    return next(
+        d
+        for d in loaded.manifests
+        if d["kind"] == "WorkflowTemplate"
+        and d["metadata"]["labels"]["loom.didim.app/backend"] == "puppy"
+    )
+
+
+@pytest.mark.parametrize("source", ["generator", "deploy_yaml"])
+def test_puppy_opendart_steps_run_one_at_a_time(source: str) -> None:
+    """OpenDART는 동시 호출이 몰리면 IP를 끊는다 — OpenDART 스텝은 직렬, 개황은 1 worker."""
+    wt = build_workflow_template(backend="puppy") if source == "generator" else _puppy_from_deploy()
+    templates = {t["name"]: t for t in wt["spec"]["templates"]}
+    deps = {t["name"]: t.get("dependencies") for t in templates["stage1"]["dag"]["tasks"]}
+    assert deps["corp-master"] is None
+    assert deps["fnltt-bulk"] == ["corp-master"]
+    assert deps["stake-filings"] == ["fnltt-bulk"]
+    assert deps["corp-profile"] == ["stake-filings"]
+    assert deps["graph-views"] == ["corp-profile"]
+    args = templates["corp-profile"]["container"]["args"]
+    assert args[args.index("--workers") + 1] == "1"
 
 
 def test_apply_sql_dsn_handles_psql_copy_stdin_and_query_sql_dsn_booleans(
