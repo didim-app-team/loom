@@ -1473,3 +1473,96 @@ def test_html_sibling_claims_share_the_mapping(artifacts: Mapping[str, Any]) -> 
     )
     events = [f for f in _xforms_table_fields(artifacts, "전환주식의전환청구권행사", preferred) if f.get("type") == "CorporateEvent"]
     assert events == [{"type": "CorporateEvent", "ext_id": "전환주식의전환청구권행사|예시전자|20250327|20260529", "name": "전환주식의전환청구권행사(2025-03-27) 32,107주(가액 12,458원)", "kind": "전환주식의전환청구권행사", "event_date": "20260529"}]
+
+
+def test_periodic_report_shareholder_related_person_cq05(artifacts: Mapping[str, Any]) -> None:
+    sh_rows = (
+        '<TR><TE ACODE="SH5_NM_T">홍길동</TE><TE ACODE="SH5_RET">최대주주 본인</TE><TE ACODE="SH5_END_CNT">1,000</TE></TR>'
+        '<TR><TE ACODE="SH5_NM_T">홍아들</TE><TE ACODE="SH5_RET">최대주주의 자</TE><TE ACODE="SH5_END_CNT">200</TE></TR>'
+        '<TR><TE ACODE="SH5_NM_T">이친척</TE><TE ACODE="SH5_RET">친인척</TE><TE ACODE="SH5_END_CNT">100</TE></TR>'
+        '<TR><TE ACODE="SH5_NM_T">(주)건보</TE><TE ACODE="SH5_RET">특수관계법인</TE><TE ACODE="SH5_END_CNT">50</TE></TR>'
+        '<TR><TE ACODE="SH5_NM_T">합계</TE><TE ACODE="SH5_RET">계</TE><TE ACODE="SH5_END_CNT">1,350</TE></TR>'
+    )
+    base = (ROOT / "pipeline/tests/fixtures/opendart/a003_11013.xml").read_text(encoding="utf-8")
+    target = (
+        "        <TR>\n"
+        '          <TE ACODE="SH5_NM_T">홍길동</TE>\n'
+        '          <TE ACODE="SH5_RET">본인</TE>\n'
+        '          <TE ACODE="SH5_END_CNT">1,000</TE>\n'
+        "        </TR>"
+    )
+    fields = _a003_fields(artifacts, base.replace(target, sh_rows))
+    assert _edge(fields, "RELATED_PERSON") == [
+        ("00100000:홍길동:", "00100000:홍아들:", {"relation": "최대주주의 자"}),
+        ("00100000:홍길동:", "00100000:이친척:", {"relation": "친인척"}),
+    ]
+    # 최대주주가 법인이면 Person·RELATED_PERSON을 만들지 않는다
+    corp_sh = sh_rows.replace(">홍길동<", ">미래에셋자산운용(주)<")
+    assert _edge(_a003_fields(artifacts, base.replace(target, corp_sh)), "RELATED_PERSON") == []
+
+
+@pytest.mark.parametrize("acode", ["10431", "10081"])
+def test_c009_merger_registration_cq12(artifacts: Mapping[str, Any], acode: str) -> None:
+    xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT>
+  <DOCUMENT-NAME ACODE="{acode}">소액공모공시서류(합병)</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00453929">메디포스트(주)</COMPANY-NAME>
+  <BODY>
+    <TABLE><TBODY>
+      <TR><TD>합병형태</TD><TU AUNIT="FRM_KND" AUNITVALUE="M1">흡수합병</TU></TR>
+      <TR><TD>이사회 결의일</TD><TU AUNIT="DRC_DT" AUNITVALUE="20261207">2026년 12월 07일</TU></TR>
+      <TR><TD>계약일</TD><TU AUNIT="CTR_DT" AUNITVALUE="20261208">2026년 12월 08일</TU></TR>
+      <TR><TD>승인을 위한 주주총회일</TD><TU AUNIT="AGR_DT" AUNITVALUE="20270106">2027년 01월 06일</TU></TR>
+      <TR><TD COLSPAN="2">합병기일 등</TD><TE ACODE="DT_OTH">2027년 02월 11일</TE></TR>
+    </TBODY></TABLE>
+    <TABLE><TBODY>
+      <TR><TD COLSPAN="2">회사명</TD><TE ACODE="TK_CRP">메디포스트(주)</TE><TE ACODE="TK_CRP">이뮤니크(주)</TE></TR>
+      <TR><TD COLSPAN="2">구분</TD><TU AUNIT="TK_SEC" AUNITVALUE="M1">존속회사</TU><TU AUNIT="TK_SEC" AUNITVALUE="M2">소멸회사</TU></TR>
+    </TBODY></TABLE>
+  </BODY>
+</DOCUMENT>"""
+    spec = artifacts["document_mappings"]["documents"][acode]
+    row = {
+        "rcept_no": "20261208000383",
+        "rcept_dt": "20261208",
+        "corp_code": "00453929",
+        "corp_name": "메디포스트",
+        "report_nm": "소액공모공시서류(합병)",
+    }
+    fields = [r["fields"] for r in apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"])]
+    ev_id = "합병|00453929|20261207"
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": ev_id, "name": "흡수합병", "kind": "합병", "event_date": "20261207"}
+    ]
+    assert _edge(fields, "ORG_PARTICIPATES_IN") == [
+        ("메디포스트", ev_id, {"role": "존속"}),
+        ("이뮤니크", ev_id, {"role": "소멸"}),
+    ]
+    assert _edge(fields, "ABSORBED_BY") == [("이뮤니크", "메디포스트", {"effective_date": "20270211"})]
+
+
+def test_j001_merger_decision_80530(artifacts: Mapping[str, Any]) -> None:
+    xml = """<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT>
+  <DOCUMENT-NAME ACODE="80530">회사합병 결정</DOCUMENT-NAME>
+  <COMPANY-NAME AREGCIK="00770738">한덕철광산업(주)</COMPANY-NAME>
+  <BODY><TABLE><TBODY>
+    <TR><TE ACODE="KB_NM">SM</TE><TE ACODE="CRP_NM">한덕철광산업(주)</TE><TU AUNIT="DIS_DT" AUNITVALUE="20260922">2026.09.22</TU></TR>
+    <TR><TE ACODE="MGR_MTH">에스엠국일(주)가 한덕철광산업(주)를 흡수합병</TE></TR>
+    <TR><TE ACODE="OTH_INC">에스엠국일 (주)</TE><TE ACODE="OTH_REL">계열회사</TE></TR>
+    <TR><TU AUNIT="MGR_DT" AUNITVALUE="20261124">2026.11.24</TU><TU AUNIT="DRC_DT" AUNITVALUE="20260918">2026.09.18</TU></TR>
+  </TBODY></TABLE></BODY>
+</DOCUMENT>"""
+    spec = artifacts["document_mappings"]["documents"]["80530"]
+    row = {"rcept_no": "20260922000279", "rcept_dt": "20260922", "corp_code": "00770738", "corp_name": "한덕철광산업", "report_nm": "회사합병결정"}
+    rows = apply_document_mapping(spec, parse_filing(xml), row, schema=artifacts["extract_schema"])
+    fields = [r["fields"] for r in rows]
+    assert [f for f in fields if f.get("type") == "CorporateEvent"] == [
+        {"type": "CorporateEvent", "ext_id": "합병|00770738|20261124", "name": "회사합병", "kind": "합병", "event_date": "20261124"}
+    ]
+    assert _edge(fields, "MEMBER_OF_GROUP") == [
+        ("00770738", "sm", {"as_of": "20260922"}),
+        ("에스엠국일", "sm", {"as_of": "20260922"}),
+    ]
+    assert [r["text"] for r in rows if "_llm" in r["fields"]] == ["에스엠국일(주)가 한덕철광산업(주)를 흡수합병"]
+

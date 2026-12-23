@@ -2,7 +2,7 @@
 
 Open DART 공시대상회사 전체 목록을 schema `dart`의 기업마스터 테이블에 넣는 계획.  
 테넌트 `dart` / 스토어 `puppy` 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
-적재 CLI는 `pipeline.opendart.pg --corp-master`. 스케줄(Cron)은 아직 없다.
+적재 CLI는 `pipeline.opendart.pg --corp-master` (Argo 스케줄: `loom-puppy-stage1-daily`).
 
 ## 출처
 

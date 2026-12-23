@@ -24,7 +24,7 @@ spec:
       - name: store_id
         value: puppy
       - name: ontology_version
-        value: 0.1.0
+        value: 0.4.1
       - name: source_version
         value: '{{workflow.creationTimestamp}}'
       - name: backend

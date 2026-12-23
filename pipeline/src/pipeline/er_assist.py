@@ -6,13 +6,16 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import itertools
 import json
+import os
 import urllib.request
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
+from compiler.id_keys import entity_physical_id
 from compiler.load import load_catalog, load_ontology
 
 Chat = Callable[..., Mapping[str, Any]]
@@ -21,9 +24,11 @@ _META = frozenset({"type", "rel_type", "from_type", "to_type", "from_keys", "to_
 _CONTEXT_LINES = 6
 
 _SYSTEM = (
-    "두 개체가 같은 실체(같은 법인·같은 사람)인지 판정한다. 표기 차이(법인 형태, 띄어쓰기, 약칭)는 같을 수 있다. "
-    "그러나 이름이 같아도 다른 실체일 수 있다(동명이인, 같은 이름의 별개 법인·펀드). "
-    "맥락(식별자·소속·직위·관계)이 서로 어긋나면 다르다. 분명히 같을 때만 same=true, 확신이 낮으면 confidence=low. reason은 한국어로 쓴다. JSON으로만 답한다."
+    "두 개체가 같은 실체(같은 법인·같은 사람)인지 판정한다. "
+    "오직 입력에 주어진 이름·식별자·맥락만 근거로 삼으며, 입력에 없는 사명 변경·리브랜딩·인수·합병·계열 관계 같은 외부 지식을 추측하거나 지어내지 않는다. "
+    "표기 차이(법인 형태, 국가·지역 수식어, 띄어쓰기, 영문 약자의 한글 음차)만으로 핵심 고유명사가 같을 때만 같을 수 있다. "
+    "핵심 고유명사가 다르거나 동명이인·별개 법인/펀드이거나 맥락(식별자·소속·직위·관계)이 서로 어긋나면 다르다(same=false). "
+    "기본은 다르다고 보되 입력만으로 분명히 같을 때만 same=true, 확신이 낮으면 confidence=low. reason은 한국어로 쓴다. JSON으로만 답한다."
 )
 _FORMAT = {
     "type": "object",
@@ -120,6 +125,133 @@ def assist(rows: Sequence[Mapping[str, Any]], schema: Mapping[str, Any], chat: C
     return [{**p, "verdict": judge_pair(p, chat, schema=schema), "model": model} for p in (pairs[:limit] if limit else pairs)]
 
 
+def _hydra_node_context(
+    hydra_client: Any,
+    *,
+    store_id: str,
+    label: str,
+    matched_ext_id: str,
+    schema: Mapping[str, Any],
+) -> list[str]:
+    from pipeline.hydra_client import decode_rows
+
+    if hydra_client is None or not matched_ext_id:
+        return [f"ext_id={matched_ext_id}"]
+    spec = ((schema.get("entities") or {}).get(label)) or {}
+    id_keys = tuple(spec.get("id_keys") or ("ext_id",))
+    props_decl = spec.get("properties") or {}
+    cols = list(props_decl.keys()) if isinstance(props_decl, Mapping) and props_decl else list(id_keys)
+    pid = entity_physical_id(store_id, label, id_keys, {id_keys[0]: matched_ext_id})
+    lines: list[str] = []
+    try:
+        ret = ", ".join(f"n.{c}" for c in cols)
+        raw = hydra_client.query(
+            f"MATCH (n:{label} {{id: $pid}}) RETURN {ret} LIMIT 1",
+            {"pid": pid},
+        )
+        rows = decode_rows(raw)
+        if rows:
+            shown = ", ".join(f"{c}={v}" for c, v in zip(cols, rows[0]) if v not in (None, ""))
+            if shown:
+                lines.append(shown)
+        edge_raw = hydra_client.query(
+            f"MATCH (n:{label} {{id: $pid}}) OPTIONAL MATCH (n)-[r]-(m) "
+            "RETURN type(r) AS rel, CASE WHEN startNode(r) = n THEN 'out' ELSE 'in' END AS dir, coalesce(m.name, m.ext_id) AS other_name LIMIT 5",
+            {"pid": pid},
+        )
+        for erow in decode_rows(edge_raw):
+            if erow and erow[0]:
+                arrow = "→" if erow[1] == "out" else "←"
+                lines.append(f"{erow[0]} {arrow} {erow[2] or ''}".strip())
+    except Exception:
+        pass
+    return lines[:_CONTEXT_LINES] or [f"ext_id={matched_ext_id}"]
+
+
+def assist_loom_er_pending(
+    conn_or_dsn: Any,
+    *,
+    store_id: str,
+    schema: Mapping[str, Any],
+    chat: Chat,
+    model: str,
+    hydra_client: Any = None,
+    limit: int | None = None,
+    force: bool = False,
+) -> dict[str, int]:
+    """Attach ``llm_assist`` verdicts to ``loom.er_pending.candidate_scores`` without promoting."""
+
+    def _open() -> Any:
+        if not isinstance(conn_or_dsn, str):
+            return nullcontext(conn_or_dsn)
+        import time
+
+        import psycopg
+
+        for attempt in range(3):
+            try:
+                return psycopg.connect(conn_or_dsn)
+            except psycopg.OperationalError:
+                if attempt == 2:
+                    raise
+                time.sleep(1.0)
+
+    with _open() as conn:
+        rows = conn.execute(
+            "SELECT e.id, n.label, n.name, n.id_keys, e.candidate_scores "
+            "FROM loom.er_pending e JOIN loom.nodes n USING (store_id, id) "
+            "WHERE e.store_id = %s ORDER BY e.id",
+            (store_id,),
+        ).fetchall()
+
+    counts: dict[str, int] = defaultdict(int)
+    counts["total"] = len(rows)
+    counts["judged"] = 0
+    counts["skipped"] = 0
+
+    for entity_id, label, name, id_keys_raw, scores_raw in (rows[:limit] if limit else rows):
+        id_keys = json.loads(id_keys_raw) if isinstance(id_keys_raw, str) else dict(id_keys_raw or {})
+        scores = json.loads(scores_raw) if isinstance(scores_raw, str) else list(scores_raw or [])
+        if not scores:
+            counts["skipped"] += 1
+            continue
+        first = dict(scores[0])
+        if not force and isinstance(first.get("llm_assist"), Mapping):
+            counts["skipped"] += 1
+            continue
+        matched_id = str(first.get("matched_id") or "")
+        _, _, matched_ext_id = matched_id.partition(":")
+        matched_ext_id = matched_ext_id.replace("|", ":") if label == "Person" else matched_ext_id
+        a_ext_id = str(next(iter(id_keys.values()), entity_id))
+        a_ctx = [", ".join(f"{k}={v}" for k, v in {**id_keys, "name": name}.items() if v not in (None, ""))]
+        b_ctx = _hydra_node_context(
+            hydra_client,
+            store_id=store_id,
+            label=str(label),
+            matched_ext_id=matched_ext_id,
+            schema=schema,
+        )
+        pair = {
+            "label": str(label),
+            "a": {"ext_id": a_ext_id, "context": a_ctx},
+            "b": {"ext_id": matched_ext_id or matched_id, "context": b_ctx},
+        }
+        verdict = judge_pair(pair, chat, schema=schema)
+        first["llm_assist"] = {**verdict, "model": model}
+        scores[0] = first
+        with _open() as conn:
+            conn.execute(
+                "UPDATE loom.er_pending SET candidate_scores = %s::jsonb WHERE store_id = %s AND id = %s",
+                (json.dumps(scores, ensure_ascii=False), store_id, entity_id),
+            )
+            if hasattr(conn, "commit"):
+                conn.commit()
+        counts["judged"] += 1
+        counts[verdict["decision"]] += 1
+
+    return dict(counts)
+
+
 def ollama_chat(host: str, model: str, timeout: int = 300, num_predict: int = 300) -> Chat:
     def chat(messages: list[dict[str, str]], fmt: Mapping[str, Any] | None = None) -> Mapping[str, Any]:
         body: dict[str, Any] = {"model": model, "stream": False, "think": False, "options": {"temperature": 0, "num_predict": num_predict}, "messages": messages}
@@ -133,10 +265,15 @@ def ollama_chat(host: str, model: str, timeout: int = 300, num_predict: int = 30
 
 def main(argv: Sequence[str] | None = None) -> int:
     from compiler.compile import compile_artifacts
+    from pipeline.hydra_client import HydraClient
 
-    ap = argparse.ArgumentParser(description="ER 모델 보조: 같은 이름·다른 키 쌍 판정 → er_review.jsonl (그래프 불변)")
-    ap.add_argument("--ingest", type=Path, required=True)
-    ap.add_argument("--out", type=Path, required=True)
+    ap = argparse.ArgumentParser(description="ER 모델 보조: 같은 이름·다른 키 쌍 판정 → er_review.jsonl 또는 live loom.er_pending (그래프 불변)")
+    ap.add_argument("--ingest", type=Path)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--loom-dsn", default=os.environ.get("LOOM_PG_DSN", ""))
+    ap.add_argument("--hydra-url", default=os.environ.get("HYDRA_URL", ""))
+    ap.add_argument("--token-env", default="HYDRA_AUTH_TOKEN")
+    ap.add_argument("--force", action="store_true")
     ap.add_argument("--tenant-id", default="dart")
     ap.add_argument("--store-id", default="hydra")
     ap.add_argument("--model", required=True)
@@ -145,8 +282,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     root = Path("tenants") / args.tenant_id
     artifacts = compile_artifacts(load_ontology(root / "ontology.yaml"), load_catalog(root / "stores" / args.store_id / "catalog.yaml"))
+    chat = ollama_chat(args.host, args.model)
+
+    if args.loom_dsn and args.ingest is None:
+        hclient = HydraClient(args.hydra_url, token=os.environ.get(args.token_env, "")) if args.hydra_url else None
+        summary = assist_loom_er_pending(
+            args.loom_dsn,
+            store_id=args.store_id,
+            schema=artifacts["extract_schema"],
+            chat=chat,
+            model=args.model,
+            hydra_client=hclient,
+            limit=args.limit,
+            force=args.force,
+        )
+        print(json.dumps(summary, ensure_ascii=False))
+        return 0
+
+    if args.ingest is None or args.out is None:
+        ap.error("--ingest and --out are required unless --loom-dsn is given")
     rows = [json.loads(line) for line in args.ingest.read_text(encoding="utf-8").splitlines() if line.strip()]
-    records = assist(rows, artifacts["extract_schema"], ollama_chat(args.host, args.model), model=args.model, limit=args.limit)
+    records = assist(rows, artifacts["extract_schema"], chat, model=args.model, limit=args.limit)
     args.out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     counts: dict[str, int] = defaultdict(int)
     for r in records:

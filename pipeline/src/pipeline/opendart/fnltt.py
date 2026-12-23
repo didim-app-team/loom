@@ -527,7 +527,7 @@ def _years(spec: str) -> set[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    from pipeline.opendart.pg import apply_sql_kubectl, query_sql_kubectl
+    from pipeline.opendart import pg
 
     parser = argparse.ArgumentParser(description="Load Open DART 재무정보 일괄다운로드 into dart.fs_*")
     parser.add_argument("--years", default="2015-2026")
@@ -536,14 +536,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--corp-alias", type=Path, default=DEFAULT_ALIAS_CSV)
     parser.add_argument("--apply-kubectl", action="store_true")
     parser.add_argument("--views-only", action="store_true", help="line_id 채움 + 집계 view만 (다운로드 없음)")
+    pg.add_stage1_pg_args(parser)
     args = parser.parse_args(argv)
+    executors = pg.resolve_pg_executors(
+        apply_kubectl=args.apply_kubectl, apply=args.apply, dsn=args.dsn
+    )
 
     if args.views_only:
-        if args.apply_kubectl:
-            apply_sql_kubectl(fnltt_schema_sql())
-            apply_sql_kubectl(line_id_backfill_sql())
-            apply_sql_kubectl(summary_views_sql(rebuild=True))
-            apply_sql_kubectl(line_views_sql())
+        if executors is not None:
+            apply_fn, _ = executors
+            apply_fn(fnltt_schema_sql())
+            apply_fn(line_id_backfill_sql())
+            apply_fn(summary_views_sql(rebuild=True))
+            apply_fn(line_views_sql())
             print("line_id filled; summary views rebuilt; line views created", flush=True)
         else:
             print(line_id_backfill_sql() + summary_views_sql(rebuild=True) + line_views_sql(), end="")
@@ -554,34 +559,35 @@ def main(argv: Sequence[str] | None = None) -> int:
     links = [l for l in session.list_links() if l.bsns_year in years and l.role_cd in roles]
     corp_codes: dict[str, str] = {}
     done: set[str] = set()
-    if args.apply_kubectl:
-        apply_sql_kubectl(fnltt_schema_sql())
-        for line in query_sql_kubectl(
+    if executors is not None:
+        apply_fn, query_fn = executors
+        apply_fn(fnltt_schema_sql())
+        for line in query_fn(
             "SELECT stock_code || '|' || corp_code FROM dart.corp_master WHERE stock_code <> ''"
         ):
             stock, _, corp = line.partition("|")
             corp_codes[stock] = corp
-        done = loaded_slices(query_sql_kubectl)
+        done = loaded_slices(query_fn)
     print(f"links={len(links)} loaded={len(done)}", flush=True)
     for link in links:
         if _slice_key(link) in done:
             print(f"skip {link.fl_nm}", flush=True)
             continue
         rows = rows_from_zip(link, zip_body(session, link, args.dump_dir), corp_codes)
-        if args.apply_kubectl:
-            apply_sql_kubectl(slice_script(link, rows))
+        if executors is not None:
+            apply_fn(slice_script(link, rows))
         print(f"{link.fl_nm} dart.{link.table} rows={len(rows)}", flush=True)
-    if args.apply_kubectl:
-        apply_sql_kubectl(corp_code_fill_sql())
+    if executors is not None:
+        apply_fn(corp_code_fill_sql())
         print("corp_code filled from entity prefixes", flush=True)
         if args.corp_alias.exists():
             aliases = load_corp_aliases(args.corp_alias)
-            apply_sql_kubectl(alias_fill_sql(aliases))
+            apply_fn(alias_fill_sql(aliases))
             print(f"corp_code filled from {len(aliases)} aliases", flush=True)
-        apply_sql_kubectl(line_id_backfill_sql())
-        apply_sql_kubectl(summary_views_sql())
-        apply_sql_kubectl(line_views_sql())
-        apply_sql_kubectl(refresh_summary_sql())
+        apply_fn(line_id_backfill_sql())
+        apply_fn(summary_views_sql())
+        apply_fn(line_views_sql())
+        apply_fn(refresh_summary_sql())
         print("summary views refreshed", flush=True)
     return 0
 

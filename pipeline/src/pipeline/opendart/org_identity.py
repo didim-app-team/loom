@@ -220,7 +220,7 @@ def canonicalize_rows(
     return out, stats
 
 
-def load_known(query: Callable[[str], list[list[Any]]], *, page: int = 2000) -> Iterator[tuple[str, str, str | None]]:
+def load_known(query: Callable[[str], list[list[Any]]], *, page: int = 1000) -> Iterator[tuple[str, str, str | None]]:
     """(label, ext_id, name) of Organization·Person nodes in the graph, paged by ext_id."""
     for label in ("Organization", "Person"):
         skip = 0

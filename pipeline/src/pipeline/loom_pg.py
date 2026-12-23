@@ -9,7 +9,9 @@ import json
 import sys
 from typing import Any, Mapping, Protocol, Sequence
 
+from pipeline.embed import EMBED_MODEL_KEY
 from pipeline.er_pending import ErPendingRecord
+from pipeline.loom_index import IndexRecord
 
 LOOM_DDL = """\
 CREATE TABLE IF NOT EXISTS loom.nodes (
@@ -168,6 +170,83 @@ def insert_rejected(conn: Executor, store_id: str, rec: Mapping[str, Any], *, re
 def fetch_er_decisions(conn: Executor, store_id: str) -> dict[str, str]:
     """{entity id: 'Active' | 'Rejected'} from manual review."""
     return {str(i): str(d) for i, d in conn.execute(_DECISIONS, (store_id, store_id)).fetchall()}
+
+
+_ACTIVE_NODE_UPSERT = """\
+INSERT INTO loom.nodes (
+  store_id, id, label, id_keys, name, status,
+  embedding, embed_model_key, context_text,
+  source_version, run_id, ontology_version, updated_at
+)
+VALUES (
+  %s, %s, %s, %s::jsonb, %s, 'Active',
+  %s::loom.halfvec(768), %s, %s,
+  %s, %s, %s, %s
+)
+ON CONFLICT (store_id, id) DO UPDATE SET
+  label = EXCLUDED.label,
+  id_keys = EXCLUDED.id_keys,
+  name = COALESCE(EXCLUDED.name, loom.nodes.name),
+  status = 'Active',
+  embedding = EXCLUDED.embedding,
+  embed_model_key = EXCLUDED.embed_model_key,
+  context_text = EXCLUDED.context_text,
+  source_version = EXCLUDED.source_version,
+  run_id = CASE WHEN loom.nodes.run_id LIKE 'review:%%' THEN loom.nodes.run_id ELSE EXCLUDED.run_id END,
+  ontology_version = EXCLUDED.ontology_version,
+  updated_at = EXCLUDED.updated_at"""
+
+
+def _vec_literal(vec: Sequence[float]) -> str:
+    return "[" + ",".join(f"{float(x):.7g}" for x in vec) + "]"
+
+
+def upsert_active_index(conn: Executor, records: Sequence[IndexRecord]) -> int:
+    """Upsert Active ``loom.nodes`` rows with ``halfvec(768)`` embeddings and clear resolved ER pending."""
+    if not records:
+        return 0
+    by_store: dict[str, list[str]] = {}
+    for rec in records:
+        by_store.setdefault(rec.store_id, []).append(rec.id)
+    for store_id, ids in by_store.items():
+        conn.execute(
+            "DELETE FROM loom.er_pending WHERE store_id = %s AND id = ANY(%s)",
+            (store_id, ids),
+        )
+    for rec in records:
+        row = ((rec.write_intent.get("nodes_upsert") or {}).get("row")) or {}
+        id_keys = row.get("id_keys") or {}
+        conn.execute(
+            _ACTIVE_NODE_UPSERT,
+            (
+                rec.store_id,
+                rec.id,
+                rec.label,
+                json.dumps(id_keys, ensure_ascii=False),
+                rec.name,
+                _vec_literal(rec.embedding),
+                rec.embed_model_key,
+                rec.context_text,
+                rec.source_version,
+                rec.run_id,
+                rec.ontology_version,
+                rec.updated_at,
+            ),
+        )
+    return len(records)
+
+
+def fetch_indexed_active_ids(
+    conn: Executor,
+    store_id: str,
+    *,
+    embed_model_key: str = EMBED_MODEL_KEY,
+) -> set[str]:
+    rows = conn.execute(
+        "SELECT id FROM loom.nodes WHERE store_id = %s AND status = 'Active' AND embedding IS NOT NULL AND embed_model_key = %s",
+        (store_id, embed_model_key),
+    ).fetchall()
+    return {str(r[0]) for r in rows}
 
 
 if __name__ == "__main__":

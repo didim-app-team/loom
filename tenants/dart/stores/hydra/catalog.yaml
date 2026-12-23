@@ -149,8 +149,44 @@ mappings:
           to: auditor
           set: {fiscal_year: "${val.PERIODFROM}-${val.PERIODTO}", opinion: "${val.SUPV_OPIN}"}
     "00761": *audit_report   # 연결감사보고서 (F002)
+    "10431": &merger_registration   # 소액공모공시서류(합병) (C009). 10081 증권신고서(합병)과 공유 — CQ-12
+      title: 합병 공시서류
+      labels:
+        MG_EFF_DT: [합병기일, 합병기일 등]
+      transposed:
+        MG_PARTY_NM: TK_CRP
+        MG_PARTY_SEC: TK_SEC
+      anchors:
+        MG_SURV_NM: {each: MG_PARTY_SEC, when: {MG_PARTY_SEC: M1}, from: MG_PARTY_NM}
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - as: event
+          entity: CorporateEvent
+          set:
+            ext_id: "합병|${doc.corp_code}|${val.DRC_DT|date.MG_EFF_DT}"
+            name: "${text.FRM_KND}"
+            kind: 합병
+            event_date: "${val.DRC_DT}"
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {as: surviving, entity: Organization, set: {ext_id: "${norm.MG_SURV_NM}", name: "${val.MG_SURV_NM}"}}
+        - {as: party, each: MG_PARTY_SEC, entity: Organization, set: {ext_id: "${norm.MG_PARTY_NM}", name: "${val.MG_PARTY_NM}"}}
+        - {each: MG_PARTY_SEC, when: {MG_PARTY_SEC: M1}, relationship: ORG_PARTICIPATES_IN, from: party, to: event, set: {role: 존속}}
+        - {each: MG_PARTY_SEC, when: {MG_PARTY_SEC: M2}, relationship: ORG_PARTICIPATES_IN, from: party, to: event, set: {role: 소멸}}
+        - {each: MG_PARTY_SEC, when: {MG_PARTY_SEC: M2}, relationship: ABSORBED_BY, from: party, to: surviving, set: {effective_date: "${date.MG_EFF_DT}"}}
+    "10081": *merger_registration   # 증권신고서(합병) (C009)
     "11011": &periodic_report   # 사업보고서 (A001). 11012 반기(A002)·11013 분기(A003)와 공유
-      title: 정기보고서 임원·계열·감사인
+      title: 정기보고서 임원·주주·계열·감사인
+      anchors:
+        SH5_MAJ_NM: {each: SH5_RET, from: SH5_NM_T}
+        SH5_MAJ_RET: {each: SH5_RET, from: SH5_RET}
       emit:
         - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
         - as: filing
@@ -161,6 +197,27 @@ mappings:
             filed_at: "${doc.rcept_dt}"
             is_correction: "${doc.is_correction}"
         - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        # 주주표(D-0-7-0-0, CQ-05): 첫 행 최대주주 본인이 자연인일 때 특수관계 자연인과의 RELATED_PERSON만(주식수·비율은 puppy 정본)
+        - as: largest_holder_person
+          each: SH5_RET
+          when: &sh_related_person_when
+            SH5_MAJ_RET: [본인, 최대주주, 최대주주 본인, 최대주주본인, "본 인"]
+            SH5_MAJ_NM: {not_re: &sh_not_person_re '주식회사|\(주\)|㈜|\(유\)|유한|합자회사|조합|펀드|재단|법인|은행|증권|캐피탈|홀딩스|자산운용|투자|파트너스|인베스트|공사|신탁|기금|학원|병원|대학교|학교|헬스케어|인터내셔널|[Cc]orp|CORP|Inc|INC|LLC|L\.P|Ltd|LTD|Limited|LIMITED|Co\.|B\.V|GmbH|S\.A|PTE|Pte|Company|COMPANY|Holdings|HOLDINGS|Fund|FUND|Partners|PARTNERS|Capital|CAPITAL|^[^가-힣]+$|[,/]|\s및\s|^(?:계|합계|소계|기타|보통주|우선주)$'}
+            SH5_RET: {not_re: '^(?:본\s*인|최대주주(?:\s*본인|\s*등)?|계|합계|소계)$|법인|재단|조합|펀드|회사$'}
+            SH5_NM_T: {not_re: *sh_not_person_re}
+          entity: Person
+          set: {ext_id: "${doc.corp_code}:${norm.SH5_MAJ_NM}:", name: "${val.SH5_MAJ_NM}"}
+        - as: related_sh_person
+          each: SH5_RET
+          when: *sh_related_person_when
+          entity: Person
+          set: {ext_id: "${doc.corp_code}:${norm.SH5_NM_T}:", name: "${val.SH5_NM_T}"}
+        - each: SH5_RET
+          when: *sh_related_person_when
+          relationship: RELATED_PERSON
+          from: largest_holder_person
+          to: related_sh_person
+          set: {relation: "${val.SH5_RET}"}
         # SH5_NM_T는 주주표(D-0-7-0-0)에도 있으므로 임원표에만 있는 SH5_LEV 행을 고른다
         - as: officer
           each: SH5_LEV
@@ -238,6 +295,29 @@ mappings:
         - {as: counterparty, entity: Organization, set: {ext_id: "${norm.OTH_INC}", name: "${val.OTH_INC}"}}
         - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 합병상대}}
         # 보고 회사가 존속일 때도 소멸일 때도 있어 주어를 고정하지 않는다(양끝: 소멸 → 존속)
+        - {llm: ABSORBED_BY, text: "${val.MGR_MTH}", set: {effective_date: "${val.MGR_DT}"}}
+    "80530":    # 회사합병 결정 (J001 대규모내부거래). 11344와 같은 합병 코드 + 기업집단 KB_NM
+      title: 회사합병 결정
+      emit:
+        - {as: org, entity: Organization, set: {ext_id: "${doc.corp_code}", name: "${doc.corp_name}"}}
+        - as: filing
+          entity: Filing
+          set:
+            ext_id: "${doc.rcept_no}"
+            form: "${doc.report_nm}"
+            filed_at: "${doc.rcept_dt}"
+            is_correction: "${doc.is_correction}"
+        - as: event
+          entity: CorporateEvent
+          set: {ext_id: "합병|${doc.corp_code}|${val.MGR_DT}", name: 회사합병, kind: 합병, event_date: "${val.MGR_DT}"}
+        - {relationship: FILED_BY, from: filing, to: org, set: {form: "${doc.report_nm}"}}
+        - {relationship: DISCLOSES, from: filing, to: event}
+        - {relationship: ORG_PARTICIPATES_IN, from: org, to: event, set: {role: 보고자}}
+        - {as: counterparty, entity: Organization, set: {ext_id: "${norm.OTH_INC}", name: "${val.OTH_INC}"}}
+        - {relationship: ORG_PARTICIPATES_IN, from: counterparty, to: event, set: {role: 합병상대}}
+        - {as: group, entity: BusinessGroup, set: {ext_id: "${norm.KB_NM}", name: "${val.KB_NM}"}}
+        - {relationship: MEMBER_OF_GROUP, from: org, to: group, set: {as_of: "${doc.rcept_dt}"}}
+        - {when: {OTH_REL: 계열회사}, relationship: MEMBER_OF_GROUP, from: counterparty, to: group, set: {as_of: "${doc.rcept_dt}"}}
         - {llm: ABSORBED_BY, text: "${val.MGR_MTH}", set: {effective_date: "${val.MGR_DT}"}}
     # 거래소 HTML(I001, 키 = <title> 서식명). 발행회사 지분 취득 = 이벤트(금액) + HOLDS_STAKE(취득 후 지분율). 주식수는 puppy 정본이라 제외.
     # 첫 행 '자회사인|종속회사인 X의 주요경영사항신고'(TA_SUB)면 취득 주체 = 자회사 X. 제목 '(종속회사의 주요경영사항)' 변형도 같은 표

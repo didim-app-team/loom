@@ -47,9 +47,29 @@ def dedupe(preds: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return sorted(best.values(), key=lambda p: rank.get(p.get("gate"), 9))
 
 
+def _reversed_triple(pred: Mapping[str, Any], gold: Mapping[str, Any]) -> bool:
+    return (
+        pred.get("predicate") == gold.get("p")
+        and _any_match(pred.get("subject", ""), gold["o"])
+        and _any_match(pred.get("object", ""), gold["s"])
+        and not (_any_match(pred.get("subject", ""), gold["s"]) and _any_match(pred.get("object", ""), gold["o"]))
+    )
+
+
+def _wrong_role(pred: Mapping[str, Any], gold: Mapping[str, Any]) -> bool:
+    return (
+        bool(gold.get("role"))
+        and bool(pred.get("role"))
+        and pred.get("predicate") == gold.get("p")
+        and _any_match(pred.get("subject", ""), gold["s"])
+        and _any_match(pred.get("object", ""), gold["o"])
+        and pred.get("role") != gold["role"]
+    )
+
+
 def evaluate(preds: Mapping[str, Sequence[Mapping[str, Any]]], gold: Mapping[str, Sequence[Mapping[str, Any]]]) -> dict[str, Any]:
     stats = {k: {"n": 0, "correct": 0} for k in ("pass", "review")}
-    hit_pass = hit_any = 0
+    hit_pass = hit_any = dir_err = role_err = role_total = 0
     for cid, gs in gold.items():
         used_p: set[int] = set()
         used_a: set[int] = set()
@@ -58,15 +78,23 @@ def evaluate(preds: Mapping[str, Sequence[Mapping[str, Any]]], gold: Mapping[str
             if st not in stats:
                 continue
             stats[st]["n"] += 1
+            if p.get("role"):
+                role_total += 1
             j = next((i for i, gt in enumerate(gs) if i not in used_a and same_triple(p, gt)), None)
             if j is not None:
                 stats[st]["correct"] += 1
                 used_a.add(j)
                 if st == "pass":
                     used_p.add(j)
+            else:
+                if any(_reversed_triple(p, gt) for gt in gs):
+                    dir_err += 1
+                if any(_wrong_role(p, gt) for gt in gs):
+                    role_err += 1
         hit_pass += len(used_p)
         hit_any += len(used_a)
     n_gold = sum(len(v) for v in gold.values())
+    n_eval = stats["pass"]["n"] + stats["review"]["n"]
     out: dict[str, Any] = {}
     for k, s in stats.items():
         out[k] = {**s, "precision": round(s["correct"] / s["n"], 3) if s["n"] else 0.0}
@@ -75,6 +103,10 @@ def evaluate(preds: Mapping[str, Sequence[Mapping[str, Any]]], gold: Mapping[str
     out["recall_pass_review"] = round(hit_any / n_gold, 3) if n_gold else 0.0
     pp, rp = out["pass"]["precision"], hit_pass / n_gold if n_gold else 0.0
     out["f1_pass"] = round(2 * pp * rp / (pp + rp), 3) if pp + rp else 0.0
+    out["direction_errors"] = dir_err
+    out["direction_error_rate"] = round(dir_err / n_eval, 4) if n_eval else 0.0
+    out["role_errors"] = role_err
+    out["role_error_rate"] = round(role_err / role_total, 4) if role_total else 0.0
     return out
 
 

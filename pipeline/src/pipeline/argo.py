@@ -89,6 +89,17 @@ def _default_tenant_id(backend: str) -> str:
     return "dart"
 
 
+def _default_ontology_version(tenant_id: str) -> str:
+    root = Path(__file__).resolve().parents[3]
+    onto_path = root / "tenants" / tenant_id / "ontology.yaml"
+    if onto_path.is_file():
+        with onto_path.open(encoding="utf-8") as f:
+            raw = yaml.safe_load(f) or {}
+        if isinstance(raw, Mapping) and raw.get("ontology_version"):
+            return str(raw["ontology_version"])
+    return "0.4.1"
+
+
 def _default_store_id(backend: str) -> str:
     """Default store_id matches Stage1 backend store under tenants/dart/stores/."""
     if backend in {"hydra", "puppy"}:
@@ -97,11 +108,12 @@ def _default_store_id(backend: str) -> str:
 
 
 def _common_parameters(*, backend: str) -> list[dict[str, Any]]:
+    tenant_id = _default_tenant_id(backend)
     return [
         {"name": "run_id", "value": ""},
-        {"name": "tenant_id", "value": _default_tenant_id(backend)},
+        {"name": "tenant_id", "value": tenant_id},
         {"name": "store_id", "value": _default_store_id(backend)},
-        {"name": "ontology_version", "value": "0.1.0"},
+        {"name": "ontology_version", "value": _default_ontology_version(tenant_id)},
         {"name": "source_version", "value": ""},
         {"name": "backend", "value": backend},
     ]
@@ -273,12 +285,48 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
         ]
     elif backend == "puppy":
         name = PUPPY_TEMPLATE_NAME
+        pg_env = [
+            {
+                "name": "PUPPY_PG_PASSWORD",
+                "valueFrom": {
+                    "secretKeyRef": {
+                        "name": "puppy-postgres",
+                        "key": "POSTGRES_PASSWORD",
+                    }
+                },
+            }
+        ]
+        dart_pg_env = [
+            {
+                "name": "DART_CRTFC_KEY",
+                "valueFrom": {
+                    "secretKeyRef": {
+                        "name": OPENDART_SECRET_NAME,
+                        "key": "crtfc_key",
+                    }
+                },
+            },
+            *pg_env,
+        ]
         templates = [
             {
                 "name": "stage1",
                 "dag": {
                     "tasks": [
-                        _dag_task(LOAD_SOURCE_STEP, LOAD_SOURCE_STEP),
+                        _dag_task("corp-master", "corp-master"),
+                        _dag_task("corp-profile", "corp-profile", dependencies=["corp-master"]),
+                        _dag_task("stake-filings", "stake-filings", dependencies=["corp-master"]),
+                        _dag_task("fnltt-bulk", "fnltt-bulk", dependencies=["corp-master"]),
+                        _dag_task(
+                            "graph-views",
+                            "graph-views",
+                            dependencies=["corp-profile", "stake-filings", "fnltt-bulk"],
+                        ),
+                        _dag_task(
+                            LOAD_SOURCE_STEP,
+                            LOAD_SOURCE_STEP,
+                            dependencies=["graph-views"],
+                        ),
                         _dag_task(
                             "deploy-schema",
                             "deploy-schema",
@@ -288,44 +336,67 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
                 },
             },
             _python_step(
+                name="corp-master",
+                module_hint="pipeline.opendart.pg",
+                extra_args=[
+                    "--corp-master",
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/corpcode.xml",
+                ],
+                mount_work=True,
+                env=dart_pg_env,
+            ),
+            _python_step(
+                name="corp-profile",
+                module_hint="pipeline.opendart.pg",
+                extra_args=[
+                    "--corp-profile",
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/company",
+                ],
+                mount_work=True,
+                env=dart_pg_env,
+            ),
+            _python_step(
+                name="stake-filings",
+                module_hint="pipeline.opendart.stake",
+                extra_args=[
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/stake",
+                ],
+                mount_work=True,
+                env=dart_pg_env,
+            ),
+            _python_step(
+                name="fnltt-bulk",
+                module_hint="pipeline.opendart.fnltt",
+                extra_args=[
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/fnltt",
+                ],
+                mount_work=True,
+                env=pg_env,
+            ),
+            _python_step(
+                name="graph-views",
+                module_hint="pipeline.opendart.graph_views",
+                extra_args=["--apply"],
+                env=pg_env,
+            ),
+            _python_step(
                 name=LOAD_SOURCE_STEP,
                 module_hint="pipeline.opendart.pg",
                 extra_args=["--apply"],
-                env=[
-                    {
-                        "name": "DART_CRTFC_KEY",
-                        "valueFrom": {
-                            "secretKeyRef": {
-                                "name": OPENDART_SECRET_NAME,
-                                "key": "crtfc_key",
-                            }
-                        },
-                    },
-                    {
-                        "name": "PUPPY_PG_PASSWORD",
-                        "valueFrom": {
-                            "secretKeyRef": {
-                                "name": "puppy-postgres",
-                                "key": "POSTGRES_PASSWORD",
-                            }
-                        },
-                    },
-                ],
+                env=dart_pg_env,
             ),
             _python_step(
                 name="deploy-schema",
                 module_hint="pipeline.puppy_path",
-                env=[
-                    {
-                        "name": "PUPPY_PG_PASSWORD",
-                        "valueFrom": {
-                            "secretKeyRef": {
-                                "name": "puppy-postgres",
-                                "key": "POSTGRES_PASSWORD",
-                            }
-                        },
-                    }
-                ],
+                env=pg_env,
             ),
         ]
     else:
@@ -347,15 +418,14 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
             "serviceAccountName": "loom-pipeline",
             "arguments": {"parameters": _common_parameters(backend=backend)},
             "templates": templates,
+            "volumes": [
+                {
+                    "name": "work",
+                    "persistentVolumeClaim": {"claimName": WORK_PVC_NAME},
+                }
+            ],
         },
     }
-    if backend == "hydra":
-        doc["spec"]["volumes"] = [
-            {
-                "name": "work",
-                "persistentVolumeClaim": {"claimName": WORK_PVC_NAME},
-            }
-        ]
     return doc
 
 
@@ -399,12 +469,18 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
         if (dag_tasks.get("pre-er") or {}).get("dependencies") != [FETCH_SOURCE_STEP]:
             raise ArgoOrchestrationError("hydra pre-er must depend on fetch-source")
     elif backend == "puppy":
-        if LOAD_SOURCE_STEP not in templates:
-            raise ArgoOrchestrationError("puppy template missing load-source")
-        _assert_step_retry(templates[LOAD_SOURCE_STEP], LOAD_SOURCE_STEP)
-        if "deploy-schema" not in templates:
-            raise ArgoOrchestrationError("puppy template missing deploy-schema")
-        _assert_step_retry(templates["deploy-schema"], "deploy-schema")
+        for required in (
+            "corp-master",
+            "corp-profile",
+            "stake-filings",
+            "fnltt-bulk",
+            "graph-views",
+            LOAD_SOURCE_STEP,
+            "deploy-schema",
+        ):
+            if required not in templates:
+                raise ArgoOrchestrationError(f"puppy template missing {required}")
+            _assert_step_retry(templates[required], required)
         dag_tasks = {
             t["name"]: t
             for t in ((templates.get("stage1") or {}).get("dag") or {}).get("tasks") or []
@@ -436,6 +512,7 @@ def build_cron_workflow(*, backend: str, template_name: str) -> dict[str, Any]:
     else:
         raise ArgoOrchestrationError(f"unsupported backend for CronWorkflow: {backend!r}")
 
+    tenant_id = _default_tenant_id(backend)
     return {
         "apiVersion": "argoproj.io/v1alpha1",
         "kind": "CronWorkflow",
@@ -458,9 +535,9 @@ def build_cron_workflow(*, backend: str, template_name: str) -> dict[str, Any]:
                 "arguments": {
                     "parameters": [
                         {"name": "run_id", "value": "{{workflow.name}}"},
-                        {"name": "tenant_id", "value": _default_tenant_id(backend)},
+                        {"name": "tenant_id", "value": tenant_id},
                         {"name": "store_id", "value": _default_store_id(backend)},
-                        {"name": "ontology_version", "value": "0.1.0"},
+                        {"name": "ontology_version", "value": _default_ontology_version(tenant_id)},
                         {"name": "source_version", "value": "{{workflow.creationTimestamp}}"},
                         {"name": "backend", "value": backend},
                     ],

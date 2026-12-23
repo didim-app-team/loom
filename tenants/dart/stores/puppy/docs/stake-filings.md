@@ -2,7 +2,7 @@
 
 Open DART 지분공시 종합정보 2종을 schema `dart` 테이블에 넣는다.  
 테넌트 `dart` / 스토어 `puppy` 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
-기업 키는 [corp-master.md](corp-master.md)의 `dart.corp_master`. 적재 CLI는 `pipeline.opendart.stake`. 스케줄(Cron)은 아직 없다.
+기업 키는 [corp-master.md](corp-master.md)의 `dart.corp_master`. 적재 CLI는 `pipeline.opendart.stake` (Argo 스케줄: `loom-puppy-stage1-daily`).
 
 ## 출처
 

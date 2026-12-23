@@ -279,17 +279,18 @@ def _fragment_ir(
     proj: list[Proj] = []
     seen: set[str] = set()
 
-    for slot in produces:
+    for slot in (*produces, *consumes):
         for key in slot.id_keys:
             if key in seen:
                 continue
             proj.append(Proj(expr=Prop(slot.variable, key), alias=key))
             seen.add(key)
-        type_alias = "_type"
-        if type_alias not in seen:
-            # Constant-like marker via variable echo — executor reads row["_type"].
-            proj.append(Proj(expr=Var(slot.variable), alias=type_alias))
-            seen.add(type_alias)
+        if slot in produces:
+            type_alias = "_type"
+            if type_alias not in seen:
+                # Constant-like marker via variable echo — executor reads row["_type"].
+                proj.append(Proj(expr=Var(slot.variable), alias=type_alias))
+                seen.add(type_alias)
 
     frag_vars = {h.node.variable for h in hops if h.node.variable}
     ret = _find_return(ir)

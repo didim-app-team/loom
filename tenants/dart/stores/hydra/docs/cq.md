@@ -19,8 +19,8 @@ Hydra에 적재한 문서 매핑(H1·H2)을 CQ(`data/opendart/gold/cq-paths.json
 | CQ-09 | 일진글로벌 → 피보증 3개사, 채권자 하나·SC·씨티, 보증금액 합 330,082백만원 | 일치(13건) | 866ms |
 | CQ-10 | 감사인 고유번호 00260116, 의견 100000000000 | 일치. 감사인 노드는 고유번호만(이름 없음), 회사 이름은 목록 현재명 | 7ms |
 | CQ-14 | 에스엔디코1호조합 → MSDI, 사유 유상증자납입 | 부분. D001 보고자(`C:565-80-04067`)가 D002 기존 노드(`N:565-80-06067`, 같은 이름·다른 사업자번호)와 충돌해 ER 보류. D002 쪽 `HOLDS_STAKE`(사실상지배주주)는 조회됨 | 13ms |
-| CQ-05 | 아이지넷 최대주주 특수관계(A003 `D-0-7`) | 미매핑(A003 주주 표). D001 `RELATED_PERSON` 718건은 조회됨 | — |
-| CQ-12 | 합병 존속·소멸(C009) | 미매핑. B001 합병 결정은 보고자·합병상대만(방향은 H3) | — |
+| CQ-05 | 아이지넷 최대주주 특수관계(A003 `D-0-7`) | 일치(김창균 → 강진솔·김길수·김용천·김지태·이구영·이헌호·임지운·최한식 8명, Hydra 전체 `RELATED_PERSON` 9,841건) | 55ms |
+| CQ-12 | 합병 존속·소멸(C009·B001·J001·I001) | 일치(메디포스트 존속·이뮤니크 소멸 결의 20261207·합병기일 20270211, 진에어 존속·에어부산/에어서울 소멸 3사 합병 등 `CorporateEvent{kind:'합병'}` 112건·`ABSORBED_BY` 72건) | 19ms |
 
 ## 질의
 
@@ -54,4 +54,14 @@ RETURN o.name, a.ext_id, a.name, r.opinion, r.fiscal_year
 MATCH (f:Filing {ext_id:$rcept})-[:FILED_BY]->(o:Organization)
 MATCH (h)-[r:HOLDS_STAKE|PERSON_HOLDS_STAKE]->(o) WHERE r.canonical_source = 'D001'
 RETURN labels(h)[0], h.name, r.holder_role, r.reason, r.as_of
+
+// CQ-05 회사 X의 자연인 최대주주와 특수관계인 ($corp = '01728167' 아이지넷)
+MATCH (maj:Person {corp_code:$corp})-[r:RELATED_PERSON]->(rel:Person)
+RETURN maj.name, rel.name, r.relation ORDER BY rel.name
+
+// CQ-12 합병 공시의 존속·소멸 회사와 결의일·합병기일 ($rcept = '20261208000383' 메디포스트, '20261203000467' 진에어 3사)
+MATCH (f:Filing {ext_id:$rcept})-[:DISCLOSES]->(e:CorporateEvent {kind:'합병'})
+MATCH (surv:Organization)-[:ORG_PARTICIPATES_IN {role:'존속'}]->(e)<-[:ORG_PARTICIPATES_IN {role:'소멸'}]-(dead:Organization)
+OPTIONAL MATCH (dead)-[ab:ABSORBED_BY]->(surv)
+RETURN surv.name, dead.name, e.event_date, ab.effective_date ORDER BY dead.name
 ```

@@ -299,6 +299,47 @@ def virtual_rows(spec: Mapping[str, Any], filing: Filing) -> list[dict[str, tupl
                     cells[code] = (text, text)
                 if cells:
                     out.append(cells)
+
+    transposed = spec.get("transposed") or {}
+    if transposed:
+        for table in root.iter("TABLE"):
+            trs = [
+                tr
+                for child in table
+                for tr in (
+                    [child]
+                    if child.tag == "TR"
+                    else [x for x in child if x.tag == "TR"]
+                    if child.tag in ("TBODY", "THEAD", "TFOOT")
+                    else []
+                )
+            ]
+            by_src: dict[str, list[tuple[str, str]]] = {}
+            for tr in trs:
+                for el in tr:
+                    if el.tag == "TE" and el.get("ACODE") in transposed.values():
+                        text = _cell_text(el)
+                        by_src.setdefault(el.get("ACODE", ""), []).append((text, text))
+                    elif el.tag == "TU" and el.get("AUNIT") in transposed.values():
+                        text = _cell_text(el)
+                        by_src.setdefault(el.get("AUNIT", ""), []).append((el.get("AUNITVALUE") or text, text))
+            lengths = {len(by_src.get(src, ())) for src in transposed.values()}
+            if len(lengths) == 1 and next(iter(lengths)) >= 1:
+                width = next(iter(lengths))
+                for col in range(width):
+                    out.append({vcode: by_src[src][col] for vcode, src in transposed.items()})
+
+    anchors = spec.get("anchors") or {}
+    if anchors:
+        combined = Filing(filing.acode, filing.corp_code, filing._rows + out, root, filing.form_name)
+        bound: dict[str, tuple[str, str]] = {}
+        for vcode, rule in anchors.items():
+            for row_cells in combined.rows(rule["each"]):
+                if _matches_when(rule.get("when"), combined, row_cells) and rule["from"] in row_cells:
+                    bound[vcode] = row_cells[rule["from"]]
+                    break
+        if bound:
+            out.insert(0, bound)
     return out
 
 
@@ -470,7 +511,7 @@ def apply_document_mapping(
         "acode": filing.acode,
         "form_name": filing.form_name,
     }
-    if spec.get("labels") or spec.get("tables"):
+    if spec.get("labels") or spec.get("tables") or spec.get("transposed") or spec.get("anchors"):
         filing = Filing(filing.acode, filing.corp_code, filing._rows + virtual_rows(spec, filing), filing._root, filing.form_name)
     title = str(spec.get("title") or "")
     out: list[dict[str, Any]] = []
@@ -537,7 +578,7 @@ def apply_document_mapping(
                 for end in ("from", "to"):
                     node = row_nodes.get(item[end]) or doc_nodes.get(item[end])
                     ends.append(node)
-                if any(n is None for n in ends):
+                if any(n is None for n in ends) or (rel == "RELATED_PERSON" and ends[0] == ends[1]):
                     continue
                 types = _prop_types(schema, "relationships", rel)
                 props = {

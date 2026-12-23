@@ -366,3 +366,30 @@ def test_when_bad_pattern_condition_is_rejected(cond: dict[str, str]) -> None:
     doc["emit"][2]["when"] = {"DSM_NM": cond}
     with pytest.raises(ValueError, match="DSM_NM"):
         validate_document_mappings(*_ctx(doc))
+
+
+def test_transposed_and_anchors_virtual_codes_are_valid() -> None:
+    doc = deepcopy(_DOC)
+    doc["transposed"] = {"MG_PARTY_NM": "TK_CRP", "MG_PARTY_SEC": "TK_SEC"}
+    doc["anchors"] = {"MG_SURV_NM": {"each": "MG_PARTY_SEC", "from": "MG_PARTY_NM", "when": {"MG_PARTY_SEC": "M1"}}}
+    validate_document_mappings(*_ctx(doc))
+
+
+@pytest.mark.parametrize(
+    ("patch", "needle"),
+    [
+        ({"transposed": {"bad_lower": "TK_CRP"}}, "transposed"),
+        ({"transposed": {"MG_PARTY_NM": "bad_lower"}}, "transposed"),
+        ({"transposed": {}}, "transposed"),
+        ({"anchors": {"bad_lower": {"each": "DSM_NM", "from": "DSM_NM"}}}, "anchors"),
+        ({"anchors": {"A_NM": {"each": "bad", "from": "DSM_NM"}}}, "anchors"),
+        ({"anchors": {"A_NM": {"each": "DSM_NM", "from": "bad"}}}, "anchors"),
+        ({"anchors": {"A_NM": {"each": "DSM_NM", "from": "DSM_NM", "extra": 1}}}, "anchors"),
+    ],
+)
+def test_invalid_transposed_or_anchors_is_rejected(patch: dict[str, Any], needle: str) -> None:
+    doc = deepcopy(_DOC)
+    doc.update(patch)
+    with pytest.raises(ValueError, match=needle):
+        validate_document_mappings(*_ctx(doc))
+

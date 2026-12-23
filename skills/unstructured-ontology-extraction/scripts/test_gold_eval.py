@@ -60,3 +60,28 @@ def test_gold_triple_is_matched_at_most_once():
     preds = {"c": [t("A", "R", "B"), t("A사", "R", "B")]}
     m = evaluate(preds, {"c": [g("A", "R", "B")]})
     assert m["pass"] == {"n": 2, "correct": 1, "precision": 0.5}
+
+
+def test_evaluate_measures_direction_and_role_error_rates():
+    preds = {
+        "c1": [
+            t("대한항공", "ABSORBED_BY", "아시아나항공"),  # 역방향 오류
+            t("이뮤니크", "ABSORBED_BY", "메디포스트"),    # 정방향 정답
+            t("아시아나항공", "PARTICIPATES_IN", "합병", role="존속"),  # role 오류 (정답: 소멸)
+            t("메디포스트", "PARTICIPATES_IN", "합병", role="존속"),    # role 정답
+        ]
+    }
+    gold = {
+        "c1": [
+            g("아시아나항공", "ABSORBED_BY", "대한항공"),
+            g("이뮤니크", "ABSORBED_BY", "메디포스트"),
+            g("아시아나항공", "PARTICIPATES_IN", "합병", role="소멸"),
+            g("메디포스트", "PARTICIPATES_IN", "합병", role="존속"),
+        ]
+    }
+    m = evaluate(preds, gold)
+    assert m["direction_errors"] == 1
+    assert m["direction_error_rate"] == 0.25  # 1 / 4 evaluated predictions
+    assert m["role_errors"] == 1
+    assert m["role_error_rate"] == 0.5        # 1 / 2 role-bearing predictions
+

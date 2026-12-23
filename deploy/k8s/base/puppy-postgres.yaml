@@ -103,6 +103,8 @@ spec:
               value: postgres
             - name: POSTGRES_DB
               value: postgres
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -128,10 +130,23 @@ spec:
               memory: 1Gi
       volumes:
         - name: data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: puppy-postgres-data
         - name: init
           configMap:
             name: puppy-modern-sql
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: puppy-postgres-data
+  labels:
+    app.kubernetes.io/name: puppy-postgres
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 40Gi
 ---
 apiVersion: v1
 kind: Service

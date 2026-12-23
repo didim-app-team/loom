@@ -6,7 +6,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
-from mcp.instance import McpInstance, as_is_store_id
+from mcp.cypher_ir.guard import MAX_LIMIT
+from mcp.instance import McpInstance, StoreBinding, as_is_store_id
 
 _DEFAULT_LIMIT = 20
 
@@ -110,42 +111,238 @@ def search_entities(
     """Run unified search; do not expose which store was used in the response."""
     if limit < 1:
         raise SearchEntitiesError("limit must be >= 1", error="invalid_search_args")
+    capped_limit = min(limit, MAX_LIMIT)
 
     normalized_filters = _normalize_filters(filters) if filters else None
     route = resolve_search_route(query=query, filters=normalized_filters)
-
     type_filter = _resolve_types(instance, type=type, types=types)
 
+    if len(instance.stores) == 1:
+        hits = _search_single_store(
+            instance,
+            route=route,
+            query=query,
+            type=type,
+            type_filter=type_filter,
+            normalized_filters=normalized_filters,
+            limit=capped_limit,
+            loom_client=loom_client,
+            graph_client=graph_client,
+        )
+    elif route == "loom":
+        assert query is not None
+        hits = _search_multi_store_loom(
+            instance,
+            query=query.strip(),
+            type_filter=type_filter,
+            limit=capped_limit,
+            loom_client=loom_client,
+        )
+    else:
+        assert normalized_filters is not None
+        hits = _search_multi_store_exact(
+            instance,
+            normalized_filters=normalized_filters,
+            type_filter=type_filter,
+            limit=capped_limit,
+            graph_client=graph_client,
+        )
+
+    return {"entities": [h.to_dict() for h in hits]}
+
+
+def _search_single_store(
+    instance: McpInstance,
+    *,
+    route: str,
+    query: str | None,
+    type: str | None,
+    type_filter: tuple[str, ...] | None,
+    normalized_filters: dict[str, Any] | None,
+    limit: int,
+    loom_client: LoomIndexClient,
+    graph_client: GraphExactClient,
+) -> list[SearchEntityHit]:
     if route == "loom":
         if not instance.supports_loom_index:
             raise SearchEntitiesError(
                 "query/loom search requires Hydra backend (puppy has no loom index)",
                 error="loom_unavailable",
             )
+        store = instance.stores[0]
+        if (
+            type_filter is not None
+            and store.hosts["entities"]
+            and not any(t in store.hosts["entities"] for t in type_filter)
+        ):
+            raise SearchEntitiesError(
+                "query/loom search requires Hydra store hosting requested type(s)",
+                error="loom_unavailable",
+            )
         assert query is not None
-        hits = loom_client.search_by_query(
+        return loom_client.search_by_query(
             store_id=as_is_store_id(instance),
             query=query.strip(),
             types=type_filter,
             limit=limit,
             status="Active",
-        )
-    else:
-        assert normalized_filters is not None
-        _assert_filter_props_allowed(
-            instance, filters=normalized_filters, types=type_filter
-        )
-        entity_type = type
-        if entity_type is None and type_filter is not None and len(type_filter) == 1:
-            entity_type = type_filter[0]
-        hits = graph_client.search_exact(
-            store_id=as_is_store_id(instance),
-            filters=dict(normalized_filters),
-            entity_type=entity_type,
-            limit=limit,
-        )
+        )[:limit]
 
-    return {"entities": [h.to_dict() for h in hits]}
+    assert normalized_filters is not None
+    _assert_filter_props_allowed(
+        instance, filters=normalized_filters, types=type_filter
+    )
+    entity_type = type
+    if entity_type is None and type_filter is not None and len(type_filter) == 1:
+        entity_type = type_filter[0]
+    return graph_client.search_exact(
+        store_id=as_is_store_id(instance),
+        filters=dict(normalized_filters),
+        entity_type=entity_type,
+        limit=limit,
+    )[:limit]
+
+
+def _search_multi_store_loom(
+    instance: McpInstance,
+    *,
+    query: str,
+    type_filter: tuple[str, ...] | None,
+    limit: int,
+    loom_client: LoomIndexClient,
+) -> list[SearchEntityHit]:
+    if not instance.supports_loom_index:
+        raise SearchEntitiesError(
+            "query/loom search requires Hydra backend (puppy has no loom index)",
+            error="loom_unavailable",
+        )
+    hydra_stores: list[tuple[StoreBinding, tuple[str, ...] | None]] = []
+    for store in instance.stores:
+        if store.backend != "hydra":
+            continue
+        hosted = store.hosts["entities"]
+        if type_filter is None:
+            hydra_stores.append((store, None))
+        elif not hosted:
+            hydra_stores.append((store, type_filter))
+        else:
+            inter = tuple(t for t in type_filter if t in hosted)
+            if inter:
+                hydra_stores.append((store, inter))
+    if not hydra_stores:
+        raise SearchEntitiesError(
+            "query/loom search requires Hydra store hosting requested type(s)",
+            error="loom_unavailable",
+        )
+    merged: list[SearchEntityHit] = []
+    for store, store_types in hydra_stores:
+        merged.extend(
+            loom_client.search_by_query(
+                store_id=store.store_id,
+                query=query,
+                types=store_types,
+                limit=limit,
+                status="Active",
+            )
+        )
+    return _dedupe_hits(instance, merged, limit=limit)
+
+
+def _search_multi_store_exact(
+    instance: McpInstance,
+    *,
+    normalized_filters: dict[str, Any],
+    type_filter: tuple[str, ...] | None,
+    limit: int,
+    graph_client: GraphExactClient,
+) -> list[SearchEntityHit]:
+    _assert_filter_props_allowed(
+        instance, filters=normalized_filters, types=type_filter
+    )
+    candidate_types = _matching_filter_types(
+        instance, filters=normalized_filters, types=type_filter
+    )
+    if not candidate_types:
+        raise SearchEntitiesError(
+            "no entity type allows all requested filter properties",
+            error="ontology_guard_rejected",
+        )
+    merged: list[SearchEntityHit] = []
+    for store in instance.stores:
+        hosted = store.hosts["entities"]
+        store_types = [
+            et for et in candidate_types if not hosted or et in hosted
+        ]
+        for et in store_types:
+            merged.extend(
+                graph_client.search_exact(
+                    store_id=store.store_id,
+                    filters=dict(normalized_filters),
+                    entity_type=et,
+                    limit=limit,
+                )
+            )
+    return _dedupe_hits(instance, merged, limit=limit)
+
+
+def _matching_filter_types(
+    instance: McpInstance,
+    *,
+    filters: Mapping[str, Any],
+    types: tuple[str, ...] | None,
+) -> list[str]:
+    scope: Sequence[str] = types if types is not None else instance.allowed_entity_types
+    entities = instance.descriptors.get("entities")
+    if not isinstance(entities, Mapping) or not entities:
+        return list(scope)
+    needed = set(filters.keys())
+    matched: list[str] = []
+    for et in scope:
+        allowed = _allowed_filter_props(instance, types=(et,))
+        if needed.issubset(allowed):
+            matched.append(et)
+    return matched
+
+
+def _dedupe_hits(
+    instance: McpInstance,
+    hits: Sequence[SearchEntityHit],
+    *,
+    limit: int,
+) -> list[SearchEntityHit]:
+    entities = instance.descriptors.get("entities")
+    entity_meta = entities if isinstance(entities, Mapping) else {}
+    by_key: dict[tuple[Any, ...], SearchEntityHit] = {}
+    order: list[tuple[Any, ...]] = []
+    for hit in hits:
+        meta = entity_meta.get(hit.type)
+        id_keys: tuple[str, ...] = ()
+        if isinstance(meta, Mapping):
+            raw = meta.get("id_keys") or ()
+            if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes, bytearray)):
+                id_keys = tuple(str(k) for k in raw)
+        if id_keys:
+            ktuple: tuple[Any, ...] = (hit.type, *(hit.keys.get(k) for k in id_keys))
+        else:
+            ktuple = (hit.type, tuple(sorted(hit.keys.items())))
+        prev = by_key.get(ktuple)
+        if prev is None:
+            by_key[ktuple] = hit
+            order.append(ktuple)
+            continue
+        best_name = prev.name or hit.name
+        best_score = prev.score
+        if hit.score is not None and (best_score is None or hit.score > best_score):
+            best_score = hit.score
+        merged_keys = {**hit.keys, **{k: v for k, v in prev.keys.items() if v is not None}}
+        by_key[ktuple] = SearchEntityHit(
+            id=prev.id,
+            type=prev.type,
+            name=best_name,
+            keys=merged_keys,
+            score=best_score,
+        )
+    return [by_key[k] for k in order[:limit]]
 
 
 def _normalize_filters(filters: Mapping[str, Any]) -> dict[str, Any]:

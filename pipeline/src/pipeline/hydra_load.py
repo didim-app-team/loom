@@ -256,30 +256,40 @@ def main(argv: Sequence[str] | None = None) -> int:
         started_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         tenant_id=args.tenant_id,
     )
-    with ExitStack() as stack:
-        er_writer = er_clear = er_decisions = None
-        if args.loom_dsn and not args.dry_run:
-            import psycopg
+    er_writer = er_clear = er_decisions = None
+    if args.loom_dsn and not args.dry_run:
+        import time
 
-            from pipeline.loom_pg import clear_resolved, fetch_er_decisions, upsert_er_pending
+        import psycopg
 
-            conn = stack.enter_context(psycopg.connect(args.loom_dsn))
-            er_writer = lambda records: upsert_er_pending(conn, records)  # noqa: E731
-            er_clear = lambda ids: clear_resolved(conn, meta.store_id, ids)  # noqa: E731
-            er_decisions = fetch_er_decisions(conn, meta.store_id)
-        res = run_hydra_load(
-            load_ingest_jsonl(args.ingest),
-            schema=artifacts["extract_schema"],
-            meta=meta,
-            client=_make_client(args),
-            templates=templates.get("templates"),
-            pending_review_template=(templates.get("templates") or {}).get("pending_review"),
-            dry_run=args.dry_run,
-            task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
-            er_writer=er_writer,
-            er_clear=er_clear,
-            er_decisions=er_decisions,
-        )
+        from pipeline.loom_pg import clear_resolved, fetch_er_decisions, upsert_er_pending
+
+        def _with_conn(fn):
+            for attempt in range(3):
+                try:
+                    with psycopg.connect(args.loom_dsn) as conn:
+                        return fn(conn)
+                except psycopg.OperationalError:
+                    if attempt == 2:
+                        raise
+                    time.sleep(1.0)
+
+        er_decisions = _with_conn(lambda c: fetch_er_decisions(c, meta.store_id))
+        er_writer = lambda records: _with_conn(lambda c: upsert_er_pending(c, records))  # noqa: E731
+        er_clear = lambda ids: _with_conn(lambda c: clear_resolved(c, meta.store_id, ids))  # noqa: E731
+    res = run_hydra_load(
+        load_ingest_jsonl(args.ingest),
+        schema=artifacts["extract_schema"],
+        meta=meta,
+        client=_make_client(args),
+        templates=templates.get("templates"),
+        pending_review_template=(templates.get("templates") or {}).get("pending_review"),
+        dry_run=args.dry_run,
+        task_llm=TaskLlmExtractor(ollama_chat(args.llm_host, args.llm_model, num_predict=2000)) if args.llm_model else None,
+        er_writer=er_writer,
+        er_clear=er_clear,
+        er_decisions=er_decisions,
+    )
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     summary = {

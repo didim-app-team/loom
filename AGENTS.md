@@ -50,4 +50,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-**M5** 체크리스트 완료 — 멀티 스토어 테넌트 계약·디렉터리 골격(`tenants/<id>/ontology.yaml` + `stores/`). 다음: M6 compiler. 런타임 이전은 M6–M8 ([ROADMAP.md](ROADMAP.md)).
+**M0a–M8** 체크리스트 완료 — 멀티 스토어 테넌트(`tenants/<id>/ontology.yaml` SSOT + `stores/`) 컴파일러·Stage1 파이프라인·MCP 페더레이션 엔진 및 `dart`(`0.4.1`, `hydra`+`puppy`+`loom` PG) 실데이터 적재·ER 모델 보조·교차 스토어 조회·Argo/PVC 운영화 완료 ([ROADMAP.md](ROADMAP.md)).

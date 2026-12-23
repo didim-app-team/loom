@@ -130,3 +130,72 @@ def test_sex_in_distinct_by_removes_pair() -> None:
         _ent("Person", "00222222:이현:198001", "이현", birth_ym="198001", sex="여"),
     ]
     assert candidate_pairs(rows, schema) == []
+
+
+def test_system_prompt_forbids_external_rebranding_or_ma_speculation() -> None:
+    pair = candidate_pairs(ROWS, _schema())[0]
+    chat = _chat({"same": False, "confidence": "high", "reason": "별개"})
+    judge_pair(pair, chat)
+    system = chat.calls[0][0]["content"]
+    assert "사명 변경" in system and "인수" in system and "외부 지식" in system
+
+
+def test_assist_loom_er_pending_attaches_verdict_without_promoting() -> None:
+    from pipeline.er_assist import assist_loom_er_pending
+
+    updates: list[tuple[str, tuple[Any, ...]]] = []
+
+    class FakeConn:
+        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> Any:
+            if "SELECT e.id" in sql:
+
+                class _Cur:
+                    def fetchall(self) -> list[tuple[Any, ...]]:
+                        return [
+                            (
+                                "Organization:00260453",
+                                "Organization",
+                                "삼성자산운용(주)",
+                                {"ext_id": "00260453"},
+                                [{"score": None, "outcome": "hard_conflict", "matched_id": "Organization:1701110139833"}],
+                            )
+                        ]
+
+                return _Cur()
+            updates.append((sql, params))
+            return None
+
+        def commit(self) -> None:
+            return None
+
+    class FakeHydra:
+        def query(self, cypher: str, parameters: Any = None) -> Any:
+            if "OPTIONAL MATCH" in cypher:
+                return {
+                    "columns": ["rel", "dir", "other_name"],
+                    "rows": [[{"type": "string", "value": "MEMBER_OF_GROUP"}, {"type": "string", "value": "out"}, {"type": "string", "value": "삼성"}]],
+                }
+            return {
+                "columns": ["ext_id", "name"],
+                "rows": [[{"type": "string", "value": "1701110139833"}, {"type": "string", "value": "삼성자산운용"}]],
+            }
+
+    chat = _chat({"same": True, "confidence": "high", "reason": "같은 법인 표기 차이"})
+    summary = assist_loom_er_pending(
+        FakeConn(),
+        store_id="hydra",
+        schema=_schema(),
+        chat=chat,
+        model="qwen4:35b-a3b-nvfp4",
+        hydra_client=FakeHydra(),
+    )
+    assert summary == {"total": 1, "judged": 1, "skipped": 0, "same": 1}
+    assert len(updates) == 1
+    sql, params = updates[0]
+    assert "UPDATE loom.er_pending SET candidate_scores" in sql
+    assert "loom.nodes" not in sql
+    stored = json.loads(params[0])
+    assert stored[0]["matched_id"] == "Organization:1701110139833"
+    assert stored[0]["llm_assist"]["decision"] == "same"
+    assert stored[0]["llm_assist"]["model"] == "qwen4:35b-a3b-nvfp4"
+

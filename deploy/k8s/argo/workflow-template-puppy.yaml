@@ -18,7 +18,7 @@ spec:
     - name: store_id
       value: puppy
     - name: ontology_version
-      value: 0.1.0
+      value: 0.4.1
     - name: source_version
       value: ''
     - name: backend
@@ -27,6 +27,96 @@ spec:
   - name: stage1
     dag:
       tasks:
+      - name: corp-master
+        template: corp-master
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+      - name: corp-profile
+        template: corp-profile
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - corp-master
+      - name: stake-filings
+        template: stake-filings
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - corp-master
+      - name: fnltt-bulk
+        template: fnltt-bulk
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - corp-master
+      - name: graph-views
+        template: graph-views
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - corp-profile
+        - stake-filings
+        - fnltt-bulk
       - name: load-source
         template: load-source
         arguments:
@@ -43,6 +133,8 @@ spec:
             value: '{{workflow.parameters.source_version}}'
           - name: backend
             value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - graph-views
       - name: deploy-schema
         template: deploy-schema
         arguments:
@@ -61,6 +153,211 @@ spec:
             value: '{{workflow.parameters.backend}}'
         dependencies:
         - load-source
+  - name: corp-master
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.opendart.pg
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --corp-master
+      - --apply
+      - --dump-dir
+      - /work/opendart/corpcode.xml
+      volumeMounts:
+      - name: work
+        mountPath: /work
+      env:
+      - &id001
+        name: DART_CRTFC_KEY
+        valueFrom:
+          secretKeyRef:
+            name: loom-opendart
+            key: crtfc_key
+      - &id002
+        name: PUPPY_PG_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: puppy-postgres
+            key: POSTGRES_PASSWORD
+  - name: corp-profile
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.opendart.pg
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --corp-profile
+      - --apply
+      - --dump-dir
+      - /work/opendart/company
+      volumeMounts:
+      - name: work
+        mountPath: /work
+      env:
+      - *id001
+      - *id002
+  - name: stake-filings
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.opendart.stake
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --apply
+      - --dump-dir
+      - /work/opendart/stake
+      volumeMounts:
+      - name: work
+        mountPath: /work
+      env:
+      - *id001
+      - *id002
+  - name: fnltt-bulk
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.opendart.fnltt
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --apply
+      - --dump-dir
+      - /work/opendart/fnltt
+      volumeMounts:
+      - name: work
+        mountPath: /work
+      env:
+      - *id002
+  - name: graph-views
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.opendart.graph_views
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --apply
+      env:
+      - *id002
   - name: load-source
     retryStrategy:
       limit: 2
@@ -94,16 +391,8 @@ spec:
       - '{{inputs.parameters.backend}}'
       - --apply
       env:
-      - name: DART_CRTFC_KEY
-        valueFrom:
-          secretKeyRef:
-            name: loom-opendart
-            key: crtfc_key
-      - name: PUPPY_PG_PASSWORD
-        valueFrom:
-          secretKeyRef:
-            name: puppy-postgres
-            key: POSTGRES_PASSWORD
+      - *id001
+      - *id002
   - name: deploy-schema
     retryStrategy:
       limit: 2
@@ -136,8 +425,8 @@ spec:
       - --backend
       - '{{inputs.parameters.backend}}'
       env:
-      - name: PUPPY_PG_PASSWORD
-        valueFrom:
-          secretKeyRef:
-            name: puppy-postgres
-            key: POSTGRES_PASSWORD
+      - *id002
+  volumes:
+  - name: work
+    persistentVolumeClaim:
+      claimName: loom-stage1-work

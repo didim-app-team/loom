@@ -211,7 +211,7 @@ def load_stake(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    from pipeline.opendart.pg import _profile_secret, apply_sql_kubectl, query_sql_kubectl
+    from pipeline.opendart import pg
 
     parser = argparse.ArgumentParser(description="Load Open DART 지분공시 into dart.major_stock / exec_stock")
     parser.add_argument("--apis", default="majorstock,elestock")
@@ -219,28 +219,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dump-dir", type=Path, default=DEFAULT_DUMP_DIR)
     parser.add_argument("--daily-limit", type=int, default=DEFAULT_DAILY_LIMIT)
     parser.add_argument("--apply-kubectl", action="store_true")
+    pg.add_stage1_pg_args(parser)
     args = parser.parse_args(argv)
     apis = args.apis.split(",")
     unknown = [a for a in apis if a not in _SPECS]
     if unknown:
         parser.error(f"unknown api {unknown}")
-    if not args.apply_kubectl:
-        parser.error("--apply-kubectl is required")
+    executors = pg.resolve_pg_executors(
+        apply_kubectl=args.apply_kubectl, apply=args.apply, dsn=args.dsn
+    )
+    if executors is None:
+        parser.error("--apply-kubectl, --apply, or --dsn is required")
+    apply_fn, query_fn = executors
 
-    apply_sql_kubectl(stake_schema_sql())
-    corps = query_sql_kubectl("SELECT corp_code FROM dart.corp_master WHERE stock_code <> '' ORDER BY corp_code;")
+    apply_fn(stake_schema_sql())
+    corps = query_fn("SELECT corp_code FROM dart.corp_master WHERE stock_code <> '' ORDER BY corp_code;")
     fetched: set[tuple[str, str]] = set()
-    for line in query_sql_kubectl("SELECT corp_code || '|' || api FROM dart.stake_fetch;"):
+    for line in query_fn("SELECT corp_code || '|' || api FROM dart.stake_fetch;"):
         corp_code, _, api = line.partition("|")
         fetched.add((corp_code, api))
     pending = pending_pairs(corps, fetched, apis, args.daily_limit)
     print(f"companies={len(corps)} pending={len(pending)}", flush=True)
     done, quota = load_stake(
         pending=pending,
-        secret=_profile_secret(args.sources),
+        secret=pg._profile_secret(args.sources),
         getter=UrllibJsonGetter(),
         dump_dir=args.dump_dir,
-        apply=apply_sql_kubectl,
+        apply=apply_fn,
         gap_sec=REQUEST_GAP_SEC,
     )
     print(f"done={done} quota_stop={quota}", flush=True)

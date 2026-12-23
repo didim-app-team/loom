@@ -203,4 +203,4 @@ dump: `data/opendart/raw/fnltt/{bsns_year}/{FQ|HY|TQ|FY}/{BS|PL|CF|CE}/{fl_nm}` 
 
 - 새 분기마다 빈 이름이 생기면 alias 표를 수동으로 갱신해야 한다. 자동화(제출사 `list.json` 매칭)는 건수가 늘면 검토.
 - Puppy Argo에 분기 Cron으로 붙일지(`--dsn` COPY 경로 필요). 1차는 로컬 수동 실행.
-- puppy-postgres 데이터 볼륨이 `emptyDir`라 Pod 재생성 시 적재분이 사라진다. dump로 재적재 가능.
+- `deploy/k8s/base/puppy-postgres.yaml`은 `puppy-postgres-data` PVC(40Gi)를 마운트해 Pod 재생성 후에도 적재분을 유지한다(구 `emptyDir` 기동 중인 파드를 교체할 때는 교체 전 `pg_dump`로 백업).

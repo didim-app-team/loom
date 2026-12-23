@@ -301,8 +301,9 @@ relationship_type → set[store_id]
 |-----------|------|
 | `filters`만 (또는 filters+query) | 아래 exact 규칙. **`query`가 같이 오면 무시(드롭)** 하고 exact/`graph`만 실행 — loom 재순위 Defer. 드롭은 에러가 아님 |
 | `filters` exact | 연산자는 **`eq`만**. `eq` 외(`gt`/`contains`/…) → `unsupported_filter_operator`. 필터 속성 ∉ `id_keys` ∪ `filterable` → `ontology_guard_rejected` |
-| `query`만 (filters 없음/빈) | Hydra `loom_search`. Hydra 스토어 없으면 `loom_unavailable` |
+| `query`만 (filters 없음/빈) | Hydra `loom_search`(`stores[]` 중 요청 타입을 호스팅하는 `hydra` 스토어들 조회 후 `id_keys` 병합). 해당 Hydra 스토어 없으면 `loom_unavailable` |
 | `type`/`types[]` | 허용 목록 ∩ 요청; 공집합 → `ontology_guard_rejected` |
+| 멀티 스토어 exact | 필터 속성 ⊆ `id_keys`∪`filterable`인 후보 타입을 `stores[].hosts.entities`로 라우팅해 실행 후 `(type, id_keys)` 병합·중복 제거 |
 | `limit` | `ExecLimits`로 캡 |
 
 ---
@@ -423,11 +424,12 @@ descriptors `allowed_*` + `ontology_version` (+ To-Be: store 개수 메타 가�
 
 | Client | backend | 연산 |
 |--------|---------|------|
-| `HydraGraphClient` | hydra | 가드된 Cypher · exact MATCH |
-| `HydraLoomClient` | hydra | `loom.nodes` 이름/벡터 검색 (`store_id`, status=Active) |
-| `PuppyGraphClient` | puppy | 가드된 Cypher · exact (loom 없음) |
+| `HydraGraphClient` | hydra | `POST /v1/graphs/default/query` 가드된 Cypher · exact MATCH. HydraDB v0.6.0 물리 정수 `id` 어댑터(`UNWIND $bindings`·`id_keys` 완전 일치를 `entity_physical_id` PK 조회로 변환) |
+| `HydraLoomClient` | hydra | `loom.nodes` 이름/`halfvec` 코사인 검색 (`store_id`, `status='Active'`, `keys`=`id_keys` jsonb) |
+| `PuppyGraphClient` | puppy | `POST /submitCypher` (Basic Auth, `parameters`) 가드된 Cypher · exact MATCH (`[{"Keys","Values"}]` 디코드, loom 없음) |
+| `FederatedGraphExactClient` | multi | `store_id`별 `GraphExactClient` 맵으로 exact 조회 위임 |
 
-`StoreClient.execute_fragment(frag, params) -> rows`  
+`StoreClient.execute_fragment(query=..., params=...) -> rows`  
 Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 `loom_unavailable`.
 
 ---
@@ -520,9 +522,9 @@ Puppy에서 `loom_search` kind가 오면 클라이언트를 호출하지 않고 
 ## 15. Commands
 
 ```bash
-source .venv/bin/activate
-uv pip install -e ".[dev]"
-pytest mcp/tests
+.venv/bin/pytest -q mcp/tests
+# 라이브 멀티 스토어 스모크 (포트포워드: Hydra :8443, Puppy :8081, 선택 aura-pg :5432)
+.venv/bin/python -m mcp.live_smoke --tenant-id dart --hydra-url http://localhost:8443 --puppy-url http://localhost:8081
 ```
 
 As-Is 스모크 경로(문서):

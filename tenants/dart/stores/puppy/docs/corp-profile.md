@@ -3,7 +3,7 @@
 Open DART 기업개황을 schema `dart`의 개황 테이블에 넣는 계획.  
 테넌트 `dart` / 스토어 `puppy` 범위: [../PLAN.md](../PLAN.md). 테이블 배치: [../DESIGN.md](../DESIGN.md).  
 기업 키는 [corp-master.md](corp-master.md)의 `dart.corp_master`를 먼저 둔다.  
-적재 CLI는 `pipeline.opendart.pg --corp-profile`. 스케줄(Cron)은 아직 없다.
+적재 CLI는 `pipeline.opendart.pg --corp-profile` (Argo 스케줄: `loom-puppy-stage1-daily`).
 
 ## 출처
 

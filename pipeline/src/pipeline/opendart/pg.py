@@ -581,12 +581,16 @@ def load_corp_profile_kubectl(
     daily_limit: int = DEFAULT_PROFILE_DAILY_LIMIT,
     getter: HttpJsonGetter | None = None,
     gap_sec: float = PROFILE_REQUEST_GAP_SEC,
+    apply_fn: Any = None,
+    query_fn: Any = None,
 ) -> tuple[int, int]:
-    apply_sql_kubectl(corp_profile_schema_sql())
-    with_fs = query_sql_kubectl("SELECT to_regclass('dart.fs_is_summary') IS NOT NULL;") == ["t"]
-    with_holders = query_sql_kubectl("SELECT to_regclass('dart.stake_report_v') IS NOT NULL;") == ["t"]
-    master_codes = query_sql_kubectl(profile_master_codes_sql(with_financials=with_fs, with_holders=with_holders))
-    loaded_codes = query_sql_kubectl("SELECT corp_code FROM dart.corp_profile ORDER BY corp_code;")
+    run_apply = apply_fn or apply_sql_kubectl
+    run_query = query_fn or query_sql_kubectl
+    run_apply(corp_profile_schema_sql())
+    with_fs = run_query("SELECT to_regclass('dart.fs_is_summary') IS NOT NULL;") == ["t"]
+    with_holders = run_query("SELECT to_regclass('dart.stake_report_v') IS NOT NULL;") == ["t"]
+    master_codes = run_query(profile_master_codes_sql(with_financials=with_fs, with_holders=with_holders))
+    loaded_codes = run_query("SELECT corp_code FROM dart.corp_profile ORDER BY corp_code;")
     pending = pending_profile_codes(
         master_codes=master_codes,
         loaded_codes=loaded_codes,
@@ -600,7 +604,7 @@ def load_corp_profile_kubectl(
 
     def flush() -> None:
         if batch:
-            apply_sql_kubectl(corp_profile_sql(batch))
+            run_apply(corp_profile_sql(batch))
             batch.clear()
 
     for index, corp_code in enumerate(pending):
@@ -658,12 +662,91 @@ def apply_sql_dsn(sql: str, dsn: str) -> None:
         import psycopg
     except ImportError as exc:
         raise DartPgError("psycopg is required for --dsn apply") from exc
-    with psycopg.connect(dsn) as conn:
-        for stmt in sql.split(";"):
-            piece = stmt.strip()
-            if piece:
-                conn.execute(piece)
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        lines = sql.splitlines(keepends=True)
+        buf: list[str] = []
+        idx = 0
+        while idx < len(lines):
+            line = lines[idx]
+            stripped = line.strip()
+            if stripped.upper().startswith("COPY ") and "FROM STDIN" in stripped.upper():
+                _exec_sql_chunk(conn, "".join(buf))
+                buf.clear()
+                copy_stmt = stripped
+                idx += 1
+                copy_lines: list[str] = []
+                while idx < len(lines):
+                    if lines[idx].strip() == r"\.":
+                        idx += 1
+                        break
+                    copy_lines.append(lines[idx])
+                    idx += 1
+                with conn.cursor() as cur, cur.copy(copy_stmt) as copy:
+                    if copy_lines:
+                        copy.write("".join(copy_lines))
+                continue
+            buf.append(line)
+            idx += 1
+        _exec_sql_chunk(conn, "".join(buf))
         conn.commit()
+
+
+def _exec_sql_chunk(conn: Any, sql_chunk: str) -> None:
+    for stmt in sql_chunk.split(";"):
+        piece = stmt.strip()
+        if piece:
+            conn.execute(piece)
+
+
+def query_sql_dsn(sql: str, dsn: str) -> list[str]:
+    try:
+        import psycopg
+    except ImportError as exc:
+        raise DartPgError("psycopg is required for --dsn query") from exc
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        rows = conn.execute(sql).fetchall()
+    out: list[str] = []
+    for row in rows:
+        if not row or row[0] is None:
+            continue
+        val = row[0]
+        if isinstance(val, bool):
+            out.append("t" if val else "f")
+        else:
+            text = str(val).strip()
+            if text:
+                out.append(text)
+    return out
+
+
+def resolve_pg_executors(
+    *,
+    apply_kubectl: bool,
+    apply: bool = False,
+    dsn: str = "",
+) -> tuple[Any, Any] | None:
+    if apply_kubectl:
+        return apply_sql_kubectl, query_sql_kubectl
+    resolved_dsn = dsn or _dsn_from_env()
+    if apply or dsn:
+        if not resolved_dsn:
+            raise DartPgError("missing PUPPY_PG_DSN / PUPPY_PG_PASSWORD or --dsn")
+        return (
+            lambda sql_text: apply_sql_dsn(sql_text, resolved_dsn),
+            lambda sql_text: query_sql_dsn(sql_text, resolved_dsn),
+        )
+    return None
+
+
+def add_stage1_pg_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--dsn", default="")
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--run-id", default="")
+    parser.add_argument("--tenant-id", default="dart")
+    parser.add_argument("--store-id", default="")
+    parser.add_argument("--ontology-version", default="")
+    parser.add_argument("--source-version", default="")
+    parser.add_argument("--backend", default="puppy")
 
 
 def _dsn_from_env() -> str:
@@ -711,14 +794,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.corp_master and args.corp_profile:
         raise DartPgError("choose one of --corp-master or --corp-profile")
     if args.corp_profile:
-        if not args.apply_kubectl:
-            raise DartPgError("--corp-profile requires --apply-kubectl")
+        executors = resolve_pg_executors(
+            apply_kubectl=args.apply_kubectl, apply=args.apply, dsn=args.dsn
+        )
+        if executors is None:
+            raise DartPgError("--corp-profile requires --apply-kubectl, --apply, or --dsn")
+        apply_fn, query_fn = executors
         sources = args.sources or default_sources
         dump_dir = args.dump_dir or "data/opendart/raw/company"
         added, remaining = load_corp_profile_kubectl(
             sources_path=sources,
             dump_dir=dump_dir,
             daily_limit=args.daily_limit,
+            apply_fn=apply_fn,
+            query_fn=query_fn,
         )
         print(f"corp_profile_added={added} remaining={remaining}")
         return 0

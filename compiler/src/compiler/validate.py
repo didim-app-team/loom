@@ -439,6 +439,7 @@ def _known_ref(ref: str) -> bool:
 
 _COLUMN_REF = re.compile(r"^(.+?)(?:#([1-9]\d*))?$")
 _TABLE_KEYS = frozenset({"section", "header", "columns", "skip", "until", "amount_unit"})
+_ANCHOR_KEYS = frozenset({"each", "from", "when"})
 
 
 def _require_text(value: Any, *, path: str) -> str:
@@ -448,7 +449,7 @@ def _require_text(value: Any, *, path: str) -> str:
 
 
 def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
-    """``labels`` / ``tables`` of a code-less form (ARCHITECTURE §4, H2)."""
+    """``labels`` / ``tables`` / ``transposed`` / ``anchors`` virtual codes (ARCHITECTURE §4, H2)."""
     labels = spec.get("labels")
     if labels is not None:
         for code, label in _require_mapping(labels, path=f"{base}.labels").items():
@@ -460,6 +461,34 @@ def _validate_virtual_codes(spec: Mapping[str, Any], *, base: str) -> None:
             for j, alt in enumerate(alternatives):
                 _require_text(alt, path=f"{base}.labels[{code!r}][{j}]")
     _validate_amount_unit(spec.get("amount_unit"), "codes", set(labels or {}), path=f"{base}.amount_unit")
+    transposed = spec.get("transposed")
+    if transposed is not None:
+        transposed = _require_mapping(transposed, path=f"{base}.transposed")
+        if not transposed:
+            raise ValueError(f"{base}.transposed must be non-empty")
+        for code, src in transposed.items():
+            if not isinstance(code, str) or not _ACODE.fullmatch(code):
+                raise ValueError(f"{base}.transposed key {code!r} must be an ACODE-like name")
+            if not isinstance(src, str) or not _ACODE.fullmatch(src):
+                raise ValueError(f"{base}.transposed[{code!r}] {src!r} must be an ACODE-like name")
+    anchors = spec.get("anchors")
+    if anchors is not None:
+        anchors = _require_mapping(anchors, path=f"{base}.anchors")
+        if not anchors:
+            raise ValueError(f"{base}.anchors must be non-empty")
+        for code, rule in anchors.items():
+            apath = f"{base}.anchors[{code!r}]"
+            if not isinstance(code, str) or not _ACODE.fullmatch(code):
+                raise ValueError(f"{apath} key {code!r} must be an ACODE-like name")
+            rule = _require_mapping(rule, path=apath)
+            unknown = set(rule) - _ANCHOR_KEYS
+            if unknown:
+                raise ValueError(f"{apath} unknown keys {sorted(unknown)}")
+            for req in ("each", "from"):
+                val = rule.get(req)
+                if not isinstance(val, str) or not _ACODE.fullmatch(val):
+                    raise ValueError(f"{apath}.{req} must be an ACODE-like name")
+            _validate_when(rule.get("when"), path=f"{apath}.when")
     tables = spec.get("tables")
     if tables is None:
         return

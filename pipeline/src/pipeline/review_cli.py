@@ -75,9 +75,17 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _connect(dsn: str) -> Any:
+    import time
+
     import psycopg
 
-    return psycopg.connect(dsn)
+    for attempt in range(3):
+        try:
+            return psycopg.connect(dsn)
+        except psycopg.OperationalError:
+            if attempt == 2:
+                raise
+            time.sleep(1.0)
 
 
 def _hydra(url: str) -> Any:

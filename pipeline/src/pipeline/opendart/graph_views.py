@@ -156,10 +156,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description="Create dart graph views (G4~G6 · 지분변동)")
     parser.add_argument("--apply-kubectl", action="store_true")
+    pg.add_stage1_pg_args(parser)
     args = parser.parse_args(argv)
-    if not args.apply_kubectl:
-        parser.error("--apply-kubectl is required")
-    pg.apply_sql_kubectl(graph_views_sql(rebuild=True))
+    executors = pg.resolve_pg_executors(
+        apply_kubectl=args.apply_kubectl, apply=args.apply, dsn=args.dsn
+    )
+    if executors is None:
+        parser.error("--apply-kubectl, --apply, or --dsn is required")
+    apply_fn, _ = executors
+    apply_fn(graph_views_sql(rebuild=True))
     return 0
 
 

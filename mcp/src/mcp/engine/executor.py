@@ -98,6 +98,12 @@ def _run_plan(
     return rows
 
 
+def _frag_has_hops(frag: Fragment) -> bool:
+    if frag.ir is None:
+        return False
+    return any(getattr(getattr(c, "pattern", None), "hops", ()) for c in frag.ir.clauses)
+
+
 def _exec_seed_stage(
     frags: Sequence[Fragment],
     *,
@@ -112,7 +118,10 @@ def _exec_seed_stage(
         part = _rows_from_raw(raw, frag)
         merged.extend(part)
         _check_intermediate(len(merged), limits)
-    rows = dedupe_by_keys(merged) if len(frags) > 1 else merged
+    if len(frags) > 1:
+        rows = dedupe_by_keys_and_props(merged) if _frag_has_hops(frags[0]) else dedupe_by_keys(merged)
+    else:
+        rows = merged
     _check_intermediate(len(rows), limits)
     return rows
 
