@@ -301,9 +301,8 @@ relationship_type → set[store_id]
 |-----------|------|
 | `filters`만 (또는 filters+query) | 아래 exact 규칙. **`query`가 같이 오면 무시(드롭)** 하고 exact/`graph`만 실행 — loom 재순위 Defer. 드롭은 에러가 아님 |
 | `filters` exact | 연산자는 **`eq`만**. `eq` 외(`gt`/`contains`/…) → `unsupported_filter_operator`. 필터 속성 ∉ `id_keys` ∪ `filterable` → `ontology_guard_rejected` |
-| `query`만 (filters 없음/빈) | Hydra `loom_search`(`stores[]` 중 요청 타입을 호스팅하는 `hydra` 스토어들 조회 후 `id_keys` 병합). 해당 Hydra 스토어 없으면 `loom_unavailable` |
+| `query`만 (filters 없음/빈) | Hydra `loom_search`. Hydra 스토어 없으면 `loom_unavailable` |
 | `type`/`types[]` | 허용 목록 ∩ 요청; 공집합 → `ontology_guard_rejected` |
-| 멀티 스토어 exact | 필터 속성 ⊆ `id_keys`∪`filterable`인 후보 타입을 `stores[].hosts.entities`로 라우팅해 실행 후 `(type, id_keys)` 병합·중복 제거 |
 | `limit` | `ExecLimits`로 캡 |
 
 ---
