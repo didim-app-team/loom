@@ -37,4 +37,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 
 ## 3. Status
 
-M5 완료. 다음 마일스톤은 [ROADMAP.md](ROADMAP.md) M7a다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.
+M7a 완료. 다음 마일스톤은 [ROADMAP.md](ROADMAP.md) M6다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.

@@ -77,11 +77,11 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M7a — MCP Query Tool 코어
 
-- [ ] M7a 파서·가드: MATCH, WHERE, RETURN, DISTINCT, count, ORDER BY, SKIP, LIMIT, $param
-- [ ] 동일 스토어 pushdown, 경계 bind join, 식별 키 merge
-- [ ] 핀 불일치·요청 속성 미매핑은 부분 결과 없이 실패
-- [ ] 파일럿 `WORKS_AT` 조회, 2 스토어 fixture
-- [ ] 레벨 2 미지원·coverage miss 명시 오류
+- [x] M7a 파서·가드: MATCH, WHERE, RETURN, DISTINCT, count, ORDER BY, SKIP, LIMIT, $param
+- [x] 동일 스토어 pushdown, 경계 bind join, 식별 키 merge
+- [x] 핀 불일치·요청 속성 미매핑은 부분 결과 없이 실패
+- [x] 파일럿 `WORKS_AT` 조회, 2 스토어 fixture
+- [x] 레벨 2 미지원·coverage miss 명시 오류
 
 ## M6 — 추출 스킬
 

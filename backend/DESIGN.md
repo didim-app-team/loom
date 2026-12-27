@@ -171,7 +171,7 @@ Limit      := 'LIMIT' Integer
 Param      := '$' Ident
 ```
 
-M7b는 `OPTIONAL MATCH`, `WITH`, `UNWIND`, `OR`, `-[r:T*1..3]->`를 추가한다. 파서 크레이트는 M7a 구현 때 고른다. M7a 파서는 M7b 절을 만나면 `unsupported_cypher`를 낸다.
+M7b는 `OPTIONAL MATCH`, `WITH`, `UNWIND`, `OR`, `-[r:T*1..3]->`를 추가한다. M7a 파서는 외부 크레이트 없이 이 부분집합만 읽고, M7b 절을 만나면 `unsupported_cypher`를 낸다.
 
 실행:
 

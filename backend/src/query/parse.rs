@@ -1,0 +1,466 @@
+use serde_json::Value;
+
+#[derive(Debug, Clone)]
+pub struct Query {
+    pub patterns: Vec<Pattern>,
+    pub filter: Option<Expr>,
+    pub ret: ReturnClause,
+}
+
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    pub nodes: Vec<NodePat>,
+    pub rels: Vec<RelPat>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NodePat {
+    pub var: String,
+    pub label: String,
+    pub props: Vec<(String, ValueExpr)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RelPat {
+    pub var: Option<String>,
+    pub rel_type: String,
+    pub dir: RelDir,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelDir {
+    Out,
+    In,
+    Undirected,
+}
+
+#[derive(Debug, Clone)]
+pub enum Expr {
+    And(Box<Expr>, Box<Expr>),
+    Not(Box<Expr>),
+    Cmp {
+        left: ValueExpr,
+        op: CmpOp,
+        right: ValueExpr,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum CmpOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+#[derive(Debug, Clone)]
+pub enum ValueExpr {
+    Prop { var: String, prop: String },
+    Param(String),
+    Literal(Value),
+}
+
+#[derive(Debug, Clone)]
+pub struct ReturnClause {
+    pub distinct: bool,
+    pub items: Vec<ReturnItem>,
+    pub order: Option<(ReturnItem, bool)>,
+    pub skip: Option<i64>,
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone)]
+pub enum ReturnItem {
+    Var(String),
+    Prop { var: String, prop: String },
+    Count { arg: CountArg },
+}
+
+#[derive(Debug, Clone)]
+pub enum CountArg {
+    Star,
+    Var(String),
+    Prop { var: String, prop: String },
+}
+
+#[derive(Debug, Clone)]
+pub struct ParseError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+pub fn parse_query(input: &str) -> Result<Query, ParseError> {
+    let upper = input.to_ascii_uppercase();
+    for word in ["CREATE", "MERGE", "SET", "DELETE", "REMOVE", "CALL", "UNION"] {
+        if has_word(&upper, word) {
+            return Err(err("write_rejected", format!("{word} is not allowed")));
+        }
+    }
+    for word in ["OPTIONAL", "WITH", "UNWIND", " OR "] {
+        if upper.contains(word) || (word == " OR " && has_word(&upper, "OR")) {
+            return Err(err("unsupported_cypher", "clause is outside M7a"));
+        }
+    }
+    if input.contains('*') {
+        return Err(err("unsupported_cypher", "variable length is outside M7a"));
+    }
+    let mut p = Parser::new(input);
+    p.expect_kw("MATCH")?;
+    let mut patterns = vec![p.pattern()?];
+    while p.eat(",") {
+        patterns.push(p.pattern()?);
+    }
+    let filter = if p.eat_kw("WHERE") {
+        Some(p.expr()?)
+    } else {
+        None
+    };
+    p.expect_kw("RETURN")?;
+    let distinct = p.eat_kw("DISTINCT");
+    let mut items = vec![p.return_item()?];
+    while p.eat(",") {
+        items.push(p.return_item()?);
+    }
+    let order = if p.eat_kw("ORDER") {
+        p.expect_kw("BY")?;
+        let item = p.return_item()?;
+        let desc = if p.eat_kw("DESC") {
+            true
+        } else {
+            p.eat_kw("ASC");
+            false
+        };
+        Some((item, desc))
+    } else {
+        None
+    };
+    let skip = if p.eat_kw("SKIP") { Some(p.integer()?) } else { None };
+    let limit = if p.eat_kw("LIMIT") { Some(p.integer()?) } else { None };
+    p.skip_ws();
+    if p.pos < p.src.len() {
+        return Err(err("unsupported_cypher", "unexpected trailing input"));
+    }
+    Ok(Query {
+        patterns,
+        filter,
+        ret: ReturnClause {
+            distinct,
+            items,
+            order,
+            skip,
+            limit,
+        },
+    })
+}
+
+fn has_word(upper: &str, word: &str) -> bool {
+    upper
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|w| w == word)
+}
+
+fn err(code: &'static str, message: impl Into<String>) -> ParseError {
+    ParseError {
+        code,
+        message: message.into(),
+    }
+}
+
+struct Parser<'a> {
+    src: &'a str,
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn new(src: &'a str) -> Self {
+        Self { src, pos: 0 }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.src.len() && self.src.as_bytes()[self.pos].is_ascii_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn eat(&mut self, s: &str) -> bool {
+        self.skip_ws();
+        if self.src[self.pos..].starts_with(s) {
+            self.pos += s.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn eat_kw(&mut self, kw: &str) -> bool {
+        self.skip_ws();
+        let rest = &self.src[self.pos..];
+        if rest.len() >= kw.len() && rest[..kw.len()].eq_ignore_ascii_case(kw) {
+            let after = rest[kw.len()..].chars().next();
+            if after.map(|c| c.is_ascii_alphanumeric() || c == '_').unwrap_or(false) {
+                return false;
+            }
+            self.pos += kw.len();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect_kw(&mut self, kw: &str) -> Result<(), ParseError> {
+        if self.eat_kw(kw) {
+            Ok(())
+        } else {
+            Err(err("unsupported_cypher", format!("expected {kw}")))
+        }
+    }
+
+    fn ident(&mut self) -> Result<String, ParseError> {
+        self.skip_ws();
+        let start = self.pos;
+        let bytes = self.src.as_bytes();
+        if start >= bytes.len() || !(bytes[start].is_ascii_alphabetic() || bytes[start] == b'_') {
+            return Err(err("unsupported_cypher", "expected identifier"));
+        }
+        self.pos += 1;
+        while self.pos < bytes.len()
+            && (bytes[self.pos].is_ascii_alphanumeric() || bytes[self.pos] == b'_')
+        {
+            self.pos += 1;
+        }
+        Ok(self.src[start..self.pos].to_string())
+    }
+
+    fn integer(&mut self) -> Result<i64, ParseError> {
+        self.skip_ws();
+        let start = self.pos;
+        while self.pos < self.src.len() && self.src.as_bytes()[self.pos].is_ascii_digit() {
+            self.pos += 1;
+        }
+        self.src[start..self.pos]
+            .parse()
+            .map_err(|_| err("unsupported_cypher", "expected integer"))
+    }
+
+    fn pattern(&mut self) -> Result<Pattern, ParseError> {
+        let mut nodes = vec![self.node()?];
+        let mut rels = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.src[self.pos..].starts_with("<-") {
+                self.pos += 2;
+                rels.push(self.rel(RelDir::In)?);
+                if !self.eat("-") {
+                    return Err(err("unsupported_cypher", "expected - after relationship"));
+                }
+                nodes.push(self.node()?);
+            } else if self.src[self.pos..].starts_with('-') {
+                self.pos += 1;
+                let dir = if self.src[self.pos..].starts_with('[') {
+                    RelDir::Undirected
+                } else {
+                    return Err(err("unsupported_cypher", "expected relationship"));
+                };
+                let mut rel = self.rel(dir)?;
+                if self.eat("->") {
+                    rel.dir = RelDir::Out;
+                } else if self.eat("-") {
+                    rel.dir = RelDir::Undirected;
+                } else {
+                    return Err(err("unsupported_cypher", "expected -> or -"));
+                }
+                rels.push(rel);
+                nodes.push(self.node()?);
+            } else {
+                break;
+            }
+        }
+        Ok(Pattern { nodes, rels })
+    }
+
+    fn node(&mut self) -> Result<NodePat, ParseError> {
+        if !self.eat("(") {
+            return Err(err("unsupported_cypher", "expected ("));
+        }
+        let var = self.ident()?;
+        if !self.eat(":") {
+            return Err(err("unguarded_raw_rejected", "node label required"));
+        }
+        let label = self.ident()?;
+        let mut props = Vec::new();
+        if self.eat("{") {
+            loop {
+                let key = self.ident()?;
+                if !self.eat(":") {
+                    return Err(err("unsupported_cypher", "expected : in prop map"));
+                }
+                props.push((key, self.value()?));
+                if self.eat("}") {
+                    break;
+                }
+                if !self.eat(",") {
+                    return Err(err("unsupported_cypher", "expected , or }"));
+                }
+            }
+        }
+        if !self.eat(")") {
+            return Err(err("unsupported_cypher", "expected )"));
+        }
+        Ok(NodePat { var, label, props })
+    }
+
+    fn rel(&mut self, dir: RelDir) -> Result<RelPat, ParseError> {
+        if !self.eat("[") {
+            return Err(err("unguarded_raw_rejected", "relationship type required"));
+        }
+        let var = if self.src[self.pos..].starts_with(':') {
+            None
+        } else {
+            Some(self.ident()?)
+        };
+        if !self.eat(":") {
+            return Err(err("unguarded_raw_rejected", "relationship type required"));
+        }
+        let rel_type = self.ident()?;
+        if !self.eat("]") {
+            return Err(err("unsupported_cypher", "expected ]"));
+        }
+        Ok(RelPat {
+            var,
+            rel_type,
+            dir,
+        })
+    }
+
+    fn expr(&mut self) -> Result<Expr, ParseError> {
+        let mut left = self.not_expr()?;
+        while self.eat_kw("AND") {
+            let right = self.not_expr()?;
+            left = Expr::And(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn not_expr(&mut self) -> Result<Expr, ParseError> {
+        if self.eat_kw("NOT") {
+            Ok(Expr::Not(Box::new(self.cmp()?)))
+        } else {
+            self.cmp()
+        }
+    }
+
+    fn cmp(&mut self) -> Result<Expr, ParseError> {
+        let left = self.value()?;
+        self.skip_ws();
+        let op = if self.eat("<>") {
+            CmpOp::Ne
+        } else if self.eat("<=") {
+            CmpOp::Le
+        } else if self.eat(">=") {
+            CmpOp::Ge
+        } else if self.eat("=") {
+            CmpOp::Eq
+        } else if self.eat("<") {
+            CmpOp::Lt
+        } else if self.eat(">") {
+            CmpOp::Gt
+        } else {
+            return Err(err("unsupported_cypher", "expected comparison"));
+        };
+        let right = self.value()?;
+        Ok(Expr::Cmp { left, op, right })
+    }
+
+    fn value(&mut self) -> Result<ValueExpr, ParseError> {
+        self.skip_ws();
+        if self.eat("$") {
+            return Ok(ValueExpr::Param(self.ident()?));
+        }
+        if self.src[self.pos..].starts_with('\'') || self.src[self.pos..].starts_with('"') {
+            let quote = self.src.as_bytes()[self.pos];
+            self.pos += 1;
+            let start = self.pos;
+            while self.pos < self.src.len() && self.src.as_bytes()[self.pos] != quote {
+                self.pos += 1;
+            }
+            let s = self.src[start..self.pos].to_string();
+            self.pos += 1;
+            return Ok(ValueExpr::Literal(Value::String(s)));
+        }
+        if self.pos < self.src.len()
+            && (self.src.as_bytes()[self.pos].is_ascii_digit()
+                || (self.src.as_bytes()[self.pos] == b'-'
+                    && self.pos + 1 < self.src.len()
+                    && self.src.as_bytes()[self.pos + 1].is_ascii_digit()))
+        {
+            let start = self.pos;
+            if self.src.as_bytes()[self.pos] == b'-' {
+                self.pos += 1;
+            }
+            while self.pos < self.src.len()
+                && (self.src.as_bytes()[self.pos].is_ascii_digit()
+                    || self.src.as_bytes()[self.pos] == b'.')
+            {
+                self.pos += 1;
+            }
+            let raw = &self.src[start..self.pos];
+            let v = if raw.contains('.') {
+                Value::from(raw.parse::<f64>().unwrap_or(0.0))
+            } else {
+                Value::from(raw.parse::<i64>().unwrap_or(0))
+            };
+            return Ok(ValueExpr::Literal(v));
+        }
+        if self.eat_kw("true") {
+            return Ok(ValueExpr::Literal(Value::Bool(true)));
+        }
+        if self.eat_kw("false") {
+            return Ok(ValueExpr::Literal(Value::Bool(false)));
+        }
+        let var = self.ident()?;
+        if self.eat(".") {
+            Ok(ValueExpr::Prop {
+                var,
+                prop: self.ident()?,
+            })
+        } else {
+            Err(err("unsupported_cypher", "expected property access"))
+        }
+    }
+
+    fn return_item(&mut self) -> Result<ReturnItem, ParseError> {
+        if self.eat_kw("count") {
+            if !self.eat("(") {
+                return Err(err("unsupported_cypher", "expected ("));
+            }
+            let arg = if self.eat("*") {
+                CountArg::Star
+            } else {
+                let var = self.ident()?;
+                if self.eat(".") {
+                    CountArg::Prop {
+                        var,
+                        prop: self.ident()?,
+                    }
+                } else {
+                    CountArg::Var(var)
+                }
+            };
+            if !self.eat(")") {
+                return Err(err("unsupported_cypher", "expected )"));
+            }
+            return Ok(ReturnItem::Count { arg });
+        }
+        let var = self.ident()?;
+        if self.eat(".") {
+            Ok(ReturnItem::Prop {
+                var,
+                prop: self.ident()?,
+            })
+        } else {
+            Ok(ReturnItem::Var(var))
+        }
+    }
+}

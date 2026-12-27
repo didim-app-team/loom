@@ -1,10 +1,11 @@
 use crate::api::AppState;
 use crate::domain::build_ingest_spec;
 use crate::persist::{MappingRepo, OntologyRepo, StoreRepo, TenantRepo};
+use crate::query::{run_cypher, search_entities, QueryContext};
 use rmcp::model::*;
 use rmcp::service::{RequestContext, SubscriptionContext};
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 #[derive(Clone)]
@@ -262,4 +263,185 @@ impl ServerHandler for LoomMcp {
         }
         Ok(())
     }
+
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, McpError> {
+        let schema = |props: Value| -> std::sync::Arc<JsonObject> {
+            std::sync::Arc::new(props.as_object().cloned().unwrap_or_default())
+        };
+        Ok(ListToolsResult::with_all_items(vec![
+            Tool::new(
+                "list_entity_types",
+                "List mapped entity types",
+                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"}},"required":["tenant_id"]})),
+            ),
+            Tool::new(
+                "list_relationship_types",
+                "List mapped relationship types",
+                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"}},"required":["tenant_id"]})),
+            ),
+            Tool::new(
+                "search_entities",
+                "Exact search of a mapped entity type",
+                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"},"type":{"type":"string"},"filters":{"type":"object"},"limit":{"type":"integer"}},"required":["tenant_id","type"]})),
+            ),
+            Tool::new(
+                "run_cypher",
+                "Run guarded read Cypher",
+                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"},"query":{"type":"string"},"params":{"type":"object"}},"required":["tenant_id","query"]})),
+            ),
+        ]))
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, McpError> {
+        let args = request.arguments.unwrap_or_default();
+        let tenant_id = args
+            .get("tenant_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        match request.name.as_ref() {
+            "list_entity_types" => self.tool_list_entities(&tenant_id).await,
+            "list_relationship_types" => self.tool_list_rels(&tenant_id).await,
+            "search_entities" => {
+                let ty = args.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                if ty.is_empty() {
+                    return Ok(tool_err("ontology_guard_rejected", "type is required"));
+                }
+                let filters = args
+                    .get("filters")
+                    .and_then(|v| v.as_object())
+                    .cloned()
+                    .unwrap_or_default();
+                let limit = args.get("limit").and_then(|v| v.as_i64());
+                self.tool_search(&tenant_id, ty, filters, limit).await
+            }
+            "run_cypher" => {
+                let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
+                let params = args
+                    .get("params")
+                    .and_then(|v| v.as_object())
+                    .cloned()
+                    .unwrap_or_default();
+                self.tool_cypher(&tenant_id, query, params).await
+            }
+            _ => Err(McpError::invalid_params("unknown tool", None)),
+        }
+    }
+}
+
+impl LoomMcp {
+    async fn load_ctx(&self, tenant_id: &str) -> Result<(crate::domain::Ontology, Vec<crate::domain::Store>, Vec<(String, crate::domain::Mapping)>), McpError> {
+        let tenant = self
+            .state
+            .store
+            .get_tenant(tenant_id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| McpError::invalid_params("tenant not found", None))?;
+        let (ontology, _) = self
+            .state
+            .store
+            .get_ontology(tenant_id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| McpError::invalid_params("ontology not found", None))?;
+        let _ = tenant;
+        let stores = self.state.store.list_stores(tenant_id).await.map_err(internal)?;
+        let mappings = self.state.store.list_mappings(tenant_id).await.map_err(internal)?;
+        Ok((ontology, stores, mappings))
+    }
+
+    async fn tool_list_entities(&self, tenant_id: &str) -> Result<CallToolResponse, McpError> {
+        let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
+        let items: Vec<_> = ontology
+            .entities
+            .iter()
+            .filter(|e| hosted(&ontology, &stores, &mappings, &e.name))
+            .map(|e| json!({"name": e.name, "id_keys": e.id_keys, "properties": e.properties}))
+            .collect();
+        Ok(tool_ok(json!({ "items": items })))
+    }
+
+    async fn tool_list_rels(&self, tenant_id: &str) -> Result<CallToolResponse, McpError> {
+        let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
+        let items: Vec<_> = ontology
+            .relationships
+            .iter()
+            .filter(|r| hosted(&ontology, &stores, &mappings, &r.name))
+            .map(|r| json!({"name": r.name, "from": r.from, "to": r.to, "properties": r.properties}))
+            .collect();
+        Ok(tool_ok(json!({ "items": items })))
+    }
+
+    async fn tool_search(
+        &self,
+        tenant_id: &str,
+        ty: &str,
+        filters: JsonObject,
+        limit: Option<i64>,
+    ) -> Result<CallToolResponse, McpError> {
+        let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
+        let ctx = QueryContext {
+            tenant_id,
+            ontology: &ontology,
+            stores: &stores,
+            mappings: &mappings,
+            graphs: &self.state.graphs,
+        };
+        match search_entities(&ctx, ty, &filters, limit) {
+            Ok(result) => Ok(tool_ok(json!({"columns": result.columns, "rows": result.rows}))),
+            Err(err) => Ok(tool_err(&err.code, &err.message)),
+        }
+    }
+
+    async fn tool_cypher(
+        &self,
+        tenant_id: &str,
+        query: &str,
+        params: JsonObject,
+    ) -> Result<CallToolResponse, McpError> {
+        let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
+        let ctx = QueryContext {
+            tenant_id,
+            ontology: &ontology,
+            stores: &stores,
+            mappings: &mappings,
+            graphs: &self.state.graphs,
+        };
+        match run_cypher(&ctx, query, &params) {
+            Ok(result) => Ok(tool_ok(json!({"columns": result.columns, "rows": result.rows}))),
+            Err(err) => Ok(tool_err(&err.code, &err.message)),
+        }
+    }
+}
+
+fn hosted(
+    ontology: &crate::domain::Ontology,
+    stores: &[crate::domain::Store],
+    mappings: &[(String, crate::domain::Mapping)],
+    ty: &str,
+) -> bool {
+    stores.iter().any(|s| {
+        s.ontology_version == ontology.ontology_version
+            && mappings.iter().any(|(id, m)| id == &s.id && m.hosts_type(ty))
+    })
+}
+
+fn tool_ok(value: Value) -> CallToolResponse {
+    CallToolResult::success(vec![ContentBlock::text(value.to_string())]).into()
+}
+
+fn tool_err(code: &str, message: &str) -> CallToolResponse {
+    CallToolResult::error(vec![ContentBlock::text(
+        json!({"error": code, "message": message}).to_string(),
+    )])
+    .into()
 }
