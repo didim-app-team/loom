@@ -25,6 +25,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-27 | 읽기 부분 매핑에서 요청 속성 미매핑은 coverage_miss | 계획 검토 반영 |
 | 2026-12-27 | 속성 타입에 date/datetime 포함. DISTINCT·count는 M7a | 계획 검토 반영 |
 | 2026-12-27 | list_changed는 URI 목록이 바뀔 때만 | 계획 검토 반영 |
+| 2026-12-27 | SPA 고도화는 DESIGN 누락·충돌 보호·스냅샷·MSW까지. 그래프는 SVG+dagre. MCP 탐색기·i18n·다크 테마·Playwright·정적 서빙은 이번 트랙 밖 | PRODUCTION_PLAN 검토 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -99,6 +100,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 이후 (첫 슬라이스 밖)
 
+- [ ] SPA 프로덕션 고도화 ([frontend/PRODUCTION_PLAN.md](frontend/PRODUCTION_PLAN.md))
 - [ ] 수집 파이프라인과 쓰기 게이트 실행
 - [ ] 스토어 emitter (DB별 제약·매핑 산출)
 - [ ] PostgreSQL 메타데이터 백엔드
