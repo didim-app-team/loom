@@ -26,6 +26,8 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-27 | 속성 타입에 date/datetime 포함. DISTINCT·count는 M7a | 계획 검토 반영 |
 | 2026-12-27 | list_changed는 URI 목록이 바뀔 때만 | 계획 검토 반영 |
 | 2026-12-27 | SPA 고도화는 DESIGN 누락·충돌 보호·스냅샷·MSW까지. 그래프는 SVG+dagre. MCP 탐색기·i18n·다크 테마·Playwright·정적 서빙은 이번 트랙 밖 | PRODUCTION_PLAN 검토 |
+| 2026-12-27 | 온톨로지 편집은 그래프 캔버스가 메인. 클릭은 인스펙터, 드래그로 관계 추가. 위치는 저장하지 않음 | 사용자 |
+| 2026-12-27 | SPA 사이드바는 `테넌트 목록`과 현재 테넌트 페이지(`홈`/`온톨로지`/`스토어`). 그룹·breadcrumb는 표시 이름 | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -101,6 +103,8 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 ## 이후 (첫 슬라이스 밖)
 
 - [x] SPA 프로덕션 고도화 ([frontend/PRODUCTION_PLAN.md](frontend/PRODUCTION_PLAN.md))
+- [x] 온톨로지 그래프 편집 캔버스 (메인 그래프 + 인스펙터)
+- [x] 사이드바 IA: 테넌트 목록 + 현재 테넌트 페이지, 표시 이름
 - [ ] 수집 파이프라인과 쓰기 게이트 실행
 - [ ] 스토어 emitter (DB별 제약·매핑 산출)
 - [ ] PostgreSQL 메타데이터 백엔드

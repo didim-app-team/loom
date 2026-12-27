@@ -1,20 +1,47 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
 import { db, seedStore, seedTenant } from "@/test/db"
 import { renderApp } from "@/test/render"
 import { useWorkspace } from "@/stores/workspace"
 
+function sidebar() {
+  return within(document.querySelector('[data-sidebar="sidebar"]') as HTMLElement)
+}
+
 describe("AppShell", () => {
   it("keeps list and tenant home inactive on child routes and shows breadcrumbs", async () => {
     seedTenant()
     renderApp("/t/acme/ontology")
     expect(await screen.findByRole("navigation", { name: "breadcrumb" })).toHaveTextContent("온톨로지")
-    expect(screen.getByRole("link", { name: "목록" })).not.toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("link", { name: "홈" })).not.toHaveAttribute("aria-current", "page")
-    expect(screen.getAllByRole("link", { name: "온톨로지" }).some((el) => el.getAttribute("aria-current") === "page")).toBe(
-      true,
-    )
+    expect(sidebar().getByRole("link", { name: "테넌트 목록" })).not.toHaveAttribute("aria-current", "page")
+    expect(sidebar().getByRole("link", { name: "홈" })).not.toHaveAttribute("aria-current", "page")
+    expect(sidebar().getByRole("link", { name: "온톨로지" })).toHaveAttribute("aria-current", "page")
+  })
+
+  it("shows only the tenant list link on the global page", async () => {
+    seedTenant({ id: "acme", name: "Acme Corp" })
+    seedTenant({ id: "beta", name: "Beta" })
+    renderApp("/")
+    expect(await screen.findByRole("link", { name: "acme" })).toBeInTheDocument()
+    expect(sidebar().getByRole("link", { name: "테넌트 목록" })).toHaveAttribute("aria-current", "page")
+    expect(sidebar().queryByRole("link", { name: "Acme Corp" })).not.toBeInTheDocument()
+    expect(sidebar().queryByRole("link", { name: "홈" })).not.toBeInTheDocument()
+  })
+
+  it("labels the current tenant with its display name and hides other tenants", async () => {
+    seedTenant({ id: "acme", name: "Acme Corp" })
+    seedTenant({ id: "beta", name: "Beta" })
+    renderApp("/t/acme/ontology")
+    expect(await screen.findByRole("link", { name: "Acme Corp" })).toBeInTheDocument()
+    expect(screen.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent("테넌트 목록Acme Corp온톨로지")
+    expect(sidebar().getByText("Acme Corp")).toBeInTheDocument()
+    expect(sidebar().queryByText("Beta")).not.toBeInTheDocument()
+    expect(sidebar().queryByText("acme")).not.toBeInTheDocument()
+    expect(sidebar().queryByRole("link", { name: "Acme Corp" })).not.toBeInTheDocument()
+    expect(sidebar().getByRole("link", { name: "홈" })).toBeInTheDocument()
+    expect(sidebar().getByRole("link", { name: "온톨로지" })).toBeInTheDocument()
+    expect(sidebar().getByRole("link", { name: "스토어" })).toBeInTheDocument()
   })
 
   it("shows a dirty badge", async () => {
@@ -86,6 +113,8 @@ describe("TenantHomePage", () => {
     await user.type(screen.getByLabelText("이름"), "Acme Corp")
     await user.click(screen.getByRole("button", { name: "이름 저장" }))
     expect(await screen.findByDisplayValue("Acme Corp")).toBeInTheDocument()
+    expect(sidebar().getByText("Acme Corp")).toBeInTheDocument()
+    expect(screen.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent("Acme Corp")
 
     await user.click(screen.getByRole("button", { name: "검증" }))
     expect(await screen.findByText("coverage_miss")).toBeInTheDocument()

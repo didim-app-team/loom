@@ -11,6 +11,8 @@ import { ApiError, type Issue } from "@/api/client"
 import type { OntologyDoc } from "@/api/types"
 import { bumpSemver } from "@/lib/semver"
 import { ontologyBodyChanged, ontologySchema, type Ontology } from "@/schemas/ontology"
+import { nextEntityName, nextRelationshipName, selectionFromIssuePath } from "@/lib/ontologyGraph"
+import { focusIssuePath } from "@/lib/issuePath"
 import { useWorkspace } from "@/stores/workspace"
 import { AsyncState } from "@/components/common/AsyncState"
 import { ConflictDialog } from "@/components/common/ConflictDialog"
@@ -27,8 +29,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-const OntologyGraphPreview = lazy(() =>
-  import("@/components/ontology/OntologyGraphPreview").then((m) => ({ default: m.OntologyGraphPreview })),
+const OntologyGraphCanvas = lazy(() =>
+  import("@/components/ontology/OntologyGraphCanvas").then((m) => ({ default: m.OntologyGraphCanvas })),
 )
 
 const STORE_CODES = new Set(["coverage_miss", "ontology_version_mismatch"])
@@ -63,7 +65,10 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
     defaultValues: strip(initial),
   })
   const values = useWatch({ control: form.control }) as Ontology
-  const [tab, setTab] = useState("entities")
+  const [tab, setTab] = useState("graph")
+  const [selection, setSelection] = useState<{ kind: "entity" | "relationship"; index: number } | null>(
+    initial.entities.length > 0 ? { kind: "entity", index: 0 } : null,
+  )
   const [issues, setIssues] = useState<Issue[]>([])
   const [draftIssues, setDraftIssues] = useState<Issue[]>([])
   const [yaml, setYaml] = useState("")
@@ -111,7 +116,10 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
     },
     onError: async (err) => {
       if (!(err instanceof ApiError)) return
-      setIssues(err.body.issues ?? [])
+      const nextIssues = err.body.issues ?? []
+      setIssues(nextIssues)
+      const first = nextIssues.map((issue) => selectionFromIssuePath(issue.path)).find(Boolean)
+      if (first) setSelection(first)
       setNotice(err.message)
       toast.error(err.message)
       if (err.status === 412) {
@@ -124,7 +132,11 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
 
   const validate = useMutation({
     mutationFn: () => endpoints.validate(tenantId, { ontology: form.getValues() }),
-    onSuccess: (res) => setDraftIssues(res.issues),
+    onSuccess: (res) => {
+      setDraftIssues(res.issues)
+      const first = res.issues.map((issue) => selectionFromIssuePath(issue.path)).find(Boolean)
+      if (first) setSelection(first)
+    },
   })
 
   useEffect(() => {
@@ -157,6 +169,58 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
 
   const documentIssues = draftIssues.filter((i) => !STORE_CODES.has(i.code))
   const storeIssues = draftIssues.filter((i) => STORE_CODES.has(i.code))
+
+  const selected =
+    selection &&
+    ((selection.kind === "entity" && selection.index < values.entities.length) ||
+      (selection.kind === "relationship" && selection.index < values.relationships.length))
+      ? selection
+      : null
+
+  function selectIssue(path: string) {
+    const next = selectionFromIssuePath(path)
+    if (!next) return
+    setTab("graph")
+    setSelection(next)
+    window.setTimeout(() => focusIssuePath(path), 100)
+  }
+
+  function addEntity() {
+    const entities = form.getValues("entities")
+    const name = nextEntityName(entities)
+    form.setValue(
+      "entities",
+      [
+        ...entities,
+        {
+          name,
+          id_keys: ["ext_id"],
+          properties: [
+            { name: "ext_id", type: "string", required: true },
+            { name: "name", type: "string", required: false },
+          ],
+        },
+      ],
+      { shouldDirty: true },
+    )
+    setTab("graph")
+    setSelection({ kind: "entity", index: entities.length })
+  }
+
+  function connectEntities(from: number, to: number) {
+    const entities = form.getValues("entities")
+    const relationships = form.getValues("relationships")
+    if (!entities[from] || !entities[to]) return
+    form.setValue(
+      "relationships",
+      [
+        ...relationships,
+        { name: nextRelationshipName(relationships), from: entities[from].name, to: entities[to].name, properties: [] },
+      ],
+      { shouldDirty: true },
+    )
+    setSelection({ kind: "relationship", index: relationships.length })
+  }
 
   return (
     <form className="space-y-6" onSubmit={form.handleSubmit((doc) => save.mutate({ doc, revision: loadedRevision }))}>
@@ -211,44 +275,64 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
         ))}
       </div>
       {notice ? <p className="text-sm">{notice}</p> : null}
-      <IssueList issues={issues} />
+      <IssueList issues={issues} onIssueClick={selectIssue} />
       {draftIssues.length > 0 ? (
         <div className="grid gap-3 md:grid-cols-2">
           <Alert>
             <AlertTitle>문서 검증</AlertTitle>
             <AlertDescription>
-              <IssueList issues={documentIssues} />
+              <IssueList issues={documentIssues} onIssueClick={selectIssue} />
             </AlertDescription>
           </Alert>
           <Alert>
             <AlertTitle>저장 후 스토어 동기화</AlertTitle>
             <AlertDescription>
-              <IssueList issues={storeIssues} />
+              <IssueList issues={storeIssues} onIssueClick={selectIssue} />
             </AlertDescription>
           </Alert>
         </div>
       ) : null}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="entities">엔티티</TabsTrigger>
-          <TabsTrigger value="relationships">관계</TabsTrigger>
-          <TabsTrigger value="graph">그래프 보기</TabsTrigger>
+          <TabsTrigger value="graph">그래프</TabsTrigger>
+          <TabsTrigger value="list">목록</TabsTrigger>
           <TabsTrigger value="yaml">YAML</TabsTrigger>
         </TabsList>
-        <TabsContent value="entities">
-          <EntityEditor form={form} issues={issues} />
-        </TabsContent>
-        <TabsContent value="relationships">
-          <RelationshipEditor form={form} issues={issues} />
-        </TabsContent>
         <TabsContent value="graph">
-          <Suspense fallback={<p>그래프를 불러오는 중…</p>}>
-            <OntologyGraphPreview
-              ontology={values}
-              onSelectEntity={() => setTab("entities")}
-              onSelectRelationship={() => setTab("relationships")}
-            />
-          </Suspense>
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_320px]">
+            <Suspense fallback={<p>그래프를 불러오는 중…</p>}>
+              <OntologyGraphCanvas
+                ontology={values}
+                onSelectEntity={(index) => setSelection({ kind: "entity", index })}
+                onSelectRelationship={(index) => setSelection({ kind: "relationship", index })}
+                onEditEntity={(index) => {
+                  setSelection({ kind: "entity", index })
+                  window.setTimeout(() => focusIssuePath(`entities[${index}].name`), 100)
+                }}
+                onEditRelationship={(index) => {
+                  setSelection({ kind: "relationship", index })
+                  window.setTimeout(() => focusIssuePath(`relationships[${index}].name`), 100)
+                }}
+                onAddEntity={addEntity}
+                onConnect={connectEntities}
+              />
+            </Suspense>
+            <aside className="rounded-lg border p-4">
+              {selected?.kind === "entity" ? (
+                <EntityEditor form={form} issues={issues} entityIndex={selected.index} />
+              ) : selected?.kind === "relationship" ? (
+                <RelationshipEditor form={form} issues={issues} relationshipIndex={selected.index} />
+              ) : (
+                <p className="text-sm text-muted-foreground">노드나 관계를 선택하세요</p>
+              )}
+            </aside>
+          </div>
+        </TabsContent>
+        <TabsContent value="list">
+          <div className="space-y-6">
+            <EntityEditor form={form} issues={issues} />
+            <RelationshipEditor form={form} issues={issues} />
+          </div>
         </TabsContent>
         <TabsContent value="yaml">
           <YamlPanel

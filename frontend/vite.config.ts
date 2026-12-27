@@ -24,6 +24,7 @@ export default defineConfig({
             { name: "router-vendor", test: /node_modules[\\/](react-router|react-router-dom)[\\/]/, priority: 20 },
             { name: "query-vendor", test: /node_modules[\\/]@tanstack[\\/]/, priority: 20 },
             { name: "ui-vendor", test: /node_modules[\\/](@base-ui|lucide-react)[\\/]/, priority: 15 },
+            { name: "flow-vendor", test: /node_modules[\\/]@xyflow[\\/]/, priority: 15 },
           ],
         },
       },

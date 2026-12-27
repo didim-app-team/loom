@@ -10,42 +10,54 @@ import { Input } from "@/components/ui/input"
 export function RelationshipEditor({
   form,
   issues,
+  relationshipIndex,
 }: {
   form: UseFormReturn<Ontology>
   issues: Issue[]
+  relationshipIndex?: number
 }) {
   const entities = form.watch("entities")
   const relationships = form.watch("relationships")
   const names = entities.map((e) => e.name)
+  const visible =
+    relationshipIndex === undefined
+      ? relationships.map((rel, ri) => ({ rel, ri }))
+      : relationships[relationshipIndex]
+        ? [{ rel: relationships[relationshipIndex], ri: relationshipIndex }]
+        : []
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between">
+      {relationshipIndex === undefined ? (
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-medium">관계</h2>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              form.setValue(
+                "relationships",
+                [
+                  ...relationships,
+                  {
+                    name: "WORKS_AT",
+                    from: names[0] ?? "Person",
+                    to: names[1] ?? names[0] ?? "Organization",
+                    properties: [],
+                  },
+                ],
+                { shouldDirty: true },
+              )
+            }
+          >
+            관계 추가
+          </Button>
+        </div>
+      ) : (
         <h2 className="text-lg font-medium">관계</h2>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() =>
-            form.setValue(
-              "relationships",
-              [
-                ...relationships,
-                {
-                  name: "WORKS_AT",
-                  from: names[0] ?? "Person",
-                  to: names[1] ?? names[0] ?? "Organization",
-                  properties: [],
-                },
-              ],
-              { shouldDirty: true },
-            )
-          }
-        >
-          관계 추가
-        </Button>
-      </div>
-      {relationships.map((rel, ri) => (
-        <div key={`${rel.name}-${ri}`} className="space-y-2 rounded-lg border p-4">
+      )}
+      {visible.map(({ rel, ri }) => (
+        <div key={ri} className="space-y-2 rounded-lg border p-4">
           <div className="grid gap-2 md:grid-cols-4">
             <Input
               id={fieldId(`relationships[${ri}].name`)}

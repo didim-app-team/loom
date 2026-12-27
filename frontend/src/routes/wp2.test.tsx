@@ -10,10 +10,24 @@ async function openOntology() {
   expect(await screen.findByRole("heading", { name: "온톨로지" })).toBeInTheDocument()
 }
 
+async function selectNode(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole("button", { name }))
+}
+
 describe("OntologyPage", () => {
-  it("adds and deletes properties and constrains id_keys", async () => {
+  it("opens the graph canvas as the main editor", async () => {
+    await openOntology()
+    expect(await screen.findByRole("application", { name: "온톨로지 그래프" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Person" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Organization" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "그래프" })).toHaveAttribute("aria-selected", "true")
+  })
+
+  it("selects a node into the inspector and edits properties", async () => {
     const user = userEvent.setup()
     await openOntology()
+    await selectNode(user, "Person")
+    expect(await screen.findByLabelText("엔티티 0 이름")).toHaveValue("Person")
     await user.click(screen.getByRole("button", { name: "속성 추가 Person" }))
     expect(screen.getByLabelText("Person 속성 2 이름")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "속성 삭제 Person 2" }))
@@ -25,20 +39,58 @@ describe("OntologyPage", () => {
     expect(screen.getByRole("checkbox", { name: "Person 속성 1 required" })).toHaveAttribute("aria-disabled", "true")
   })
 
-  it("edits relationship endpoints and properties", async () => {
+  it("selects a relationship into the inspector", async () => {
     const user = userEvent.setup()
     await openOntology()
-    await user.click(screen.getByRole("tab", { name: "관계" }))
-    expect(screen.getByLabelText("관계 0 from")).toHaveValue("Person")
+    await user.click(await screen.findByRole("button", { name: "WORKS_AT" }))
+    expect(await screen.findByLabelText("관계 0 from")).toHaveValue("Person")
     await user.click(screen.getByRole("button", { name: "관계 속성 추가 0" }))
     expect(screen.getByLabelText("관계 0 속성 1 이름")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "관계 속성 삭제 0 1" }))
     expect(screen.queryByLabelText("관계 0 속성 1 이름")).not.toBeInTheDocument()
   })
 
+  it("adds an entity from the canvas toolbar", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("button", { name: "엔티티 추가" }))
+    expect(await screen.findByRole("button", { name: "Entity" })).toBeInTheDocument()
+    expect(screen.getByLabelText("엔티티 2 이름")).toHaveValue("Entity")
+  })
+
+  it("renames relationship endpoints when an entity name changes", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await selectNode(user, "Person")
+    const name = screen.getByLabelText("엔티티 0 이름")
+    await user.clear(name)
+    await user.type(name, "Employee")
+    expect(await screen.findByRole("button", { name: "Employee" })).toBeInTheDocument()
+    await user.click(await screen.findByRole("button", { name: "WORKS_AT" }))
+    expect(await screen.findByLabelText("관계 0 from")).toHaveValue("Employee")
+  })
+
+  it("keeps graph edges after switching away and back", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    expect(await screen.findByRole("button", { name: "WORKS_AT" })).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "목록" }))
+    await user.click(screen.getByRole("tab", { name: "그래프" }))
+    expect(await screen.findByRole("button", { name: "WORKS_AT" })).toBeInTheDocument()
+  })
+
+  it("keeps a list view for keyboard editing", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("tab", { name: "목록" }))
+    expect(screen.getByLabelText("엔티티 0 이름")).toHaveValue("Person")
+    expect(screen.getByLabelText("관계 0 from")).toHaveValue("Person")
+  })
+
   it("blocks save until version bump then saves", async () => {
     const user = userEvent.setup()
     await openOntology()
+    await selectNode(user, "Person")
     await user.clear(screen.getByLabelText("Person 속성 1 이름"))
     await user.type(screen.getByLabelText("Person 속성 1 이름"), "full_name")
     await user.click(screen.getByRole("button", { name: "저장" }))
@@ -65,6 +117,7 @@ describe("OntologyPage", () => {
   it("shows zod errors and highlights server issue paths", async () => {
     const user = userEvent.setup()
     await openOntology()
+    await selectNode(user, "Person")
     await user.clear(screen.getByLabelText("엔티티 0 이름"))
     await user.type(screen.getByLabelText("엔티티 0 이름"), "person")
     await user.click(screen.getByRole("button", { name: "저장" }))

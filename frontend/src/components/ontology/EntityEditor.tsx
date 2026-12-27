@@ -1,3 +1,4 @@
+import { useRef } from "react"
 import type { UseFormReturn } from "react-hook-form"
 import { PROPERTY_TYPES, type Ontology } from "@/schemas/ontology"
 import type { Issue } from "@/api/client"
@@ -20,12 +21,16 @@ const emptyEntity = {
 export function EntityEditor({
   form,
   issues,
+  entityIndex,
 }: {
   form: UseFormReturn<Ontology>
   issues: Issue[]
+  entityIndex?: number
 }) {
   const entities = form.watch("entities")
   const relationships = form.watch("relationships")
+  const visible = entityIndex === undefined ? entities.map((entity, ei) => ({ entity, ei })) : entities[entityIndex] ? [{ entity: entities[entityIndex], ei: entityIndex }] : []
+  const lastNames = useRef<string[]>([])
 
   function setIdKey(ei: number, key: string, checked: boolean) {
     const entity = form.getValues(`entities.${ei}`)
@@ -37,20 +42,24 @@ export function EntityEditor({
 
   return (
     <section className="space-y-3">
-      <div className="flex items-center justify-between">
+      {entityIndex === undefined ? (
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-medium">엔티티</h2>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => form.setValue("entities", [...entities, emptyEntity], { shouldDirty: true })}
+          >
+            엔티티 추가
+          </Button>
+        </div>
+      ) : (
         <h2 className="text-lg font-medium">엔티티</h2>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => form.setValue("entities", [...entities, emptyEntity], { shouldDirty: true })}
-        >
-          엔티티 추가
-        </Button>
-      </div>
-      {entities.map((entity, ei) => {
+      )}
+      {visible.map(({ entity, ei }) => {
         const referenced = relationships.some((rel) => rel.from === entity.name || rel.to === entity.name)
         return (
-          <div key={`${entity.name}-${ei}`} className="space-y-2 rounded-lg border p-4">
+          <div key={ei} className="space-y-2 rounded-lg border p-4">
             <div className="flex gap-2">
               <Input
                 id={fieldId(`entities[${ei}].name`)}
@@ -62,6 +71,25 @@ export function EntityEditor({
                     : undefined
                 }
                 {...form.register(`entities.${ei}.name`)}
+                onFocus={(event) => {
+                  if (event.target.value) lastNames.current[ei] = event.target.value
+                }}
+                onChange={(event) => {
+                  void form.register(`entities.${ei}.name`).onChange(event)
+                  const next = event.target.value
+                  const prev = lastNames.current[ei]
+                  if (!next || !prev || prev === next) return
+                  lastNames.current[ei] = next
+                  form.setValue(
+                    "relationships",
+                    form.getValues("relationships").map((rel) => ({
+                      ...rel,
+                      from: rel.from === prev ? next : rel.from,
+                      to: rel.to === prev ? next : rel.to,
+                    })),
+                    { shouldDirty: true },
+                  )
+                }}
               />
               <Button
                 type="button"

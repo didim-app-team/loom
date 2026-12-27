@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useParams } from "react-router-dom"
-import { useTenants } from "@/api/queries"
+import { useTenant } from "@/api/queries"
 import { useDocumentTitle } from "@/lib/useDocumentTitle"
 import { useWorkspace } from "@/stores/workspace"
 import { Badge } from "@/components/ui/badge"
@@ -27,15 +27,16 @@ import {
 } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-function crumbs(pathname: string, tenantId?: string) {
-  const items: { href?: string; label: string }[] = [{ href: "/", label: "테넌트" }]
+function crumbs(pathname: string, tenantId?: string, tenantLabel?: string) {
+  const items: { href?: string; label: string }[] = [{ href: "/", label: "테넌트 목록" }]
   if (!tenantId) return items
-  items.push({ href: `/t/${tenantId}`, label: tenantId })
+  const label = tenantLabel ?? tenantId
+  items.push({ href: `/t/${tenantId}`, label })
   if (pathname.endsWith("/ontology")) items.push({ label: "온톨로지" })
   else if (pathname.includes("/mapping")) items.push({ href: `/t/${tenantId}/stores`, label: "스토어" }, { label: "매핑" })
   else if (/\/stores\/[^/]+$/.test(pathname)) items.push({ href: `/t/${tenantId}/stores`, label: "스토어" }, { label: "상세" })
   else if (pathname.endsWith("/stores")) items.push({ label: "스토어" })
-  else items[items.length - 1] = { label: tenantId }
+  else items[items.length - 1] = { label }
   return items
 }
 
@@ -51,13 +52,14 @@ function titleFor(pathname: string) {
 export function AppShell() {
   const { tenantId } = useParams()
   const location = useLocation()
-  const tenants = useTenants()
+  const tenant = useTenant(tenantId)
   const sidebarOpen = useWorkspace((s) => s.sidebarOpen)
   const setSidebarOpen = useWorkspace((s) => s.setSidebarOpen)
   const ontologyDirty = useWorkspace((s) => s.ontologyDirty)
   const mappingDirty = useWorkspace((s) => s.mappingDirty)
   useDocumentTitle(titleFor(location.pathname))
-  const trail = crumbs(location.pathname, tenantId)
+  const tenantLabel = tenant.data?.name ?? tenantId
+  const trail = crumbs(location.pathname, tenantId, tenantLabel)
 
   return (
     <TooltipProvider>
@@ -66,25 +68,17 @@ export function AppShell() {
           <SidebarHeader className="px-3 py-3 text-sm font-semibold">loom</SidebarHeader>
           <SidebarContent>
             <SidebarGroup>
-              <SidebarGroupLabel>테넌트</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem>
-                    <SidebarMenuButton render={<NavLink to="/" end />}>목록</SidebarMenuButton>
+                    <SidebarMenuButton render={<NavLink to="/" end />}>테넌트 목록</SidebarMenuButton>
                   </SidebarMenuItem>
-                  {(tenants.data?.items ?? []).map((t) => (
-                    <SidebarMenuItem key={t.id}>
-                      <SidebarMenuButton render={<NavLink to={`/t/${t.id}`} end />} isActive={tenantId === t.id}>
-                        {t.name}
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
             {tenantId ? (
               <SidebarGroup>
-                <SidebarGroupLabel>{tenantId}</SidebarGroupLabel>
+                <SidebarGroupLabel>{tenantLabel}</SidebarGroupLabel>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>

@@ -29,7 +29,8 @@ Vite는 `127.0.0.1:5173`에서 `/api`와 `/mcp`를 `127.0.0.1:8080`으로 프록
 - Zustand: dirty, 사이드바 등 UI 상태. Query 데이터를 복제하지 않음
 - React Hook Form + Zod
 - Vitest + Testing Library + MSW
-- sonner 토스트. 그래프 프리뷰는 SVG + `@dagrejs/dagre` lazy chunk
+- sonner 토스트
+- 온톨로지 편집 캔버스는 `@xyflow/react` lazy chunk. 초기 배치는 `@dagrejs/dagre`. 노드 위치는 세션 UI 상태이고 온톨로지 문서에 넣지 않는다
 
 로컬 개발은 Vite `server.proxy`가 `/api`와 `/mcp`를 백엔드 listen 주소로 넘긴다. 프로덕션 정적 파일 서빙 위치는 배포 때 정한다.
 
@@ -67,12 +68,12 @@ frontend/
 |------|------|-----------|
 | `/` | 테넌트 목록·생성 | 검색, 생성, 삭제 확인 |
 | `/t/:tenantId` | 테넌트 홈 | 버전, 스토어 수, 이름 변경, `/validate` 실행, 테넌트 삭제 |
-| `/t/:tenantId/ontology` | 온톨로지 편집 | 엔티티·관계·속성, 버전 bump, 그래프 프리뷰, YAML import/export, 초안 검증, 저장 |
+| `/t/:tenantId/ontology` | 온톨로지 편집 | 그래프가 메인. 노드·관계 선택 시 인스펙터, YAML import/export, 초안 검증, 저장. 목록은 보조 |
 | `/t/:tenantId/stores` | 스토어 목록 | `kind=memory` 등록, 핀 배지, 삭제 |
 | `/t/:tenantId/stores/:storeId` | 스토어 | introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
 | `/t/:tenantId/stores/:storeId/mapping` | 매핑 | 엔티티 `store_label`+`property_map`, 관계 `store_type`+`property_map` |
 
-레이아웃: 왼쪽 테넌트 내비, 오른쪽 본문. 동적 Breadcrumb. shadcn `Sidebar` + `Table` + `Dialog`.
+레이아웃: 왼쪽 사이드바, 오른쪽 본문. 사이드바는 전역 `테넌트 목록`과, 테넌트 안에서는 표시 이름 그룹 아래 `홈` `온톨로지` `스토어`만 둔다. 테넌트 이름은 사이드바 링크로 두지 않고, 전환은 목록으로 돌아간다. Breadcrumb는 테넌트 표시 이름을 쓴다. shadcn `Sidebar` + `Table` + `Dialog`.
 
 온톨로지 화면은 도메인 이름만 다룬다. 스토어 라벨은 매핑 화면에서만 보인다. 테넌트 id의 정본은 URL `tenantId`다. Zustand에 복사하지 않는다.
 
@@ -80,6 +81,11 @@ frontend/
 
 온톨로지:
 
+- 화면을 열면 그래프 캔버스가 메인이다. 엔티티는 노드, 관계는 방향 엣지다
+- 노드·관계 클릭은 선택하고 오른쪽 인스펙터에 상세를 연다. 더블클릭은 인스펙터 이름 필드로 포커스한다
+- 엔티티 추가는 툴바 또는 빈 캔버스 더블클릭. 관계는 노드 핸들을 다른 노드로 끌어 `from`/`to`를 정하고 인스펙터에서 이름·속성을 편집한다
+- 엔티티 이름을 바꾸면 그 이름을 쓰던 관계 `from`/`to`도 같이 바꾼다
+- 키보드·목록 편집용 `목록` 보기와 `YAML`을 보조로 둔다. 노드 위치는 저장하지 않는다
 - 불러온 문서의 `ontology_version`을 보여 준다. `+patch`/`+minor`/`+major`로 올린다
 - 저장 시 본문이 바뀌었으면 버전 필드가 이전과 달라야 한다. 클라이언트가 먼저 막고, 서버 `version_not_bumped`도 표시한다
 - 속성 타입 select: `string` `int` `float` `bool` `date` `datetime`
@@ -88,6 +94,7 @@ frontend/
 - `초안 검증`은 `POST /validate` `{ ontology }`다. `/validate`는 `version_not_bumped`를 보지 않고, coverage는 현재 스토어 핀과 비교한다. 문서 오류와 `coverage_miss`/`ontology_version_mismatch` 안내는 나눠 보여 준다
 - YAML 가져오기는 확인 후 `PUT .../ontology.yaml`. `/validate`에 YAML 파서를 두지 않는다
 - `Cmd/Ctrl+S`로 저장한다
+- `issues[].path`를 누르면 해당 엔티티·관계를 선택하고 인스펙터 필드로 포커스한다
 
 매핑:
 
@@ -156,4 +163,4 @@ dirty는 저장 전 이탈 경고(`useBlocker`, `beforeunload`)에만 쓴다. �
 
 ## 접근성
 
-shadcn 기본 포커스·라벨을 유지한다. 아이콘만 있는 버튼에는 `aria-label`을 둔다. 삭제 Dialog는 포커스를 가둔다. 검증 실패 필드는 `aria-invalid`와 `aria-describedby`로 오류 문구를 연결한다. `issues[].path` 목록을 누르면 해당 필드로 포커스를 옮긴다.
+shadcn 기본 포커스·라벨을 유지한다. 아이콘만 있는 버튼에는 `aria-label`을 둔다. 삭제 Dialog는 포커스를 가둔다. 검증 실패 필드는 `aria-invalid`와 `aria-describedby`로 오류 문구를 연결한다. `issues[].path` 목록을 누르면 해당 필드로 포커스를 옮긴다. 그래프만으로 편집이 어려운 경우를 위해 목록 보기를 유지한다.

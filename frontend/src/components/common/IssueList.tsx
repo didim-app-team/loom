@@ -2,7 +2,7 @@ import type { Issue } from "@/api/client"
 import { fieldId, focusIssuePath } from "@/lib/issuePath"
 import { Badge } from "@/components/ui/badge"
 
-export function IssueList({ issues }: { issues: Issue[] }) {
+export function IssueList({ issues, onIssueClick }: { issues: Issue[]; onIssueClick?: (path: string) => void }) {
   if (issues.length === 0) return null
   return (
     <ul className="space-y-1">
@@ -12,7 +12,10 @@ export function IssueList({ issues }: { issues: Issue[] }) {
             type="button"
             className="text-left text-sm"
             id={`issue-${fieldId(issue.path)}-${i}`}
-            onClick={() => focusIssuePath(issue.path)}
+            onClick={() => {
+              onIssueClick?.(issue.path)
+              window.setTimeout(() => focusIssuePath(issue.path), 0)
+            }}
           >
             <Badge variant={issue.severity === "error" ? "destructive" : "secondary"}>{issue.severity}</Badge>{" "}
             <span>{issue.path}</span>: {issue.message}
