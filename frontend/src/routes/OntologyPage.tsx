@@ -1,277 +1,288 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useFieldArray, useForm } from "react-hook-form"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { api, apiText, ApiError, type Issue } from "@/api/client"
-import {
-  ontologyBodyChanged,
-  ontologySchema,
-  PROPERTY_TYPES,
-  type Ontology,
-} from "@/schemas/ontology"
+import { toast } from "sonner"
+import { endpoints } from "@/api/endpoints"
+import { queryKeys } from "@/api/queryKeys"
+import { useOntology } from "@/api/queries"
+import { ApiError, type Issue } from "@/api/client"
+import type { OntologyDoc } from "@/api/types"
+import { bumpSemver } from "@/lib/semver"
+import { ontologyBodyChanged, ontologySchema, type Ontology } from "@/schemas/ontology"
 import { useWorkspace } from "@/stores/workspace"
+import { AsyncState } from "@/components/common/AsyncState"
+import { ConflictDialog } from "@/components/common/ConflictDialog"
+import { IssueList } from "@/components/common/IssueList"
+import { PageHeader } from "@/components/common/PageHeader"
+import { UnsavedChangesGuard } from "@/components/common/UnsavedChangesGuard"
+import { EntityEditor } from "@/components/ontology/EntityEditor"
+import { RelationshipEditor } from "@/components/ontology/RelationshipEditor"
+import { YamlPanel } from "@/components/ontology/YamlPanel"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Textarea } from "@/components/ui/textarea"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-type OntologyDoc = Ontology & { revision: number }
+const OntologyGraphPreview = lazy(() =>
+  import("@/components/ontology/OntologyGraphPreview").then((m) => ({ default: m.OntologyGraphPreview })),
+)
 
-const emptyEntity = {
-  name: "Person",
-  id_keys: ["ext_id"],
-  properties: [
-    { name: "ext_id", type: "string" as const, required: true },
-    { name: "name", type: "string" as const, required: false },
-  ],
+const STORE_CODES = new Set(["coverage_miss", "ontology_version_mismatch"])
+
+function strip(doc: OntologyDoc): Ontology {
+  return {
+    ontology_version: doc.ontology_version,
+    entities: doc.entities,
+    relationships: doc.relationships,
+  }
 }
 
 export function OntologyPage() {
-  const { tenantId } = useParams()
+  const { tenantId = "" } = useParams()
+  const query = useOntology(tenantId)
+  return (
+    <AsyncState
+      loading={query.isLoading}
+      error={query.error instanceof Error ? query.error.message : null}
+      onRetry={() => void query.refetch()}
+    >
+      {query.data ? <OntologyEditor tenantId={tenantId} initial={query.data} /> : null}
+    </AsyncState>
+  )
+}
+
+function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: OntologyDoc }) {
   const qc = useQueryClient()
   const setDirty = useWorkspace((s) => s.setOntologyDirty)
-  const [issues, setIssues] = useState<Issue[]>([])
-  const [notice, setNotice] = useState("")
-  const [yaml, setYaml] = useState("")
-  const query = useQuery({
-    queryKey: ["ontology", tenantId],
-    queryFn: () => api<OntologyDoc>(`/api/tenants/${tenantId}/ontology`),
-    enabled: Boolean(tenantId),
-  })
   const form = useForm<Ontology>({
     resolver: zodResolver(ontologySchema),
-    defaultValues: { ontology_version: "0.1.0", entities: [], relationships: [] },
+    defaultValues: strip(initial),
   })
-  const entities = useFieldArray({ control: form.control, name: "entities" })
-  const relationships = useFieldArray({ control: form.control, name: "relationships" })
+  const values = useWatch({ control: form.control }) as Ontology
+  const [tab, setTab] = useState("entities")
+  const [issues, setIssues] = useState<Issue[]>([])
+  const [draftIssues, setDraftIssues] = useState<Issue[]>([])
+  const [yaml, setYaml] = useState("")
+  const [yamlIssues, setYamlIssues] = useState<Issue[]>([])
+  const [notice, setNotice] = useState("")
+  const [loadedRevision, setLoadedRevision] = useState(initial.revision)
+  const [baseline, setBaseline] = useState(initial)
+  const [serverDoc, setServerDoc] = useState<OntologyDoc | null>(null)
+  const [conflictOpen, setConflictOpen] = useState(false)
+  const [bannerRevision, setBannerRevision] = useState<number | null>(null)
+  const dirty = form.formState.isDirty
 
   useEffect(() => {
-    if (!query.data) return
-    const { revision: _, ...doc } = query.data
-    form.reset(doc)
-    setDirty(false)
-  }, [query.data, form, setDirty])
+    setDirty(dirty)
+  }, [dirty, setDirty])
 
-  useEffect(() => {
-    const sub = form.watch(() => setDirty(true))
-    return () => sub.unsubscribe()
-  }, [form, setDirty])
+  useEffect(() => () => setDirty(false), [setDirty])
 
-  const save = useMutation({
-    mutationFn: async (doc: Ontology) => {
-      if (!query.data) throw new Error("ontology missing")
-      if (ontologyBodyChanged(query.data, doc) && query.data.ontology_version === doc.ontology_version) {
-        throw new ApiError(400, {
-          error: "validation_failed",
-          message: "본문이 바뀌었으면 ontology_version을 올려야 합니다",
-          issues: [{ code: "version_not_bumped", path: "ontology_version", severity: "error", message: "version bump required" }],
-        })
-      }
-      return api<OntologyDoc>(`/api/tenants/${tenantId}/ontology`, {
-        method: "PUT",
-        headers: {
-          "content-type": "application/json",
-          "If-Match": `"${query.data.revision}"`,
-        },
-        body: JSON.stringify(doc),
+  const bodyChanged = ontologyBodyChanged(baseline, values)
+
+  async function persist(doc: Ontology, revision: number) {
+    if (ontologyBodyChanged(baseline, doc) && baseline.ontology_version === doc.ontology_version) {
+      throw new ApiError(400, {
+        error: "validation_failed",
+        message: "본문이 바뀌었으면 ontology_version을 올려야 합니다",
+        issues: [{ code: "version_not_bumped", path: "ontology_version", severity: "error", message: "version bump required" }],
       })
-    },
-    onSuccess: (saved) => {
-      setIssues([])
-      setNotice("저장했습니다")
-      setDirty(false)
-      qc.setQueryData(["ontology", tenantId], saved)
-      qc.invalidateQueries({ queryKey: ["tenant", tenantId] })
-    },
-    onError: async (err) => {
-      if (err instanceof ApiError) {
-        setIssues(err.body.issues ?? [])
-        setNotice(err.message)
-        if (err.status === 412) {
-          await query.refetch()
-          setNotice("다른 저장이 있었습니다. 서버 문서를 다시 불러왔습니다.")
-        }
-      }
-    },
-  })
-
-  async function exportYaml() {
-    const text = await apiText(`/api/tenants/${tenantId}/ontology.yaml`)
-    setYaml(text)
+    }
+    return endpoints.putOntology(tenantId, doc, revision)
   }
 
-  async function importYaml() {
-    if (!query.data) return
-    try {
-      const saved = await api<OntologyDoc>(`/api/tenants/${tenantId}/ontology.yaml`, {
-        method: "PUT",
-        headers: { "If-Match": `"${query.data.revision}"` },
-        body: yaml,
-      })
-      qc.setQueryData(["ontology", tenantId], saved)
-      setNotice("YAML을 가져왔습니다")
+  const save = useMutation({
+    mutationFn: ({ doc, revision }: { doc: Ontology; revision: number }) => persist(doc, revision),
+    onSuccess: (saved) => {
       setIssues([])
+      setBannerRevision(null)
+      setConflictOpen(false)
+      setNotice("저장했습니다")
+      form.reset(strip(saved))
+      setLoadedRevision(saved.revision)
+      setBaseline(saved)
+      qc.setQueryData(queryKeys.ontology(tenantId), saved)
+      void qc.invalidateQueries({ queryKey: queryKeys.tenant(tenantId) })
+      toast.success("저장했습니다")
+    },
+    onError: async (err) => {
+      if (!(err instanceof ApiError)) return
+      setIssues(err.body.issues ?? [])
+      setNotice(err.message)
+      toast.error(err.message)
+      if (err.status === 412) {
+        const latest = await endpoints.getOntology(tenantId)
+        setServerDoc(latest)
+        setConflictOpen(true)
+      }
+    },
+  })
+
+  const validate = useMutation({
+    mutationFn: () => endpoints.validate(tenantId, { ontology: form.getValues() }),
+    onSuccess: (res) => setDraftIssues(res.issues),
+  })
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault()
+        void form.handleSubmit((doc) => save.mutate({ doc, revision: loadedRevision }))()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [form, loadedRevision, save])
+
+  async function importYaml() {
+    try {
+      const saved = await endpoints.putOntologyYaml(tenantId, yaml, loadedRevision)
+      qc.setQueryData(queryKeys.ontology(tenantId), saved)
+      form.reset(strip(saved))
+      setLoadedRevision(saved.revision)
+      setBaseline(saved)
+      setYamlIssues([])
+      toast.success("YAML을 가져왔습니다")
     } catch (err) {
       if (err instanceof ApiError) {
-        setIssues(err.body.issues ?? [])
-        setNotice(err.message)
+        setYamlIssues(err.body.issues ?? [])
+        toast.error(err.message)
       }
     }
   }
 
-  if (!query.data) return <p>불러오는 중…</p>
-  const values = form.watch()
+  const documentIssues = draftIssues.filter((i) => !STORE_CODES.has(i.code))
+  const storeIssues = draftIssues.filter((i) => STORE_CODES.has(i.code))
 
   return (
-    <form className="space-y-6" onSubmit={form.handleSubmit((doc) => save.mutate(doc))}>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">온톨로지</h1>
-        <Button type="submit">저장</Button>
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="ontology-version">ontology_version</Label>
-        <Input id="ontology-version" {...form.register("ontology_version")} />
-      </div>
-      {notice ? <p className="text-sm">{notice}</p> : null}
-      {issues.length > 0 ? (
-        <ul className="space-y-1">
-          {issues.map((issue, i) => (
-            <li key={`${issue.path}-${i}`}>
-              <Badge variant={issue.severity === "error" ? "destructive" : "secondary"}>{issue.severity}</Badge>{" "}
-              {issue.path}: {issue.message}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-medium">엔티티</h2>
-          <Button type="button" variant="outline" onClick={() => entities.append(emptyEntity)}>
-            엔티티 추가
-          </Button>
-        </div>
-        {entities.fields.map((field, ei) => (
-          <div key={field.id} className="space-y-2 rounded-lg border p-4">
-            <div className="flex gap-2">
-              <Input aria-label={`엔티티 ${ei} 이름`} {...form.register(`entities.${ei}.name`)} />
-              <Button type="button" variant="ghost" onClick={() => entities.remove(ei)}>
-                삭제
-              </Button>
-            </div>
-            <Label>id_keys</Label>
-            <Input
-              aria-label={`엔티티 ${ei} id_keys`}
-              defaultValue={values.entities[ei]?.id_keys.join(",")}
-              onBlur={(e) =>
-                form.setValue(
-                  `entities.${ei}.id_keys`,
-                  e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
-                  { shouldDirty: true },
-                )
-              }
-            />
-            {(values.entities[ei]?.properties ?? []).map((_, pi) => (
-              <div key={pi} className="flex items-center gap-2">
-                <Input aria-label={`속성 ${pi} 이름`} {...form.register(`entities.${ei}.properties.${pi}.name`)} />
-                <Select
-                  value={values.entities[ei].properties[pi].type}
-                  onValueChange={(type) =>
-                    form.setValue(`entities.${ei}.properties.${pi}.type`, type as Ontology["entities"][number]["properties"][number]["type"], {
-                      shouldDirty: true,
-                    })
-                  }
-                >
-                  <SelectTrigger aria-label={`속성 ${pi} 타입`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PROPERTY_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Checkbox
-                  checked={values.entities[ei].properties[pi].required}
-                  onCheckedChange={(required) =>
-                    form.setValue(`entities.${ei}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
-                  }
-                />
-                <span className="text-sm">required</span>
-              </div>
-            ))}
+    <form className="space-y-6" onSubmit={form.handleSubmit((doc) => save.mutate({ doc, revision: loadedRevision }))}>
+      <UnsavedChangesGuard dirty={dirty} />
+      <PageHeader
+        title="온톨로지"
+        badges={
+          <>
+            {bodyChanged ? <Badge variant="secondary">본문 변경</Badge> : null}
+            {bannerRevision !== null ? <Badge variant="destructive">최신 서버 revision {bannerRevision}</Badge> : null}
+          </>
+        }
+        actions={
+          <>
+            <Button type="button" variant="outline" onClick={() => validate.mutate()}>
+              초안 검증
+            </Button>
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              onClick={() =>
-                form.setValue(
-                  `entities.${ei}.properties`,
-                  [...values.entities[ei].properties, { name: "prop", type: "string", required: false }],
-                  { shouldDirty: true },
-                )
-              }
+              onClick={() => {
+                form.reset(strip(baseline))
+                setIssues([])
+              }}
             >
-              속성 추가
+              되돌리기
             </Button>
-          </div>
-        ))}
-      </section>
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-medium">관계</h2>
+            <Button type="submit" disabled={save.isPending}>
+              저장
+            </Button>
+          </>
+        }
+      />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <Label htmlFor="ontology-version">ontology_version</Label>
+          <Input id="ontology-version" {...form.register("ontology_version")} />
+        </div>
+        {(["patch", "minor", "major"] as const).map((kind) => (
           <Button
+            key={kind}
             type="button"
             variant="outline"
             onClick={() =>
-              relationships.append({
-                name: "WORKS_AT",
-                from: values.entities[0]?.name ?? "Person",
-                to: values.entities[1]?.name ?? values.entities[0]?.name ?? "Organization",
-                properties: [],
+              form.setValue("ontology_version", bumpSemver(form.getValues("ontology_version"), kind), {
+                shouldDirty: true,
               })
             }
           >
-            관계 추가
+            +{kind}
           </Button>
-        </div>
-        {relationships.fields.map((field, ri) => (
-          <div key={field.id} className="grid gap-2 rounded-lg border p-4 md:grid-cols-4">
-            <Input aria-label={`관계 ${ri} 이름`} {...form.register(`relationships.${ri}.name`)} />
-            <Input aria-label={`관계 ${ri} from`} {...form.register(`relationships.${ri}.from`)} />
-            <Input aria-label={`관계 ${ri} to`} {...form.register(`relationships.${ri}.to`)} />
-            <Button type="button" variant="ghost" onClick={() => relationships.remove(ri)}>
-              삭제
-            </Button>
-          </div>
         ))}
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-lg font-medium">YAML</h2>
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={exportYaml}>
-           보내기
-          </Button>
-          <Button type="button" variant="outline" onClick={importYaml}>
-            가져오기
-          </Button>
+      </div>
+      {notice ? <p className="text-sm">{notice}</p> : null}
+      <IssueList issues={issues} />
+      {draftIssues.length > 0 ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          <Alert>
+            <AlertTitle>문서 검증</AlertTitle>
+            <AlertDescription>
+              <IssueList issues={documentIssues} />
+            </AlertDescription>
+          </Alert>
+          <Alert>
+            <AlertTitle>저장 후 스토어 동기화</AlertTitle>
+            <AlertDescription>
+              <IssueList issues={storeIssues} />
+            </AlertDescription>
+          </Alert>
         </div>
-        <Textarea value={yaml} onChange={(e) => setYaml(e.target.value)} rows={10} />
-      </section>
+      ) : null}
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="entities">엔티티</TabsTrigger>
+          <TabsTrigger value="relationships">관계</TabsTrigger>
+          <TabsTrigger value="graph">그래프 보기</TabsTrigger>
+          <TabsTrigger value="yaml">YAML</TabsTrigger>
+        </TabsList>
+        <TabsContent value="entities">
+          <EntityEditor form={form} issues={issues} />
+        </TabsContent>
+        <TabsContent value="relationships">
+          <RelationshipEditor form={form} issues={issues} />
+        </TabsContent>
+        <TabsContent value="graph">
+          <Suspense fallback={<p>그래프를 불러오는 중…</p>}>
+            <OntologyGraphPreview
+              ontology={values}
+              onSelectEntity={() => setTab("entities")}
+              onSelectRelationship={() => setTab("relationships")}
+            />
+          </Suspense>
+        </TabsContent>
+        <TabsContent value="yaml">
+          <YamlPanel
+            yaml={yaml}
+            issues={yamlIssues}
+            onYamlChange={setYaml}
+            onExport={async () => setYaml(await endpoints.getOntologyYaml(tenantId))}
+            onImport={() => void importYaml()}
+          />
+        </TabsContent>
+      </Tabs>
+      {serverDoc ? (
+        <ConflictDialog
+          open={conflictOpen}
+          loadedRevision={loadedRevision}
+          serverRevision={serverDoc.revision}
+          onKeepLocal={() => {
+            setConflictOpen(false)
+            setBannerRevision(serverDoc.revision)
+          }}
+          onRestore={() => {
+            form.reset(strip(serverDoc))
+            setLoadedRevision(serverDoc.revision)
+            setBaseline(serverDoc)
+            qc.setQueryData(queryKeys.ontology(tenantId), serverDoc)
+            setConflictOpen(false)
+            setBannerRevision(null)
+          }}
+          onOverwrite={() => {
+            setConflictOpen(false)
+            save.mutate({ doc: form.getValues(), revision: serverDoc.revision })
+          }}
+        />
+      ) : null}
     </form>
   )
 }

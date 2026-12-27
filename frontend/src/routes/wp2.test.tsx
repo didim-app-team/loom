@@ -1,0 +1,137 @@
+import { screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it } from "vitest"
+import { db, personOntology, seedTenant } from "@/test/db"
+import { renderApp } from "@/test/render"
+
+async function openOntology() {
+  seedTenant({ ontology: personOntology() })
+  renderApp("/t/acme/ontology")
+  expect(await screen.findByRole("heading", { name: "온톨로지" })).toBeInTheDocument()
+}
+
+describe("OntologyPage", () => {
+  it("adds and deletes properties and constrains id_keys", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("button", { name: "속성 추가 Person" }))
+    expect(screen.getByLabelText("Person 속성 2 이름")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "속성 삭제 Person 2" }))
+    expect(screen.queryByLabelText("Person 속성 2 이름")).not.toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: "Person id_keys ext_id" })).toBeChecked()
+    expect(screen.queryByRole("checkbox", { name: "Person id_keys missing" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("checkbox", { name: "Person id_keys name" }))
+    expect(screen.getByRole("checkbox", { name: "Person 속성 1 required" })).toBeChecked()
+    expect(screen.getByRole("checkbox", { name: "Person 속성 1 required" })).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("edits relationship endpoints and properties", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("tab", { name: "관계" }))
+    expect(screen.getByLabelText("관계 0 from")).toHaveValue("Person")
+    await user.click(screen.getByRole("button", { name: "관계 속성 추가 0" }))
+    expect(screen.getByLabelText("관계 0 속성 1 이름")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "관계 속성 삭제 0 1" }))
+    expect(screen.queryByLabelText("관계 0 속성 1 이름")).not.toBeInTheDocument()
+  })
+
+  it("blocks save until version bump then saves", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.clear(screen.getByLabelText("Person 속성 1 이름"))
+    await user.type(screen.getByLabelText("Person 속성 1 이름"), "full_name")
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    expect(await screen.findByText("본문이 바뀌었으면 ontology_version을 올려야 합니다")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "+patch" }))
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    expect(await screen.findByText("저장했습니다")).toBeInTheDocument()
+  })
+
+  it("separates draft document issues from coverage notices", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    db.validateIssues = [
+      { code: "invalid_name", path: "entities[0].name", severity: "error", message: "bad name" },
+      { code: "coverage_miss", path: "entities.Person", severity: "error", message: "unmapped" },
+    ]
+    await user.click(screen.getByRole("button", { name: "초안 검증" }))
+    expect(await screen.findByText("문서 검증")).toBeInTheDocument()
+    expect(screen.getByText("저장 후 스토어 동기화")).toBeInTheDocument()
+    expect(screen.getByText(/bad name/)).toBeInTheDocument()
+    expect(screen.getByText(/unmapped/)).toBeInTheDocument()
+  })
+
+  it("shows zod errors and highlights server issue paths", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.clear(screen.getByLabelText("엔티티 0 이름"))
+    await user.type(screen.getByLabelText("엔티티 0 이름"), "person")
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    expect(await screen.findByText("엔티티 이름 규칙")).toBeInTheDocument()
+    expect(screen.getByLabelText("엔티티 0 이름")).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByLabelText("엔티티 0 이름")).toHaveAttribute("aria-describedby")
+  })
+
+  it("highlights and focuses server issue paths", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    db.ontologyPutIssues = [
+      { code: "invalid_name", path: "entities[0].name", severity: "error", message: "server bad name" },
+    ]
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    expect((await screen.findAllByText(/server bad name/)).length).toBeGreaterThan(0)
+    expect(screen.getByLabelText("엔티티 0 이름")).toHaveAttribute("aria-invalid", "true")
+    await user.click(screen.getByRole("button", { name: /entities\[0\]\.name/ }))
+    expect(screen.getByLabelText("엔티티 0 이름")).toHaveFocus()
+  })
+
+  it("handles 412 restore, keep local, and explicit overwrite", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("button", { name: "+patch" }))
+    db.nextOntologyPut = "412"
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    expect(await screen.findByText(/revision 1/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "로컬 편집 유지" }))
+    expect(await screen.findByText("최신 서버 revision 2")).toBeInTheDocument()
+    expect(screen.getByDisplayValue("0.1.1")).toBeInTheDocument()
+
+    db.nextOntologyPut = "412"
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    await user.click(await screen.findByRole("button", { name: "서버 문서로 되돌리기" }))
+    expect(await screen.findByDisplayValue("0.1.0")).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "+patch" }))
+    db.nextOntologyPut = "412"
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    await user.click(await screen.findByRole("button", { name: "최신 서버 버전 덮어쓰기" }))
+    await user.click(screen.getByRole("button", { name: "덮어쓰기 저장" }))
+    expect(await screen.findByText("저장했습니다")).toBeInTheDocument()
+  })
+
+  it("blocks navigation when dirty", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("button", { name: "+patch" }))
+    await user.click(screen.getByRole("link", { name: "홈" }))
+    expect(await screen.findByText("저장하지 않은 변경")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "취소" }))
+    expect(screen.getByRole("heading", { name: "온톨로지" })).toBeInTheDocument()
+  })
+
+  it("imports yaml with inline issues and success", async () => {
+    const user = userEvent.setup()
+    await openOntology()
+    await user.click(screen.getByRole("tab", { name: "YAML" }))
+    await user.click(screen.getByRole("button", { name: "보내기" }))
+    expect(await screen.findByDisplayValue(/ontology_version/)).toBeInTheDocument()
+    db.yamlPutIssues = [{ code: "invalid_name", path: "entities[0].name", severity: "error", message: "yaml bad" }]
+    await user.click(screen.getByRole("button", { name: "가져오기" }))
+    await user.click(screen.getByRole("button", { name: "가져오기 확인" }))
+    expect(await screen.findByText(/yaml bad/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "가져오기" }))
+    await user.click(screen.getByRole("button", { name: "가져오기 확인" }))
+    await waitFor(() => expect(screen.queryByText(/yaml bad/)).not.toBeInTheDocument())
+  })
+})

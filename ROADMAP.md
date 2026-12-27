@@ -100,7 +100,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 이후 (첫 슬라이스 밖)
 
-- [ ] SPA 프로덕션 고도화 ([frontend/PRODUCTION_PLAN.md](frontend/PRODUCTION_PLAN.md))
+- [x] SPA 프로덕션 고도화 ([frontend/PRODUCTION_PLAN.md](frontend/PRODUCTION_PLAN.md))
 - [ ] 수집 파이프라인과 쓰기 게이트 실행
 - [ ] 스토어 emitter (DB별 제약·매핑 산출)
 - [ ] PostgreSQL 메타데이터 백엔드

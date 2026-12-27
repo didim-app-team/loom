@@ -49,6 +49,8 @@ export type RelationshipType = z.infer<typeof relationshipSchema>
 export type PropertyDef = z.infer<typeof propertySchema>
 
 export function ontologyBodyChanged(a: Ontology, b: Ontology): boolean {
-  const strip = ({ ontology_version: _, ...rest }: Ontology) => rest
-  return JSON.stringify(strip(a)) !== JSON.stringify(strip(b))
+  return (
+    JSON.stringify({ entities: a.entities, relationships: a.relationships }) !==
+    JSON.stringify({ entities: b.entities, relationships: b.relationships })
+  )
 }

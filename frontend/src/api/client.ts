@@ -21,6 +21,11 @@ export class ApiError extends Error {
   }
 }
 
+export function withIfMatch(revision?: number): Record<string, string> {
+  if (revision === undefined) return {}
+  return { "If-Match": `"${revision}"` }
+}
+
 async function parse(res: Response) {
   const text = await res.text()
   if (!text) return null
@@ -35,7 +40,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, init)
   const body = await parse(res)
   if (!res.ok) {
-    const err = (body && typeof body === "object" ? body : { error: "internal", message: String(body ?? res.statusText) }) as ApiErrorBody
+    const err = (body && typeof body === "object"
+      ? body
+      : { error: "internal", message: String(body ?? res.statusText) }) as ApiErrorBody
     throw new ApiError(res.status, err)
   }
   return body as T

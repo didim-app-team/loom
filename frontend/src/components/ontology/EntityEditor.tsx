@@ -1,0 +1,180 @@
+import type { UseFormReturn } from "react-hook-form"
+import { PROPERTY_TYPES, type Ontology } from "@/schemas/ontology"
+import type { Issue } from "@/api/client"
+import { fieldErrorId, fieldId } from "@/lib/issuePath"
+import { fieldInvalid } from "@/lib/fieldInvalid"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+
+const emptyEntity = {
+  name: "Person",
+  id_keys: ["ext_id"],
+  properties: [
+    { name: "ext_id", type: "string" as const, required: true },
+    { name: "name", type: "string" as const, required: false },
+  ],
+}
+
+export function EntityEditor({
+  form,
+  issues,
+}: {
+  form: UseFormReturn<Ontology>
+  issues: Issue[]
+}) {
+  const entities = form.watch("entities")
+  const relationships = form.watch("relationships")
+
+  function setIdKey(ei: number, key: string, checked: boolean) {
+    const entity = form.getValues(`entities.${ei}`)
+    const id_keys = checked ? [...new Set([...entity.id_keys, key])] : entity.id_keys.filter((k) => k !== key)
+    const properties = entity.properties.map((p) => (p.name === key && checked ? { ...p, required: true } : p))
+    form.setValue(`entities.${ei}.id_keys`, id_keys, { shouldDirty: true, shouldValidate: true })
+    form.setValue(`entities.${ei}.properties`, properties, { shouldDirty: true })
+  }
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-medium">엔티티</h2>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => form.setValue("entities", [...entities, emptyEntity], { shouldDirty: true })}
+        >
+          엔티티 추가
+        </Button>
+      </div>
+      {entities.map((entity, ei) => {
+        const referenced = relationships.some((rel) => rel.from === entity.name || rel.to === entity.name)
+        return (
+          <div key={`${entity.name}-${ei}`} className="space-y-2 rounded-lg border p-4">
+            <div className="flex gap-2">
+              <Input
+                id={fieldId(`entities[${ei}].name`)}
+                aria-label={`엔티티 ${ei} 이름`}
+                aria-invalid={fieldInvalid(issues, `entities[${ei}].name`) || Boolean(form.formState.errors.entities?.[ei]?.name)}
+                aria-describedby={
+                  fieldInvalid(issues, `entities[${ei}].name`) || form.formState.errors.entities?.[ei]?.name
+                    ? fieldErrorId(`entities[${ei}].name`)
+                    : undefined
+                }
+                {...form.register(`entities.${ei}.name`)}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  if (referenced && !window.confirm("이 엔티티를 참조하는 관계가 있습니다. 삭제할까요?")) return
+                  form.setValue(
+                    "entities",
+                    entities.filter((_, i) => i !== ei),
+                    { shouldDirty: true },
+                  )
+                }}
+              >
+                삭제
+              </Button>
+            </div>
+            {form.formState.errors.entities?.[ei]?.name || fieldInvalid(issues, `entities[${ei}].name`) ? (
+              <p id={fieldErrorId(`entities[${ei}].name`)} className="text-sm text-destructive">
+                {form.formState.errors.entities?.[ei]?.name?.message ??
+                  issues.find((issue) => issue.path === `entities[${ei}].name`)?.message}
+              </p>
+            ) : null}
+            <Label>id_keys</Label>
+            <div className="flex flex-wrap gap-3">
+              {entity.properties.map((prop) => (
+                <label key={prop.name} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={entity.id_keys.includes(prop.name)}
+                    onCheckedChange={(checked) => setIdKey(ei, prop.name, Boolean(checked))}
+                    aria-label={`${entity.name} id_keys ${prop.name}`}
+                  />
+                  {prop.name}
+                </label>
+              ))}
+            </div>
+            {form.formState.errors.entities?.[ei]?.id_keys ? (
+              <p className="text-sm text-destructive">{String(form.formState.errors.entities[ei]?.id_keys?.message ?? "")}</p>
+            ) : null}
+            {entity.properties.map((prop, pi) => (
+              <div key={pi} className="flex flex-wrap items-center gap-2">
+                <Input
+                  id={fieldId(`entities[${ei}].properties[${pi}].name`)}
+                  aria-label={`${entity.name} 속성 ${pi} 이름`}
+                  aria-invalid={fieldInvalid(issues, `entities[${ei}].properties[${pi}].name`)}
+                  aria-describedby={
+                    fieldInvalid(issues, `entities[${ei}].properties[${pi}].name`)
+                      ? fieldErrorId(`entities[${ei}].properties[${pi}].name`)
+                      : undefined
+                  }
+                  {...form.register(`entities.${ei}.properties.${pi}.name`)}
+                />
+                <select
+                  aria-label={`${entity.name} 속성 ${pi} 타입`}
+                  className="h-8 rounded-lg border px-2 text-sm"
+                  value={prop.type}
+                  onChange={(e) =>
+                    form.setValue(
+                      `entities.${ei}.properties.${pi}.type`,
+                      e.target.value as Ontology["entities"][number]["properties"][number]["type"],
+                      { shouldDirty: true },
+                    )
+                  }
+                >
+                  {PROPERTY_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <Checkbox
+                  checked={prop.required}
+                  disabled={entity.id_keys.includes(prop.name)}
+                  onCheckedChange={(required) =>
+                    form.setValue(`entities.${ei}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
+                  }
+                  aria-label={`${entity.name} 속성 ${pi} required`}
+                />
+                <span className="text-sm">required</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`속성 삭제 ${entity.name} ${pi}`}
+                  onClick={() =>
+                    form.setValue(
+                      `entities.${ei}.properties`,
+                      entity.properties.filter((_, i) => i !== pi),
+                      { shouldDirty: true },
+                    )
+                  }
+                >
+                  속성 삭제
+                </Button>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={`속성 추가 ${entity.name}`}
+              onClick={() =>
+                form.setValue(
+                  `entities.${ei}.properties`,
+                  [...entity.properties, { name: "prop", type: "string", required: false }],
+                  { shouldDirty: true },
+                )
+              }
+            >
+              속성 추가
+            </Button>
+          </div>
+        )
+      })}
+    </section>
+  )
+}

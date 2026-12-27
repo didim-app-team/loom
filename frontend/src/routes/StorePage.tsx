@@ -1,99 +1,148 @@
-import { Link, useParams } from "react-router-dom"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { api, ApiError } from "@/api/client"
+import { useState } from "react"
+import { Link, useNavigate, useParams } from "react-router-dom"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { endpoints } from "@/api/endpoints"
+import { queryKeys } from "@/api/queryKeys"
+import { useIngestSpec, useMapping, useOntology, useSchema, useStore, useTenant } from "@/api/queries"
+import { ApiError } from "@/api/client"
+import { AsyncState } from "@/components/common/AsyncState"
+import { ConfirmDialog } from "@/components/common/ConfirmDialog"
+import { PageHeader } from "@/components/common/PageHeader"
+import { IngestSpecViewer, type IngestBlock } from "@/components/store/IngestSpecViewer"
+import { SchemaExplorer } from "@/components/store/SchemaExplorer"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 
-type Store = { id: string; kind: string; ontology_version: string; revision: number }
-type Tenant = { ontology_version: string }
-type Schema = { store_id: string; captured_at: string; labels: { name: string }[] }
+function missingRequired(
+  ontology: { entities: { name: string; properties: { name: string; required: boolean }[] }[] } | undefined,
+  mapping: { entities: { name: string; property_map: Record<string, string> }[] } | undefined,
+) {
+  const missing: string[] = []
+  for (const entity of ontology?.entities ?? []) {
+    const mapped = mapping?.entities.find((e) => e.name === entity.name)
+    for (const prop of entity.properties.filter((p) => p.required)) {
+      if (!mapped?.property_map[prop.name]) missing.push(`${entity.name}.${prop.name}`)
+    }
+  }
+  return missing
+}
 
 export function StorePage() {
-  const { tenantId, storeId } = useParams()
+  const { tenantId = "", storeId = "" } = useParams()
+  const navigate = useNavigate()
   const qc = useQueryClient()
-  const tenant = useQuery({
-    queryKey: ["tenant", tenantId],
-    queryFn: () => api<Tenant>(`/api/tenants/${tenantId}`),
-  })
-  const store = useQuery({
-    queryKey: ["store", tenantId, storeId],
-    queryFn: () => api<Store>(`/api/tenants/${tenantId}/stores/${storeId}`),
-  })
-  const schema = useQuery({
-    queryKey: ["schema", tenantId, storeId],
-    queryFn: () => api<Schema>(`/api/tenants/${tenantId}/stores/${storeId}/schema`),
-    retry: false,
-  })
-  const mapping = useQuery({
-    queryKey: ["mapping", tenantId, storeId],
-    queryFn: () => api(`/api/tenants/${tenantId}/stores/${storeId}/mapping`),
-    retry: false,
-  })
-  const ingest = useQuery({
-    queryKey: ["ingestSpec", tenantId, storeId],
-    queryFn: () => api(`/api/tenants/${tenantId}/stores/${storeId}/ingest-spec`),
-    retry: false,
-  })
+  const tenant = useTenant(tenantId)
+  const store = useStore(tenantId, storeId)
+  const schema = useSchema(tenantId, storeId)
+  const mapping = useMapping(tenantId, storeId)
+  const ontology = useOntology(tenantId)
+  const ingest = useIngestSpec(tenantId, storeId)
+  const [dropMapping, setDropMapping] = useState(false)
+  const [dropStore, setDropStore] = useState(false)
+
   const introspect = useMutation({
-    mutationFn: () =>
-      api(`/api/tenants/${tenantId}/stores/${storeId}/introspect`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["schema", tenantId, storeId] }),
+    mutationFn: () => endpoints.introspect(tenantId, storeId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.schema(tenantId, storeId) })
+    },
   })
   const repin = useMutation({
-    mutationFn: () =>
-      api(`/api/tenants/${tenantId}/stores/${storeId}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ontology_version: tenant.data?.ontology_version }),
-      }),
+    mutationFn: () => endpoints.repinStore(tenantId, storeId, tenant.data?.ontology_version ?? ""),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["store", tenantId, storeId] })
-      qc.invalidateQueries({ queryKey: ["stores", tenantId] })
+      void qc.invalidateQueries({ queryKey: queryKeys.store(tenantId, storeId) })
+      void qc.invalidateQueries({ queryKey: queryKeys.stores(tenantId) })
     },
   })
-  const dropMapping = useMutation({
-    mutationFn: () => api(`/api/tenants/${tenantId}/stores/${storeId}/mapping`, { method: "DELETE" }),
+  const deleteMapping = useMutation({
+    mutationFn: () => endpoints.deleteMapping(tenantId, storeId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["mapping", tenantId, storeId] })
-      qc.invalidateQueries({ queryKey: ["ingestSpec", tenantId, storeId] })
+      setDropMapping(false)
+      void qc.invalidateQueries({ queryKey: queryKeys.mapping(tenantId, storeId) })
+      void qc.invalidateQueries({ queryKey: queryKeys.ingestSpec(tenantId, storeId) })
+    },
+  })
+  const deleteStore = useMutation({
+    mutationFn: () => endpoints.deleteStore(tenantId, storeId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.stores(tenantId) })
+      navigate(`/t/${tenantId}/stores`)
     },
   })
 
-  if (!store.data) return <p>불러오는 중…</p>
-  const pinMismatch = tenant.data && store.data.ontology_version !== tenant.data.ontology_version
+  const schemaMissing = schema.error instanceof ApiError && schema.error.status === 404
+  const mappingMissing = mapping.error instanceof ApiError && mapping.error.status === 404
+  const pinMismatch = Boolean(tenant.data && store.data && store.data.ontology_version !== tenant.data.ontology_version)
+  const ingestFailed = ingest.error instanceof ApiError && ingest.error.status === 409
+  let block: IngestBlock | null = ingest.data ? { kind: "ok", spec: ingest.data } : null
+  if (ingestFailed) {
+    if (mappingMissing) block = { kind: "no_mapping" }
+    else if (pinMismatch) block = { kind: "pin_mismatch" }
+    else block = { kind: "required_unmapped", missing: missingRequired(ontology.data, mapping.data) }
+  }
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">{store.data.id}</h1>
-      <p className="text-sm text-muted-foreground">
-        {store.data.kind} · 핀 {store.data.ontology_version}
-      </p>
-      {pinMismatch ? <Badge variant="destructive">핀 불일치. 매핑을 다시 저장하세요.</Badge> : null}
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => introspect.mutate()}>introspect</Button>
-        <Button variant="outline" render={<Link to={`/t/${tenantId}/stores/${storeId}/mapping`} />}>
-          매핑
-        </Button>
-        {!mapping.data ? (
-          <Button variant="outline" onClick={() => repin.mutate()}>
-            재핀
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={() => dropMapping.mutate()}>
-            매핑 삭제
-          </Button>
-        )}
-      </div>
-      {schema.data ? (
-        <p>스냅샷 {schema.data.captured_at} · 라벨 {schema.data.labels.map((l) => l.name).join(", ") || "없음"}</p>
-      ) : (
-        <p className="text-muted-foreground">스키마가 없습니다. introspect를 실행하세요.</p>
-      )}
-      {ingest.data ? (
-        <pre className="overflow-auto rounded-lg border p-3 text-xs">{JSON.stringify(ingest.data, null, 2)}</pre>
-      ) : ingest.error instanceof ApiError ? (
-        <p className="text-sm text-destructive">{ingest.error.message}</p>
+    <AsyncState
+      loading={store.isLoading}
+      error={store.error instanceof Error ? store.error.message : null}
+      onRetry={() => void store.refetch()}
+    >
+      {store.data ? (
+        <div className="space-y-6">
+          <PageHeader
+            title={store.data.id}
+            description={`${store.data.kind} · 핀 ${store.data.ontology_version}`}
+            actions={
+              <>
+                <Button type="button" onClick={() => introspect.mutate()} disabled={introspect.isPending}>
+                  introspect
+                </Button>
+                <Button variant="outline" nativeButton={false} render={<Link to={`/t/${tenantId}/stores/${storeId}/mapping`} />}>
+                  매핑 편집
+                </Button>
+                {mappingMissing ? (
+                  <Button type="button" variant="outline" onClick={() => repin.mutate()} disabled={repin.isPending}>
+                    재핀
+                  </Button>
+                ) : mapping.data ? (
+                  <Button type="button" variant="outline" onClick={() => setDropMapping(true)}>
+                    매핑 삭제
+                  </Button>
+                ) : null}
+                <Button type="button" variant="destructive" onClick={() => setDropStore(true)}>
+                  스토어 삭제
+                </Button>
+              </>
+            }
+          />
+          {pinMismatch ? (
+            <Alert variant="destructive">
+              <AlertDescription>핀 불일치. 매핑을 다시 저장하세요.</AlertDescription>
+            </Alert>
+          ) : null}
+          {introspect.isPending ? <p>introspect 실행 중…</p> : null}
+          {introspect.error instanceof ApiError ? <p className="text-sm text-destructive">{introspect.error.message}</p> : null}
+          <SchemaExplorer schema={schema.data} missing={schemaMissing} />
+          <IngestSpecViewer tenantId={tenantId} storeId={storeId} block={block} />
+          <ConfirmDialog
+            open={dropMapping}
+            title="매핑 삭제"
+            description="매핑을 삭제하면 재핀할 수 있습니다."
+            pending={deleteMapping.isPending}
+            error={deleteMapping.error instanceof ApiError ? deleteMapping.error.message : null}
+            onCancel={() => setDropMapping(false)}
+            onConfirm={() => deleteMapping.mutate()}
+          />
+          <ConfirmDialog
+            open={dropStore}
+            title="스토어 삭제"
+            description="스냅샷과 매핑도 함께 삭제됩니다."
+            pending={deleteStore.isPending}
+            error={deleteStore.error instanceof ApiError ? deleteStore.error.message : null}
+            onCancel={() => setDropStore(false)}
+            onConfirm={() => deleteStore.mutate()}
+          />
+        </div>
       ) : null}
-    </div>
+    </AsyncState>
   )
 }

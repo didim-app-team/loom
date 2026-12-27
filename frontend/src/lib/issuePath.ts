@@ -1,0 +1,19 @@
+export function parseIssuePath(path: string): string[] {
+  return path
+    .replace(/\[(\d+)\]/g, ".$1")
+    .split(".")
+    .filter(Boolean)
+}
+
+export function fieldId(path: string): string {
+  return `field-${parseIssuePath(path).join("-")}`
+}
+
+export function fieldErrorId(path: string): string {
+  return `${fieldId(path)}-error`
+}
+
+export function focusIssuePath(path: string) {
+  const el = document.getElementById(fieldId(path))
+  if (el instanceof HTMLElement) el.focus()
+}
