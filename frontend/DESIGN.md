@@ -2,7 +2,16 @@
 
 SPA **내부** 설계. API 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §5.
 
-코드가 들어오기 전이므로 `## Commands`는 두지 않는다.
+## Commands
+
+```bash
+cd frontend
+npm install
+npm test
+npm run dev
+```
+
+Vite는 `127.0.0.1:5173`에서 `/api`와 `/mcp`를 `127.0.0.1:8080`으로 프록시한다. 백엔드는 먼저 띄운다.
 
 ## 역할
 

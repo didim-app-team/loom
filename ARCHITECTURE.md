@@ -71,11 +71,14 @@ loom/
     src/                 api, domain, persist
     migrations/sqlite/
     tests/
-  frontend/DESIGN.md
+  frontend/
+    DESIGN.md
+    package.json
+    src/                 routes, components, api
   skills/DESIGN.md
 ```
 
-예정 코드: `backend/src/{mcp,query,graph,events}`, `frontend/` SPA, `skills/ontology-extract/`.
+예정 코드: `backend/src/{mcp,query,graph,events}`, `skills/ontology-extract/`.
 
 ## 4. 메타데이터 형태
 

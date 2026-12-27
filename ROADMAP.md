@@ -52,9 +52,9 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M2 — SPA 온톨로지 편집
 
-- [ ] Vite, Tailwind, shadcn/ui, Query, Zustand, RHF+Zod 골격
-- [ ] 테넌트·엔티티·관계·속성 편집, issues 표시, 저장
-- [ ] 브라우저에서 편집 흐름 확인
+- [x] Vite, Tailwind, shadcn/ui, Query, Zustand, RHF+Zod 골격
+- [x] 테넌트·엔티티·관계·속성 편집, issues 표시, 저장
+- [x] 브라우저에서 편집 흐름 확인
 
 ## M3 — 상향 스토어 스키마
 
