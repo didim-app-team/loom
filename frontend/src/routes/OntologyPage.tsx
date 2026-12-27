@@ -293,13 +293,20 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
         </div>
       ) : null}
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="graph">그래프</TabsTrigger>
-          <TabsTrigger value="list">목록</TabsTrigger>
-          <TabsTrigger value="yaml">YAML</TabsTrigger>
-        </TabsList>
+        <div role="toolbar" aria-label="온톨로지 보기" className="flex items-center justify-between gap-2">
+          <TabsList>
+            <TabsTrigger value="graph">그래프</TabsTrigger>
+            <TabsTrigger value="list">목록</TabsTrigger>
+            <TabsTrigger value="yaml">YAML</TabsTrigger>
+          </TabsList>
+          {tab === "graph" && values.entities.length > 0 ? (
+            <Button type="button" variant="outline" onClick={addEntity}>
+              엔티티 추가
+            </Button>
+          ) : null}
+        </div>
         <TabsContent value="graph">
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
             <Suspense fallback={<p>그래프를 불러오는 중…</p>}>
               <OntologyGraphCanvas
                 ontology={values}
@@ -317,7 +324,7 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
                 onConnect={connectEntities}
               />
             </Suspense>
-            <aside className="rounded-lg border p-4">
+            <aside className="min-w-0 rounded-lg border p-4">
               {selected?.kind === "entity" ? (
                 <EntityEditor form={form} issues={issues} entityIndex={selected.index} />
               ) : selected?.kind === "relationship" ? (

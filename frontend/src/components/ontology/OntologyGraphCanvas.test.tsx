@@ -46,5 +46,6 @@ describe("OntologyGraphCanvas", () => {
       />,
     )
     expect(await screen.findByRole("button", { name: "KNOWS" })).toBeInTheDocument()
+    expect(document.querySelector(".react-flow__edge-path")?.getAttribute("marker-end")).toMatch(/^url\(/)
   })
 })

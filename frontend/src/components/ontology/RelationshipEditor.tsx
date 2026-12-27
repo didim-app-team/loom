@@ -58,7 +58,7 @@ export function RelationshipEditor({
       )}
       {visible.map(({ rel, ri }) => (
         <div key={ri} className="space-y-2 rounded-lg border p-4">
-          <div className="grid gap-2 md:grid-cols-4">
+          <div className="flex items-center gap-2">
             <Input
               id={fieldId(`relationships[${ri}].name`)}
               aria-label={`관계 ${ri} 이름`}
@@ -68,32 +68,6 @@ export function RelationshipEditor({
               }
               {...form.register(`relationships.${ri}.name`)}
             />
-            <select
-              id={fieldId(`relationships[${ri}].from`)}
-              aria-label={`관계 ${ri} from`}
-              className="h-8 rounded-lg border px-2 text-sm"
-              value={rel.from}
-              onChange={(e) => form.setValue(`relationships.${ri}.from`, e.target.value, { shouldDirty: true })}
-            >
-              {names.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <select
-              id={fieldId(`relationships[${ri}].to`)}
-              aria-label={`관계 ${ri} to`}
-              className="h-8 rounded-lg border px-2 text-sm"
-              value={rel.to}
-              onChange={(e) => form.setValue(`relationships.${ri}.to`, e.target.value, { shouldDirty: true })}
-            >
-              {names.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
             <Button
               type="button"
               variant="ghost"
@@ -108,8 +82,44 @@ export function RelationshipEditor({
               삭제
             </Button>
           </div>
+          <div role="group" aria-label={`관계 ${ri} 끝점`} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+            <select
+              id={fieldId(`relationships[${ri}].from`)}
+              aria-label={`관계 ${ri} from`}
+              className="h-8 w-full rounded-lg border px-2 text-sm"
+              value={rel.from}
+              onChange={(e) => form.setValue(`relationships.${ri}.from`, e.target.value, { shouldDirty: true })}
+            >
+              {names.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden="true" className="text-sm text-muted-foreground">
+              →
+            </span>
+            <select
+              id={fieldId(`relationships[${ri}].to`)}
+              aria-label={`관계 ${ri} to`}
+              className="h-8 w-full rounded-lg border px-2 text-sm"
+              value={rel.to}
+              onChange={(e) => form.setValue(`relationships.${ri}.to`, e.target.value, { shouldDirty: true })}
+            >
+              {names.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
           {rel.properties.map((prop, pi) => (
-            <div key={pi} className="flex flex-wrap items-center gap-2">
+            <div
+              key={pi}
+              role="group"
+              aria-label={`관계 ${ri} 속성 ${pi}`}
+              className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto_auto] items-center gap-2"
+            >
               <Input
                 id={fieldId(`relationships[${ri}].properties[${pi}].name`)}
                 aria-label={`관계 ${ri} 속성 ${pi} 이름`}
@@ -123,7 +133,7 @@ export function RelationshipEditor({
               />
               <select
                 aria-label={`관계 ${ri} 속성 ${pi} 타입`}
-                className="h-8 rounded-lg border px-2 text-sm"
+                className="h-8 w-full rounded-lg border px-2 text-sm"
                 value={prop.type}
                 onChange={(e) =>
                   form.setValue(
@@ -139,12 +149,16 @@ export function RelationshipEditor({
                   </option>
                 ))}
               </select>
-              <Checkbox
-                checked={prop.required}
-                onCheckedChange={(required) =>
-                  form.setValue(`relationships.${ri}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
-                }
-              />
+              <label className="flex items-center gap-1 text-sm">
+                <Checkbox
+                  checked={prop.required}
+                  onCheckedChange={(required) =>
+                    form.setValue(`relationships.${ri}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
+                  }
+                  aria-label={`관계 ${ri} 속성 ${pi} required`}
+                />
+                required
+              </label>
               <Button
                 type="button"
                 variant="ghost"

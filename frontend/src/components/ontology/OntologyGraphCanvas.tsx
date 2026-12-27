@@ -5,6 +5,7 @@ import {
   Controls,
   EdgeLabelRenderer,
   Handle,
+  MarkerType,
   Position,
   ReactFlow,
   getBezierPath,
@@ -148,6 +149,7 @@ export function OntologyGraphCanvas({
         type: "relationship",
         source: entityNodeId(from),
         target: entityNodeId(to),
+        markerEnd: { type: MarkerType.ArrowClosed, width: 20, height: 20 },
         data: {
           label: rel.name,
           onSelect: () => onSelectRelationship(index),
@@ -177,12 +179,7 @@ export function OntologyGraphCanvas({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" onClick={onAddEntity}>
-          엔티티 추가
-        </Button>
-        <p className="self-center text-sm text-muted-foreground">노드를 끌어 관계를 만들고, 클릭하면 상세를 엽니다.</p>
-      </div>
+      <p className="text-sm text-muted-foreground">노드를 끌어 관계를 만들고, 클릭하면 상세를 엽니다.</p>
       <div
         role="application"
         aria-label="온톨로지 그래프"

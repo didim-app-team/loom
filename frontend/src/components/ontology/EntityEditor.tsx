@@ -128,8 +128,21 @@ export function EntityEditor({
             {form.formState.errors.entities?.[ei]?.id_keys ? (
               <p className="text-sm text-destructive">{String(form.formState.errors.entities[ei]?.id_keys?.message ?? "")}</p>
             ) : null}
+            {entity.properties.length > 0 ? (
+              <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto_auto] items-center gap-2 text-xs text-muted-foreground">
+                <span>이름</span>
+                <span>타입</span>
+                <span>필수</span>
+                <span className="sr-only">삭제</span>
+              </div>
+            ) : null}
             {entity.properties.map((prop, pi) => (
-              <div key={pi} className="flex flex-wrap items-center gap-2">
+              <div
+                key={pi}
+                role="group"
+                aria-label={`${entity.name} 속성 ${pi}`}
+                className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto_auto] items-center gap-2"
+              >
                 <Input
                   id={fieldId(`entities[${ei}].properties[${pi}].name`)}
                   aria-label={`${entity.name} 속성 ${pi} 이름`}
@@ -143,7 +156,7 @@ export function EntityEditor({
                 />
                 <select
                   aria-label={`${entity.name} 속성 ${pi} 타입`}
-                  className="h-8 rounded-lg border px-2 text-sm"
+                  className="h-8 w-full rounded-lg border px-2 text-sm"
                   value={prop.type}
                   onChange={(e) =>
                     form.setValue(
@@ -159,15 +172,17 @@ export function EntityEditor({
                     </option>
                   ))}
                 </select>
-                <Checkbox
-                  checked={prop.required}
-                  disabled={entity.id_keys.includes(prop.name)}
-                  onCheckedChange={(required) =>
-                    form.setValue(`entities.${ei}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
-                  }
-                  aria-label={`${entity.name} 속성 ${pi} required`}
-                />
-                <span className="text-sm">required</span>
+                <label className="flex items-center gap-1 text-sm">
+                  <Checkbox
+                    checked={prop.required}
+                    disabled={entity.id_keys.includes(prop.name)}
+                    onCheckedChange={(required) =>
+                      form.setValue(`entities.${ei}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
+                    }
+                    aria-label={`${entity.name} 속성 ${pi} required`}
+                  />
+                  required
+                </label>
                 <Button
                   type="button"
                   variant="ghost"

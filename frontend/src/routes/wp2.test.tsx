@@ -21,6 +21,12 @@ describe("OntologyPage", () => {
     expect(await screen.findByRole("button", { name: "Person" })).toBeInTheDocument()
     expect(await screen.findByRole("button", { name: "Organization" })).toBeInTheDocument()
     expect(screen.getByRole("tab", { name: "그래프" })).toHaveAttribute("aria-selected", "true")
+    const add = screen.getByRole("button", { name: "엔티티 추가" })
+    const toolbar = screen.getByRole("toolbar", { name: "온톨로지 보기" })
+    expect(toolbar).toContainElement(screen.getByRole("tablist"))
+    expect(toolbar).toContainElement(add)
+    expect(screen.getByRole("application", { name: "온톨로지 그래프" })).not.toContainElement(add)
+    expect(document.querySelector(".react-flow__edge-path")?.getAttribute("marker-end")).toMatch(/^url\(/)
   })
 
   it("selects a node into the inspector and edits properties", async () => {
@@ -37,6 +43,11 @@ describe("OntologyPage", () => {
     await user.click(screen.getByRole("checkbox", { name: "Person id_keys name" }))
     expect(screen.getByRole("checkbox", { name: "Person 속성 1 required" })).toBeChecked()
     expect(screen.getByRole("checkbox", { name: "Person 속성 1 required" })).toHaveAttribute("aria-disabled", "true")
+    const propertyRow = screen.getByRole("group", { name: "Person 속성 1" })
+    expect(propertyRow).toContainElement(screen.getByLabelText("Person 속성 1 이름"))
+    expect(propertyRow).toContainElement(screen.getByLabelText("Person 속성 1 타입"))
+    expect(propertyRow).toContainElement(screen.getByRole("checkbox", { name: "Person 속성 1 required" }))
+    expect(propertyRow).toContainElement(screen.getByRole("button", { name: "속성 삭제 Person 1" }))
   })
 
   it("selects a relationship into the inspector", async () => {
@@ -44,6 +55,11 @@ describe("OntologyPage", () => {
     await openOntology()
     await user.click(await screen.findByRole("button", { name: "WORKS_AT" }))
     expect(await screen.findByLabelText("관계 0 from")).toHaveValue("Person")
+    expect(screen.getByLabelText("관계 0 to")).toHaveValue("Organization")
+    const endpoints = screen.getByRole("group", { name: "관계 0 끝점" })
+    expect(endpoints).toContainElement(screen.getByLabelText("관계 0 from"))
+    expect(endpoints).toContainElement(screen.getByLabelText("관계 0 to"))
+    expect(endpoints).toHaveTextContent("→")
     await user.click(screen.getByRole("button", { name: "관계 속성 추가 0" }))
     expect(screen.getByLabelText("관계 0 속성 1 이름")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "관계 속성 삭제 0 1" }))
