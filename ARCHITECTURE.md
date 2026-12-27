@@ -75,10 +75,12 @@ loom/
     DESIGN.md
     package.json
     src/                 routes, components, api
-  skills/DESIGN.md
+  skills/
+    DESIGN.md
+    ontology-extract/
+      SKILL.md
+      scripts/
 ```
-
-예정 코드: `skills/ontology-extract/`.
 
 ## 4. 메타데이터 형태
 

@@ -23,4 +23,4 @@
 
 ## Quickstart
 
-백엔드는 [backend/DESIGN.md](backend/DESIGN.md), SPA는 [frontend/DESIGN.md](frontend/DESIGN.md) `## Commands`를 본다. 나머지 컴포넌트는 [ROADMAP.md](ROADMAP.md) 순서로 들어온다.
+백엔드는 [backend/DESIGN.md](backend/DESIGN.md), SPA는 [frontend/DESIGN.md](frontend/DESIGN.md), 스킬은 [skills/DESIGN.md](skills/DESIGN.md) `## Commands`를 본다.

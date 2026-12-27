@@ -2,7 +2,14 @@
 
 에이전트 스킬 **내부** 설계. 정본·MCP Resource 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md).
 
-코드·`SKILL.md`는 구현 마일스톤에서 만든다. 빈 SKILL stub은 두지 않는다.
+## Commands
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest skills/ontology-extract/tests
+.venv/bin/python skills/ontology-extract/scripts/profile_tabular.py skills/ontology-extract/fixtures/people.csv
+```
 
 ## 역할
 

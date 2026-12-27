@@ -85,9 +85,9 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M6 — 추출 스킬
 
-- [ ] 정형·비정형 원천에서 후보·제안·매핑 초안
-- [ ] MCP Resource로 현재 정본 읽기, `/validate` dry-run
-- [ ] 근거 인용, 숫자·날짜·식별자는 결정적 추출
+- [x] 정형·비정형 원천에서 후보·제안·매핑 초안
+- [x] MCP Resource로 현재 정본 읽기, `/validate` dry-run
+- [x] 근거 인용, 숫자·날짜·식별자는 결정적 추출
 
 ## M7b — MCP Query Tool 확장
 
