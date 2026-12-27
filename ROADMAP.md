@@ -72,8 +72,8 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M5 — MCP Resource
 
-- [ ] `/mcp` Resource: 온톨로지·스토어·스키마·매핑·ingest-spec·스킬
-- [ ] URI 목록 변경 시 `listChanged` (`subscriptions/listen`)
+- [x] `/mcp` Resource: 온톨로지·스토어·스키마·매핑·ingest-spec·스킬
+- [x] URI 목록 변경 시 `listChanged` (`subscriptions/listen`)
 
 ## M7a — MCP Query Tool 코어
 

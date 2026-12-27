@@ -4,8 +4,15 @@ use crate::domain::{
     Mapping, MappingDoc, Ontology, OntologyDoc, Store, Tenant,
 };
 use crate::error::{AppError, AppResult};
+use crate::events::EventBus;
 use crate::graph::{GraphAdapter, MemoryAdapter, MemoryHub};
+use crate::mcp::LoomMcp;
 use crate::persist::{MappingRepo, OntologyRepo, PutOutcome, SqliteStore, StoreRepo, TenantRepo};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
+};
+use std::path::PathBuf;
+use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -17,12 +24,18 @@ use tower_http::cors::CorsLayer;
 pub struct AppState {
     pub store: SqliteStore,
     pub graphs: MemoryHub,
+    pub events: EventBus,
+    pub skills_dir: PathBuf,
 }
 
 pub fn router(store: SqliteStore) -> Router {
     router_with(AppState {
         store,
         graphs: MemoryHub::default(),
+        events: EventBus::default(),
+        skills_dir: PathBuf::from(
+            std::env::var("LOOM_SKILLS_DIR").unwrap_or_else(|_| "../skills".into()),
+        ),
     })
 }
 
@@ -63,8 +76,17 @@ pub fn router_with(state: AppState) -> Router {
             "/api/tenants/{tid}/stores/{sid}/ingest-spec",
             get(get_ingest_spec),
         )
+        .route_service("/mcp", mcp_service(state.clone()))
         .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+fn mcp_service(state: AppState) -> StreamableHttpService<LoomMcp, LocalSessionManager> {
+    StreamableHttpService::new(
+        move || Ok(LoomMcp::new(state.clone())),
+        Arc::new(LocalSessionManager::default()),
+        StreamableHttpServerConfig::default().with_json_response(true),
+    )
 }
 
 #[derive(Deserialize)]
@@ -143,6 +165,7 @@ async fn create_tenant(
         revision: 1,
     };
     state.store.insert_tenant(&tenant, &ontology).await?;
+    state.events.list_changed();
     Ok((StatusCode::CREATED, Json(tenant)))
 }
 
@@ -180,6 +203,7 @@ async fn delete_tenant(
     Path(tid): Path<String>,
 ) -> AppResult<StatusCode> {
     if state.store.delete_tenant(&tid).await? {
+        state.events.list_changed();
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::not_found("tenant not found"))
@@ -390,6 +414,7 @@ async fn create_store(
         revision: 1,
     };
     state.store.insert_store(&store).await?;
+    state.events.list_changed();
     Ok((StatusCode::CREATED, Json(store)))
 }
 
@@ -442,6 +467,7 @@ async fn delete_store(
     require_tenant(&state, &tid).await?;
     if state.store.delete_store(&tid, &sid).await? {
         state.graphs.remove(&tid, &sid);
+        state.events.list_changed();
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::not_found("store not found"))
@@ -467,7 +493,9 @@ async fn introspect_store(
     }
     let adapter = MemoryAdapter::new(state.graphs.get(&tid, &sid));
     let schema = adapter.introspect(&sid);
-    state.store.put_snapshot(&tid, &sid, &schema).await?;
+    if state.store.put_snapshot(&tid, &sid, &schema).await? {
+        state.events.list_changed();
+    }
     Ok(Json(schema))
 }
 
@@ -529,6 +557,7 @@ async fn put_mapping(
         return Err(AppError::validation(issues));
     }
     let existing = state.store.get_mapping(&tid, &sid).await?;
+    let first = existing.is_none();
     let expected = if existing.is_some() {
         Some(parse_if_match(&headers)?)
     } else {
@@ -539,6 +568,9 @@ async fn put_mapping(
         .put_mapping(&tid, &mapping, expected)
         .await?
         .ok_or_else(|| AppError::precondition("If-Match revision mismatch"))?;
+    if first {
+        state.events.list_changed();
+    }
     let store = state
         .store
         .get_store(&tid, &sid)
@@ -557,6 +589,7 @@ async fn delete_mapping(
 ) -> AppResult<StatusCode> {
     require_tenant(&state, &tid).await?;
     if state.store.delete_mapping(&tid, &sid).await? {
+        state.events.list_changed();
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AppError::not_found("mapping not found"))

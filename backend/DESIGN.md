@@ -10,7 +10,7 @@ cargo test
 cargo run
 ```
 
-기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`)로 바꾼다.
+기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. MCP는 `/mcp`.
 
 ## 역할
 

@@ -13,6 +13,8 @@ async fn setup() -> (axum::Router, MemoryHub) {
     let app = api::router_with(AppState {
         store,
         graphs: graphs.clone(),
+        events: loom_backend::events::EventBus::default(),
+        skills_dir: std::path::PathBuf::from("../skills"),
     });
     (app, graphs)
 }
