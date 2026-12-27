@@ -179,7 +179,7 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
   function selectIssue(path: string) {
     const next = selectionFromIssuePath(path)
     if (!next) return
-    setTab("graph")
+    if (tab !== "list") setTab("graph")
     setSelection(next)
     window.setTimeout(() => focusIssuePath(path), 100)
   }
@@ -202,8 +202,27 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
       ],
       { shouldDirty: true },
     )
-    setTab("graph")
+    if (tab !== "list") setTab("graph")
     setSelection({ kind: "entity", index: entities.length })
+  }
+
+  function addRelationship() {
+    const entities = form.getValues("entities")
+    const relationships = form.getValues("relationships")
+    form.setValue(
+      "relationships",
+      [
+        ...relationships,
+        {
+          name: nextRelationshipName(relationships),
+          from: entities[0]?.name ?? "Person",
+          to: entities[1]?.name ?? entities[0]?.name ?? "Organization",
+          properties: [],
+        },
+      ],
+      { shouldDirty: true },
+    )
+    setSelection({ kind: "relationship", index: relationships.length })
   }
 
   function connectEntities(from: number, to: number) {
@@ -291,7 +310,13 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
           </Alert>
         </div>
       ) : null}
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          setTab(next)
+          setSelection(null)
+        }}
+      >
         <div role="toolbar" aria-label="온톨로지 보기" className="flex items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="graph">그래프</TabsTrigger>
@@ -322,23 +347,54 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
               onConnect={connectEntities}
             />
           </Suspense>
-          <Dialog open={tab === "graph" && selected !== null} onOpenChange={(open) => !open && setSelection(null)}>
-            <DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-lg">
-              <DialogHeader>
-                <DialogTitle>{selected?.kind === "relationship" ? "관계" : "엔티티"}</DialogTitle>
-              </DialogHeader>
-              {selected?.kind === "entity" ? (
-                <EntityEditor form={form} issues={issues} entityIndex={selected.index} />
-              ) : selected?.kind === "relationship" ? (
-                <RelationshipEditor form={form} issues={issues} relationshipIndex={selected.index} />
-              ) : null}
-            </DialogContent>
-          </Dialog>
         </TabsContent>
         <TabsContent value="list">
-          <div className="space-y-6">
-            <EntityEditor form={form} issues={issues} />
-            <RelationshipEditor form={form} issues={issues} />
+          <div className="space-y-4">
+            <section className="space-y-1 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium">엔티티</h2>
+                <Button type="button" variant="outline" size="sm" onClick={addEntity}>
+                  엔티티 추가
+                </Button>
+              </div>
+              {values.entities.length === 0 ? <p className="text-sm text-muted-foreground">엔티티가 없습니다</p> : null}
+              {values.entities.map((entity, i) => (
+                <button
+                  key={`${entity.name}-${i}`}
+                  type="button"
+                  aria-label={entity.name}
+                  aria-pressed={selected?.kind === "entity" && selected.index === i}
+                  className={`flex w-full items-center rounded-md px-2 py-1.5 text-left text-sm ${selected?.kind === "entity" && selected.index === i ? "bg-muted" : "hover:bg-muted/50"}`}
+                  onClick={() => setSelection({ kind: "entity", index: i })}
+                >
+                  {entity.name}
+                </button>
+              ))}
+            </section>
+            <section className="space-y-1 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-medium">관계</h2>
+                <Button type="button" variant="outline" size="sm" onClick={addRelationship}>
+                  관계 추가
+                </Button>
+              </div>
+              {values.relationships.length === 0 ? <p className="text-sm text-muted-foreground">관계가 없습니다</p> : null}
+              {values.relationships.map((rel, i) => (
+                <button
+                  key={`${rel.name}-${i}`}
+                  type="button"
+                  aria-label={rel.name}
+                  aria-pressed={selected?.kind === "relationship" && selected.index === i}
+                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm ${selected?.kind === "relationship" && selected.index === i ? "bg-muted" : "hover:bg-muted/50"}`}
+                  onClick={() => setSelection({ kind: "relationship", index: i })}
+                >
+                  <span>{rel.name}</span>
+                  <span className="text-muted-foreground">
+                    {rel.from} → {rel.to}
+                  </span>
+                </button>
+              ))}
+            </section>
           </div>
         </TabsContent>
         <TabsContent value="yaml">
@@ -351,6 +407,21 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
           />
         </TabsContent>
       </Tabs>
+      <Dialog
+        open={(tab === "graph" || tab === "list") && selected !== null}
+        onOpenChange={(open) => !open && setSelection(null)}
+      >
+        <DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{selected?.kind === "relationship" ? "관계" : "엔티티"}</DialogTitle>
+          </DialogHeader>
+          {selected?.kind === "entity" ? (
+            <EntityEditor form={form} issues={issues} entityIndex={selected.index} />
+          ) : selected?.kind === "relationship" ? (
+            <RelationshipEditor form={form} issues={issues} relationshipIndex={selected.index} />
+          ) : null}
+        </DialogContent>
+      </Dialog>
       {serverDoc ? (
         <ConflictDialog
           open={conflictOpen}

@@ -19,18 +19,27 @@ function seedMapped() {
 }
 
 describe("MappingPage", () => {
-  it("does not flash empty mapping while loading and can add or delete rows", async () => {
+  it("does not flash empty mapping while loading and lists ontology types", async () => {
     const user = userEvent.setup()
     seedMapped()
     renderApp("/t/acme/stores/mem/mapping")
     expect(screen.queryByText("매핑이 없습니다")).not.toBeInTheDocument()
     expect(await screen.findByRole("heading", { name: "매핑 mem" })).toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText("엔티티 매핑 추가"), "Person")
-    await user.click(screen.getByRole("button", { name: "엔티티 매핑 추가" }))
-    expect(screen.getByLabelText("store_label 0")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "엔티티 매핑 추가" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "관계 매핑 추가" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Person 미매핑" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Organization 미매핑" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "WORKS_AT 미매핑" })).toBeInTheDocument()
     expect(screen.getByLabelText("store_label 0")).toHaveAttribute("id", "field-entities-0-store_label")
-    await user.click(screen.getByRole("button", { name: "엔티티 매핑 삭제 0" }))
+    await user.click(screen.getByRole("button", { name: "Organization 미매핑" }))
+    expect(screen.getByLabelText("store_label 1")).toBeInTheDocument()
     expect(screen.queryByLabelText("store_label 0")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Person 미매핑" }))
+    await user.type(screen.getByLabelText("store_label 0"), "Human")
+    expect(screen.getByRole("button", { name: "Person 매핑됨" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "엔티티 매핑 지우기 0" }))
+    expect(screen.getByLabelText("store_label 0")).toHaveValue("")
+    expect(screen.getByRole("button", { name: "Person 미매핑" })).toBeInTheDocument()
   })
 
   it("maps relationship properties and keeps snapshot warnings after save", async () => {
@@ -53,6 +62,7 @@ describe("MappingPage", () => {
     })
     renderApp("/t/acme/stores/mem/mapping")
     expect((await screen.findAllByText("snapshot_name_missing")).length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("button", { name: "WORKS_AT 매핑됨" }))
     await user.type(screen.getByLabelText("WORKS_AT role"), "role")
     await user.click(screen.getByRole("button", { name: "저장" }))
     expect(await screen.findByText(/저장했습니다/)).toBeInTheDocument()
@@ -81,8 +91,9 @@ describe("MappingPage", () => {
     expect(await screen.findByText("매핑 문서 검증")).toBeInTheDocument()
     expect(screen.getByText("저장 후 스토어 동기화")).toBeInTheDocument()
     await waitFor(() => {
-      const body = captured as { mappings: { store_id: string }[] }
+      const body = captured as { mappings: { store_id: string; mapping: { entities: { store_label: string }[] } }[] }
       expect(body.mappings.map((m) => m.store_id).sort()).toEqual(["mem", "other"])
+      expect(body.mappings.find((m) => m.store_id === "mem")?.mapping.entities.every((e) => e.store_label)).toBe(true)
     })
   })
 

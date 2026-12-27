@@ -37,8 +37,8 @@ export function EntityMappingCard({
     <div className="space-y-2 rounded-lg border p-4">
       <div className="flex items-center justify-between">
         <p className="font-medium">{name}</p>
-        <Button type="button" variant="ghost" aria-label={`엔티티 매핑 삭제 ${index}`} onClick={onRemove}>
-          삭제
+        <Button type="button" variant="ghost" aria-label={`엔티티 매핑 지우기 ${index}`} onClick={onRemove}>
+          지우기
         </Button>
       </div>
       <Input
