@@ -53,9 +53,7 @@ export function EntityEditor({
             엔티티 추가
           </Button>
         </div>
-      ) : (
-        <h2 className="text-lg font-medium">엔티티</h2>
-      )}
+      ) : null}
       {visible.map(({ entity, ei }) => {
         const referenced = relationships.some((rel) => rel.from === entity.name || rel.to === entity.name)
         return (
@@ -128,8 +126,9 @@ export function EntityEditor({
             {form.formState.errors.entities?.[ei]?.id_keys ? (
               <p className="text-sm text-destructive">{String(form.formState.errors.entities[ei]?.id_keys?.message ?? "")}</p>
             ) : null}
+            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_max-content_max-content] gap-x-2 gap-y-2">
             {entity.properties.length > 0 ? (
-              <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto_auto] items-center gap-2 text-xs text-muted-foreground">
+              <div className="col-span-4 grid grid-cols-subgrid items-center text-xs text-muted-foreground">
                 <span>이름</span>
                 <span>타입</span>
                 <span>필수</span>
@@ -141,7 +140,7 @@ export function EntityEditor({
                 key={pi}
                 role="group"
                 aria-label={`${entity.name} 속성 ${pi}`}
-                className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto_auto] items-center gap-2"
+                className="col-span-4 grid grid-cols-subgrid items-center"
               >
                 <Input
                   id={fieldId(`entities[${ei}].properties[${pi}].name`)}
@@ -172,17 +171,14 @@ export function EntityEditor({
                     </option>
                   ))}
                 </select>
-                <label className="flex items-center gap-1 text-sm">
-                  <Checkbox
-                    checked={prop.required}
-                    disabled={entity.id_keys.includes(prop.name)}
-                    onCheckedChange={(required) =>
-                      form.setValue(`entities.${ei}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
-                    }
-                    aria-label={`${entity.name} 속성 ${pi} required`}
-                  />
-                  required
-                </label>
+                <Checkbox
+                  checked={prop.required}
+                  disabled={entity.id_keys.includes(prop.name)}
+                  onCheckedChange={(required) =>
+                    form.setValue(`entities.${ei}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
+                  }
+                  aria-label={`${entity.name} 속성 ${pi} required`}
+                />
                 <Button
                   type="button"
                   variant="ghost"
@@ -196,10 +192,11 @@ export function EntityEditor({
                     )
                   }
                 >
-                  속성 삭제
+                  삭제
                 </Button>
               </div>
             ))}
+            </div>
             <Button
               type="button"
               variant="outline"

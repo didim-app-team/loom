@@ -68,7 +68,7 @@ frontend/
 |------|------|-----------|
 | `/` | 테넌트 목록·생성 | 검색, 생성, 삭제 확인 |
 | `/t/:tenantId` | 테넌트 홈 | 버전, 스토어 수, 이름 변경, `/validate` 실행, 테넌트 삭제 |
-| `/t/:tenantId/ontology` | 온톨로지 편집 | 그래프가 메인. 노드·관계 선택 시 인스펙터, YAML import/export, 초안 검증, 저장. 목록은 보조 |
+| `/t/:tenantId/ontology` | 온톨로지 편집 | 그래프가 메인. 노드·관계 선택 시 상세 Dialog, YAML import/export, 초안 검증, 저장. 목록은 보조 |
 | `/t/:tenantId/stores` | 스토어 목록 | `kind=memory` 등록, 핀 배지, 삭제 |
 | `/t/:tenantId/stores/:storeId` | 스토어 | introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
 | `/t/:tenantId/stores/:storeId/mapping` | 매핑 | 엔티티 `store_label`+`property_map`, 관계 `store_type`+`property_map` |
@@ -82,9 +82,9 @@ frontend/
 온톨로지:
 
 - 화면을 열면 그래프 캔버스가 메인이다. 엔티티는 노드, 관계는 끝점 화살표가 있는 방향 엣지다
-- 노드·관계 클릭은 선택하고 인스펙터에 상세를 연다. 더블클릭은 인스펙터 이름 필드로 포커스한다. 인스펙터는 이름·값이 잘리지 않을 너비를 둔다
-- 엔티티 추가는 탭 줄 오른쪽, 또는 빈 캔버스 버튼·더블클릭. 관계는 노드 핸들을 다른 노드로 끌어 `from`/`to`를 정하고 인스펙터에서 이름·속성을 편집한다
-- 인스펙터 속성 행은 이름·타입·required·삭제를 한 줄에 둔다. 관계는 `from` → `to`로 보여 준다
+- 노드·관계 클릭은 선택하고 상세를 Dialog 팝업으로 연다. 그래프 아래·옆 인스펙터는 두지 않는다. 팝업 제목은 `엔티티` 또는 `관계`이고, 객체 이름은 아래 이름 필드에만 둔다. 닫기·Esc·바깥 클릭은 팝업을 닫고 선택을 해제한다. 더블클릭은 팝업 이름 필드로 포커스한다. 팝업은 이름·값이 잘리지 않을 너비를 두고, 내용이 길면 안에서 스크롤한다
+- 엔티티 추가는 탭 줄 오른쪽, 또는 빈 캔버스 버튼·더블클릭. 관계는 노드 핸들을 다른 노드로 끌어 `from`/`to`를 정하고 팝업에서 이름·속성을 편집한다
+- 팝업 속성 행은 엔티티·관계 모두 이름·타입·필수 체크·삭제를 한 줄에 둔다. 헤더 `이름` `타입` `필수`는 아래 필드 열에 맞추고, 체크 옆에 `required`를 반복하지 않는다. 속성 삭제 버튼은 `삭제`다. 관계는 `from` → `to`로 보여 준다
 - 엔티티 이름을 바꾸면 그 이름을 쓰던 관계 `from`/`to`도 같이 바꾼다
 - 키보드·목록 편집용 `목록` 보기와 `YAML`을 보조로 둔다. 노드 위치는 저장하지 않는다
 - 불러온 문서의 `ontology_version`을 보여 준다. `+patch`/`+minor`/`+major`로 올린다
@@ -95,7 +95,7 @@ frontend/
 - `초안 검증`은 `POST /validate` `{ ontology }`다. `/validate`는 `version_not_bumped`를 보지 않고, coverage는 현재 스토어 핀과 비교한다. 문서 오류와 `coverage_miss`/`ontology_version_mismatch` 안내는 나눠 보여 준다
 - YAML 가져오기는 확인 후 `PUT .../ontology.yaml`. `/validate`에 YAML 파서를 두지 않는다
 - `Cmd/Ctrl+S`로 저장한다
-- `issues[].path`를 누르면 해당 엔티티·관계를 선택하고 인스펙터 필드로 포커스한다
+- `issues[].path`를 누르면 해당 엔티티·관계를 선택하고 팝업 필드로 포커스한다
 
 매핑:
 
@@ -164,4 +164,4 @@ dirty는 저장 전 이탈 경고(`useBlocker`, `beforeunload`)에만 쓴다. �
 
 ## 접근성
 
-shadcn 기본 포커스·라벨을 유지한다. 아이콘만 있는 버튼에는 `aria-label`을 둔다. 삭제 Dialog는 포커스를 가둔다. 검증 실패 필드는 `aria-invalid`와 `aria-describedby`로 오류 문구를 연결한다. `issues[].path` 목록을 누르면 해당 필드로 포커스를 옮긴다. 그래프만으로 편집이 어려운 경우를 위해 목록 보기를 유지한다.
+shadcn 기본 포커스·라벨을 유지한다. 아이콘만 있는 버튼에는 `aria-label`을 둔다. 삭제 Dialog와 그래프 상세 Dialog는 포커스를 가둔다. 검증 실패 필드는 `aria-invalid`와 `aria-describedby`로 오류 문구를 연결한다. `issues[].path` 목록을 누르면 해당 필드로 포커스를 옮긴다. 그래프만으로 편집이 어려운 경우를 위해 목록 보기를 유지한다.

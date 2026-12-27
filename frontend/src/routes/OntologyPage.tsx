@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 const OntologyGraphCanvas = lazy(() =>
   import("@/components/ontology/OntologyGraphCanvas").then((m) => ({ default: m.OntologyGraphCanvas })),
@@ -66,9 +67,7 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
   })
   const values = useWatch({ control: form.control }) as Ontology
   const [tab, setTab] = useState("graph")
-  const [selection, setSelection] = useState<{ kind: "entity" | "relationship"; index: number } | null>(
-    initial.entities.length > 0 ? { kind: "entity", index: 0 } : null,
-  )
+  const [selection, setSelection] = useState<{ kind: "entity" | "relationship"; index: number } | null>(null)
   const [issues, setIssues] = useState<Issue[]>([])
   const [draftIssues, setDraftIssues] = useState<Issue[]>([])
   const [yaml, setYaml] = useState("")
@@ -306,34 +305,35 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
           ) : null}
         </div>
         <TabsContent value="graph">
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
-            <Suspense fallback={<p>그래프를 불러오는 중…</p>}>
-              <OntologyGraphCanvas
-                ontology={values}
-                onSelectEntity={(index) => setSelection({ kind: "entity", index })}
-                onSelectRelationship={(index) => setSelection({ kind: "relationship", index })}
-                onEditEntity={(index) => {
-                  setSelection({ kind: "entity", index })
-                  window.setTimeout(() => focusIssuePath(`entities[${index}].name`), 100)
-                }}
-                onEditRelationship={(index) => {
-                  setSelection({ kind: "relationship", index })
-                  window.setTimeout(() => focusIssuePath(`relationships[${index}].name`), 100)
-                }}
-                onAddEntity={addEntity}
-                onConnect={connectEntities}
-              />
-            </Suspense>
-            <aside className="min-w-0 rounded-lg border p-4">
+          <Suspense fallback={<p>그래프를 불러오는 중…</p>}>
+            <OntologyGraphCanvas
+              ontology={values}
+              onSelectEntity={(index) => setSelection({ kind: "entity", index })}
+              onSelectRelationship={(index) => setSelection({ kind: "relationship", index })}
+              onEditEntity={(index) => {
+                setSelection({ kind: "entity", index })
+                window.setTimeout(() => focusIssuePath(`entities[${index}].name`), 100)
+              }}
+              onEditRelationship={(index) => {
+                setSelection({ kind: "relationship", index })
+                window.setTimeout(() => focusIssuePath(`relationships[${index}].name`), 100)
+              }}
+              onAddEntity={addEntity}
+              onConnect={connectEntities}
+            />
+          </Suspense>
+          <Dialog open={tab === "graph" && selected !== null} onOpenChange={(open) => !open && setSelection(null)}>
+            <DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>{selected?.kind === "relationship" ? "관계" : "엔티티"}</DialogTitle>
+              </DialogHeader>
               {selected?.kind === "entity" ? (
                 <EntityEditor form={form} issues={issues} entityIndex={selected.index} />
               ) : selected?.kind === "relationship" ? (
                 <RelationshipEditor form={form} issues={issues} relationshipIndex={selected.index} />
-              ) : (
-                <p className="text-sm text-muted-foreground">노드나 관계를 선택하세요</p>
-              )}
-            </aside>
-          </div>
+              ) : null}
+            </DialogContent>
+          </Dialog>
         </TabsContent>
         <TabsContent value="list">
           <div className="space-y-6">

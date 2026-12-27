@@ -53,9 +53,7 @@ export function RelationshipEditor({
             관계 추가
           </Button>
         </div>
-      ) : (
-        <h2 className="text-lg font-medium">관계</h2>
-      )}
+      ) : null}
       {visible.map(({ rel, ri }) => (
         <div key={ri} className="space-y-2 rounded-lg border p-4">
           <div className="flex items-center gap-2">
@@ -113,12 +111,21 @@ export function RelationshipEditor({
               ))}
             </select>
           </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_max-content_max-content] gap-x-2 gap-y-2">
+          {rel.properties.length > 0 ? (
+            <div className="col-span-4 grid grid-cols-subgrid items-center text-xs text-muted-foreground">
+              <span>이름</span>
+              <span>타입</span>
+              <span>필수</span>
+              <span className="sr-only">삭제</span>
+            </div>
+          ) : null}
           {rel.properties.map((prop, pi) => (
             <div
               key={pi}
               role="group"
               aria-label={`관계 ${ri} 속성 ${pi}`}
-              className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto_auto] items-center gap-2"
+              className="col-span-4 grid grid-cols-subgrid items-center"
             >
               <Input
                 id={fieldId(`relationships[${ri}].properties[${pi}].name`)}
@@ -149,16 +156,13 @@ export function RelationshipEditor({
                   </option>
                 ))}
               </select>
-              <label className="flex items-center gap-1 text-sm">
-                <Checkbox
-                  checked={prop.required}
-                  onCheckedChange={(required) =>
-                    form.setValue(`relationships.${ri}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
-                  }
-                  aria-label={`관계 ${ri} 속성 ${pi} required`}
-                />
-                required
-              </label>
+              <Checkbox
+                checked={prop.required}
+                onCheckedChange={(required) =>
+                  form.setValue(`relationships.${ri}.properties.${pi}.required`, Boolean(required), { shouldDirty: true })
+                }
+                aria-label={`관계 ${ri} 속성 ${pi} required`}
+              />
               <Button
                 type="button"
                 variant="ghost"
@@ -172,10 +176,11 @@ export function RelationshipEditor({
                   )
                 }
               >
-                속성 삭제
+                삭제
               </Button>
             </div>
           ))}
+          </div>
           <Button
             type="button"
             variant="outline"
