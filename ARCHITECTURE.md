@@ -57,7 +57,7 @@ flowchart TB
 
 ## 3. 폴더 구조
 
-현재(문서만):
+현재. 별도 `mcp/` 폴더는 두지 않는다.
 
 ```
 loom/
@@ -65,30 +65,17 @@ loom/
   ARCHITECTURE.md
   README.md
   ROADMAP.md
-  backend/DESIGN.md
+  backend/
+    DESIGN.md
+    Cargo.toml
+    src/                 api, domain, persist
+    migrations/sqlite/
+    tests/
   frontend/DESIGN.md
   skills/DESIGN.md
 ```
 
-구현 후 예정. 별도 `mcp/` 폴더는 두지 않는다.
-
-```
-loom/
-  backend/
-    DESIGN.md
-    Cargo.toml
-    src/                 api, mcp, domain, persist, query, graph
-    migrations/sqlite/
-  frontend/
-    DESIGN.md
-    package.json
-    src/                 routes, components, api
-  skills/
-    DESIGN.md
-    ontology-extract/
-      SKILL.md
-      scripts/
-```
+예정 코드: `backend/src/{mcp,query,graph,events}`, `frontend/` SPA, `skills/ontology-extract/`.
 
 ## 4. 메타데이터 형태
 

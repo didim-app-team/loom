@@ -2,7 +2,15 @@
 
 백엔드 **내부** 설계. 컴포넌트 간 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md).
 
-코드가 들어오기 전이므로 `## Commands`는 두지 않는다.
+## Commands
+
+```bash
+cd backend
+cargo test
+cargo run
+```
+
+기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`)로 바꾼다.
 
 ## 역할
 

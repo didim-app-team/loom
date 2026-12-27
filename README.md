@@ -23,4 +23,4 @@
 
 ## Quickstart
 
-구현은 [ROADMAP.md](ROADMAP.md) 마일스톤 순서로 진행한다. 로컬 실행 방법은 코드가 들어온 컴포넌트의 `DESIGN.md` `## Commands`를 본다.
+백엔드 실행·테스트는 [backend/DESIGN.md](backend/DESIGN.md) `## Commands`를 본다. 나머지 컴포넌트는 [ROADMAP.md](ROADMAP.md) 순서로 들어온다.

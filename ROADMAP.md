@@ -45,10 +45,10 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M1 — 하향 온톨로지와 메타데이터
 
-- [ ] SQLite 스키마·마이그레이션, 저장소 trait, SQLite 구현
-- [ ] 온톨로지 검증·버전 bump, HTTP GET/PUT/DELETE, YAML import/export, If-Match
-- [ ] `/validate` dry-run, issues 오류 포맷
-- [ ] PG 구현은 하지 않음. trait만 유지
+- [x] SQLite 스키마·마이그레이션, 저장소 trait, SQLite 구현
+- [x] 온톨로지 검증·버전 bump, HTTP GET/PUT/DELETE, YAML import/export, If-Match
+- [x] `/validate` dry-run, issues 오류 포맷
+- [x] PG 구현은 하지 않음. trait만 유지
 
 ## M2 — SPA 온톨로지 편집
 
