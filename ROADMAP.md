@@ -52,6 +52,10 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-18 | 구 모델 `backend: both` / “테넌트당 백엔드 1·교차 다홉 초기 제외” = **won't-do** → M5–M8 멀티 스토어로 대체 | ROADMAP M5–M8 |
 | 2026-12-18 | MCP 페더레이션 세부: 조인·시드 = `id_keys` 속성 맵(`search_entities.keys`; `id` 문자열 파싱 조인 금지) · 중간행 상한 초과 = `intermediate_limit_exceeded`(부분 결과 없음) · 예약 params(`store_id`/`bindings`/`tenant_id`) = `reserved_param` · filters+query → query 드롭, `eq` 외 = `unsupported_filter_operator` · OPTIONAL = left bind join · descriptors에 `id_keys`/properties/관계 endpoint 포함 | mcp/DESIGN §6–§9 · pipeline/DESIGN MCP 소비 계약 |
 | 2026-12-18 | MCP Cypher: **① loom Core IR** (MATCH/WHERE/WITH/RETURN 중심 + 명시적 reject)로 분할·병합·unparse 계약 먼저; ANTLR/Scala front-end 비기본. **②** DART·테넌트 쿼리셋에서 미지원 비율↑ 또는 파서 지연 병목 시 Rust 파서+PyO3. **③** MCP 전체 Rust는 M8 이후 안정화 단계에서만 검토 | mcp/DESIGN §2.1 · M8 |
+| 2026-12-27 | **그래프 조회 엔진을 자체 Overgraph로 교체.** 1단계 PuppyGraph 대체(정형 PG 가상 그래프). 2단계 HydraDB까지 같은 엔진으로 대체. Overgraph는 내부 개발물이라 Cypher·인덱서·배포를 loom 계약에 맞게 고친다. ARCHITECTURE §1.4·§1.9의 `hydra`\|`puppy` 제품 고정은 컷오버 때 바꾼다. Hydra 대체 시 Active 정본을 PG 테이블로 둘지 Overgraph에 쓰기 경로를 둘지는 2단계 착수 때 정한다 | 사용자 목표 · ../overgraph |
+| 2026-12-27 | **DART 적재 정본 = `loom` NS `puppy-postgres` schema `dart`.** HydraDB·PuppyGraph 배포를 제거한다. Stage1 Argo는 OpenDART API·일괄파일을 유형별 테이블로만 넣는다. 공시 ZIP은 파일로 두고 1차 적재에서 파싱하지 않는다. 그래프 오버레이(Overgraph)는 PG 테이블이 쌓인 뒤 | 사용자 · OpenDART 정형 API 우선 |
+| 2026-12-27 | **공시 원문은 `document.xml` ZIP을 파싱해 PG에 넣는다.** Argo는 `list.json` → ZIP 수신 → 섹션·매핑 행 적재. DS002 회사별 API 스텝(`reports`)은 일일 DAG에서 뺀다. `corpCode`·재무 일괄 ZIP은 유지 | 사용자 |
+| 2026-12-27 | **공시 ZIP은 표를 트리플로 바꾸지 않고 `filing_table`·`filing_cell`에 원문 격자로 저장한다.** dart-insight·kstock-for-llm과 같이 섹션/표/셀을 보존하고, 온톨로지 투영은 이후 조회로 미룬다 | 사용자 · dart-insight |
 | 2026-12-18 | Core IR visitor: `LIMIT`>`MAX_LIMIT` → **캡**(reject 아님); bare `*` → `*1..MAX_DEPTH`; 쓰기/CALL은 parse `unsupported_cypher`; As-Is `cypher.py` 위임은 engine 착수 시 | mcp/DESIGN §5 · §14.1 |
 
 순서(구현): **M0a → M0 → M1 → M2∥M3 → M4 → M5 → M6 → M7 → M8**.
@@ -229,6 +233,32 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 
 ---
 
+## M9 — DART를 puppy-postgres에 적재 (그래프 DB 제거)
+
+HydraDB·PuppyGraph를 내리고, OpenDART 정형을 `puppy-postgres` schema `dart`에만 넣는다. 조회 엔진은 M10.
+
+- [x] ARCHITECTURE·Argo·배포를 PG 적재 경로로 맞춘다
+- [x] `list.json` → `dart.filings`, 정기보고 DS002(`exctvSttus`·`hyslrSttus`·감사의견·타법인출자) → 유형 테이블
+- [x] `document.xml` ZIP 수신·파싱 → `dart.filing_document` · `filing_section` · `filing_table` · `filing_cell`
+- [x] Argo `loom-puppy-stage1`에서 Hydra MERGE·PuppyGraph schema 배포를 빼고 PG 스텝만 돌린다
+- [x] Argo DAG를 `filings` → `documents` → `parse-filings`로 바꾸고 `reports`를 뺀다
+- [x] `deploy/k8s/base`에서 hydradb·puppygraph를 제거하고 puppy-postgres만 남긴다
+- [x] 클러스터에서 Hydra·Puppy 일일 워크플로를 정리하고 graph DB 파드를 삭제한다
+
+## M10 — Overgraph 조회 (PG 적재 이후)
+
+M9 테이블 위에서 Overgraph가 읽기 전용 가상 그래프를 제공한다. Hydra 문서 추출 그래프를 PG로 옮길지, Overgraph에 쓰기 경로를 둘지는 착수 때 정한다.
+
+- [x] Overgraph indexer CLI가 Postgres 타깃을 연다 (`--target-postgres` 또는 `--config`)
+- [x] dart `organization_v`·`person_v`·`officer_of_v` 매핑 + CSC 세대 빌드 (키 중복·고아 0)
+- [x] Bolt 1-hop: 아이지넷 `01728167` `OFFICER_OF`가 SQL과 같이 대표이사 2행
+- [ ] Overgraph Cypher를 MCP Core IR 쪽으로 확장: 노드 단독 MATCH, bind, 관계 속성, `OPTIONAL MATCH`/`WITH`
+- [ ] compiler가 dart catalog → Overgraph 매핑 산출, Stage1이 indexer
+- [ ] MCP 클라이언트를 Overgraph 질의 표면으로 교체
+- [ ] Overgraph가 `dart.filing_*` 원문 테이블을 읽게 매핑
+
+---
+
 ## 미결정
 
 평문 목록(sync 티켓 대상 아님). 확정 시 결정 로그 또는 해당 `##` 체크리스트로 옮긴다.
@@ -245,6 +275,7 @@ Hydra: 추출·ER 밴드·reason별 pending·Active MERGE·Postgres 인덱스 �
 - ② 전환의 수치 임계(미지원 % · p95 파서 ms) — 쿼리셋 확보 후 결정 로그로 옮김
 - ~~문서 매핑의 모양과 compiler 산출물~~ → 결정 로그 (2026-12-20)
 - **추출 근거 필드**(`evidence_quote`·`chunk_id`)를 추출 payload에 넣을지 — 인용 게이트의 전제 ([ARCHITECTURE.md](ARCHITECTURE.md) §5.3)
+- 문서 추출 그래프(구 Hydra Active)를 PG 테이블로 이관할지, M10에서 ZIP/API 재수집할지 (M10 착수 조건)
 
 ---
 

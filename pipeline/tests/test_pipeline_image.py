@@ -53,7 +53,7 @@ def test_workflow_pushes_pipeline_image_on_main() -> None:
 
 def test_argo_templates_reference_same_image() -> None:
     argo_dir = ROOT / "deploy" / "k8s" / "argo"
-    for name in ("workflow-template-hydra.yaml", "workflow-template-puppy.yaml"):
+    for name in ("workflow-template-puppy.yaml",):
         wt = yaml.safe_load((argo_dir / name).read_text(encoding="utf-8"))
         images = {t["container"]["image"] for t in wt["spec"]["templates"] if "container" in t}
         assert images == {PIPELINE_IMAGE}, name

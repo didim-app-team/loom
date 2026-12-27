@@ -22,7 +22,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `tenants/<id>/ontology.yaml` | 테넌트 Canonical 온톨로지 **SSOT** (`ontology_version` 정본) | `tenants/` |
 | `tenants/<id>/stores/<store_id>/catalog.yaml` | 스토어 백엔드·hosts·원천·mappings (논리 온톨로지 아님) | `tenants/` |
 | `deploy/SETUP.md` | 배포·로컬 클러스터 런북 (OrbStack M0a) | `deploy/` |
-| `deploy/k8s/base/` | M0a Kustomize 베이스 (Hydra/Puppy/puppy-PG) | `deploy/k8s/base/` |
+| `deploy/k8s/base/` | Kustomize 베이스 (`puppy-postgres`) | `deploy/k8s/base/` |
 | `deploy/k8s/argo/` | Stage1 Argo Workflows (controller values·WorkflowTemplate·CronWorkflow; Server/UI off) | `deploy/k8s/argo/` |
 | `.factory/` | 공장 CD·품질 게이트 (`cd.yaml`, `quality.yaml`) | 루트 |
 | `pipeline/Dockerfile` · `.dockerignore` | Argo stage1 이미지 `loom-pipeline` (빌드 컨텍스트 = 루트) | `pipeline/`, 루트 |
@@ -50,4 +50,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
  
 ## 3. Status
  
-**M0a–M8** 체크리스트 완료 — 멀티 스토어 테넌트(`tenants/<id>/ontology.yaml` SSOT + `stores/`) 컴파일러·Stage1 파이프라인·MCP 페더레이션 엔진 및 `dart`(`0.4.1`, `hydra`+`puppy`+`loom` PG) 실데이터 적재·ER 모델 보조·교차 스토어 조회·Argo/PVC 운영화 완료 ([ROADMAP.md](ROADMAP.md)).
+**M0a–M8** 완료. **M9 진행 중** — DART 적재 정본을 `puppy-postgres` schema `dart`로 두고 HydraDB·PuppyGraph를 제거한다. 그래프 조회(Overgraph)는 M10 ([ROADMAP.md](ROADMAP.md)).

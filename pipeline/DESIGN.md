@@ -267,7 +267,10 @@ CREATE TABLE loom.er_pending (
 | `fetch_source` | `sources.yaml` 원천 수집 → `ingest.jsonl` (`source_id`·`text`·`fields`). `type: opendart`는 `pipeline.opendart.fetch`. 당일 `list`·`document.xml`은 계획만 — [today-filings.md](../tenants/dart/stores/puppy/docs/today-filings.md). 키는 `secret_ref` env만 |
 | `opendart.fetch` | Open DART `company`·`exctvSttus` → ingest 문서 |
 | `opendart.doc_mapping` | 문서 원문 → `mappings.documents`(ARCHITECTURE §3) 행. XML은 `parse_filing`(ElementTree), XML 파싱에 실패한 거래소 HTML(xforms)은 `parse_html_filing`(stdlib `html.parser`로 `TABLE/TR/TD` 트리만 재구성, 키 = `<title>` 서식명, 정정 표 제외) |
-| `opendart.pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. PuppyGraph 원천. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart/stores/puppy/docs/corp-master.md)). `--corp-profile`은 `company.json` → `dart.corp_profile`, 하루 상한·이어받기 ([corp-profile.md](../tenants/dart/stores/puppy/docs/corp-profile.md)) |
+| `opendart.pg` | Open DART 정형 → `puppy-postgres` schema `dart` upsert. Hydra `loom` 아님. `--corp-master`는 `corpCode.xml` ZIP → `dart.corp_master` ([corp-master.md](../tenants/dart/stores/puppy/docs/corp-master.md)). `--corp-profile`은 `company.json` → `dart.corp_profile`, 하루 상한·이어받기 ([corp-profile.md](../tenants/dart/stores/puppy/docs/corp-profile.md)) |
+| `opendart.filings` | `list.json` → `dart.filings` (`rcept_no`) ([filings.md](../tenants/dart/stores/puppy/docs/filings.md)) |
+| `opendart.filing_docs` | `document.xml` ZIP 수신(`--download`)·파싱(`--parse`) → `dart.filing_zip` · `filing_document` · `filing_section` · `filing_table` · `filing_cell` ([zip-filings.md](../tenants/dart/stores/puppy/docs/zip-filings.md)) |
+| `opendart.reports` | 정기보고 DS002. 일일 Argo에는 없음 ([reports.md](../tenants/dart/stores/puppy/docs/reports.md)) |
 | `opendart.stake` | 지분공시 `majorstock`·`elestock` → `dart.major_stock`·`dart.exec_stock`. 상장사 회사 1회 호출, 진행표 `dart.stake_fetch`로 이어받기, 응답 JSON dump 재사용 ([stake-filings.md](../tenants/dart/stores/puppy/docs/stake-filings.md)) |
 | `opendart.fnltt` | 재무정보 일괄다운로드 ZIP/TXT → `dart.fs_bs`·`fs_is`·`fs_cf`·`fs_sce`. 슬라이스 교체 `COPY`, 생성일자 같으면 건너뜀. 끝에 비상장 `corp_code`를 확장 계정 접두어 `entity{corp_code}_`와 수동 alias 표(`fnltt-corp-alias.csv`)로 채움. 1차 `--apply-kubectl`만 ([fnltt-bulk.md](../tenants/dart/stores/puppy/docs/fnltt-bulk.md)) |
 | `ingest` | `source_id`·`text`·결정적 `fields` → `IngestDocument` |
@@ -337,11 +340,9 @@ CREATE TABLE loom.er_pending (
 ### Argo Workflows (`pipeline.argo` · `deploy/k8s/argo`)
 
 - Controller: Helm `argo/argo-workflows` + `values-controller.yaml` — **Server/UI 비활성** (`server.enabled=false`). 관측은 `kubectl` / `argo` CLI.
-- Templates: `loom-hydra-stage1` (fetch-source → pre-er → embed-index → er-classify → active-merge), `loom-puppy-stage1` (corp-master → fnltt → stake → corp-profile → graph-views → load-source → deploy-schema). OpenDART 스텝은 직렬이고 corp-profile은 `--workers 1` — 동시 호출이 몰리면 OpenDART가 egress IP를 끊는다(2026-12-23). OpenDART HTTP(`UrllibJsonGetter`·`FnlttSession`)는 끊김·타임아웃·5xx·429를 5·10·20·40s backoff로 재시도한다.
-- Hydra `fetch-source`: `python -m pipeline.fetch_source` → PVC `loom-stage1-work` `/work/ingest.jsonl` + `/work/source_version`. 이후 스텝은 fetch가 쓴 `source_version`을 쓴다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. Puppy에는 Hydra fetch-source 없음. Puppy DAG는 `opendart.pg`(`--corp-master`·`--corp-profile`)·`opendart.stake`·`opendart.fnltt`·`opendart.graph_views`(`--apply`, Secret `loom-puppy-pg`/`dsn` → `PUPPY_PG_DSN`) 실행 후 `puppy_path`로 스키마를 배포한다(`deploy-schema` env `PUPPYGRAPH_URL=http://puppygraph.loom.svc.cluster.local:8081/schema`; 기본값 `127.0.0.1`은 클러스터에서 실패).
-- `pre-er`: `python -m pipeline.hydra_path --ingest /work/ingest.jsonl`.
-- `active-merge`: `python -m pipeline.hydra_load --ingest /work/ingest.jsonl` (pre-ER를 다시 계산하므로 `pre-er` 결과 파일에 의존하지 않음). 토큰은 Secret `hydradb-auth`/`auth-token` → env `HYDRA_AUTH_TOKEN`, 대상은 `HYDRA_URL`(기본 `http://hydradb:8443`). `embed-index`·`er-classify`는 아직 실행 진입점이 없는 자리표시자.
-- Cron: Hydra `0 2 * * *` UTC, Puppy `0 1 * * *` UTC → template ref; `run_id={{workflow.name}}` (idempotent MERGE 상관).
+- Templates: `loom-puppy-stage1` (corp-master → fnltt-bulk → stake-filings → corp-profile → filings → documents → parse-filings). Hydra MERGE·PuppyGraph schema 배포·DS002 `reports` 스텝은 없다. OpenDART 스텝은 직렬이고 corp-profile은 `--workers 1` — 동시 호출이 몰리면 OpenDART가 egress IP를 끊는다(2026-12-23). OpenDART HTTP(`UrllibJsonGetter`·`FnlttSession`)는 끊김·타임아웃·5xx·429를 5·10·20·40s backoff로 재시도한다.
+- Puppy DAG는 `opendart.pg`(`--corp-master`·`--corp-profile`)·`opendart.stake`·`opendart.fnltt`·`opendart.filings`·`opendart.filing_docs`(`--download`/`--parse`)를 `--apply`로 실행한다. Open DART 키는 Secret `loom-opendart` / `crtfc_key` → env `DART_CRTFC_KEY`. PG 비밀번호는 Secret `puppy-postgres`/`POSTGRES_PASSWORD` → `PUPPY_PG_PASSWORD`.
+- Cron: Puppy `0 2 * * *` UTC → template ref; `run_id={{workflow.name}}`. Hydra Cron/Template은 배포하지 않는다.
 - 파라미터: `run_id`·`tenant_id`·**`store_id`**·`ontology_version`(테넌트 `ontology.yaml` SSOT 동적 반영, `dart`=`0.4.1`)·`source_version`·`backend`. catalog/sources 기본 경로 = `tenants/<tenant_id>/stores/<store_id>/` (`pipeline.paths.tenant_store_path`). Hydra 기본 `store_id=hydra`, Puppy 기본 `store_id=puppy`.
 - Hydra 기본 store `hydra` (테넌트 `dart`) (`tenants/dart/stores/hydra/catalog.yaml`). Puppy 기본 store `puppy` (테넌트 `dart`). M4 파일럿 배치는 `tenants/demo/stores/hydra/catalog.yaml`.
 - SA: `loom-pipeline` (`serviceaccount-pipeline.yaml`). Oneshot: `pipeline.batch.build_oneshot_workflow`.
@@ -411,6 +412,10 @@ HYDRA_AUTH_TOKEN=... LOOM_PG_DSN=... .venv/bin/python -m pipeline.er_assist --lo
 .venv/bin/python -m pipeline.opendart.fnltt --views-only --apply-kubectl
 # Puppy DART 지분공시 (majorstock·elestock, 하루 상한·여러 날)
 .venv/bin/python -m pipeline.opendart.stake --apply-kubectl
-# 임원·지분·공시 그래프 view (corp_profile·exec_stock·major_stock 위, 갱신 불필요)
-.venv/bin/python -m pipeline.opendart.graph_views --apply-kubectl
+# 공시 목록 list.json → dart.filings
+.venv/bin/python -m pipeline.opendart.filings --apply-kubectl
+# 공시 ZIP 수신
+.venv/bin/python -m pipeline.opendart.filing_docs --download --apply-kubectl
+# 공시 ZIP 파싱 → dart.filing_document · filing_section · filing_table · filing_cell
+.venv/bin/python -m pipeline.opendart.filing_docs --parse --apply-kubectl
 ```

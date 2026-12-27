@@ -19,16 +19,12 @@ Pipeline: [pipeline/DESIGN.md](../../../../pipeline/DESIGN.md). 계약: [ARCHITE
 ## 데이터 흐름
 
 ```
-Open DART 정형 API
+Open DART API · 일괄 ZIP/TXT
   → Pipeline upsert
   → puppy-postgres schema dart
-  → catalog.yaml mappings
-  → compiler puppy_schema.json
-  → PuppyGraph schema 배포
-  → exact / run_cypher
 ```
 
-재무제표 일괄 ZIP/TXT도 같은 schema `dart` 테이블로 넣는다. Hydra `stores/hydra` fetch-source는 `ingest.jsonl`을 만든다. 이 스토어 산출은 ingest가 아니라 SQL 테이블이다.
+공시 ZIP/`document.xml`은 원문 파일로 두고 1차 적재에서 파싱하지 않는다. 이 스토어 산출은 ingest가 아니라 SQL 테이블이다.
 
 ## 테이블
 
@@ -45,10 +41,21 @@ Open DART 정형 API
 | `dart.major_stock` | 대량보유 상황보고 (그래프 타입 아님) | `rcept_no` · `corp_code` · `repror` |
 | `dart.exec_stock` | 임원·주요주주 소유보고 (그래프 타입 아님) | 위와 같음 |
 | `dart.stake_fetch` | 지분공시 호출 진행표 | `corp_code` · `api` |
+| `dart.filings` | 공시 목록 `list.json` | `rcept_no` |
+| `dart.filing_zip` | 공시 원문 ZIP 메타 | `rcept_no` |
+| `dart.filing_document` | ZIP 파싱 본문·서식 | `rcept_no` |
+| `dart.filing_section` | 원문 섹션 텍스트 | `rcept_no` · `section_no` |
+| `dart.filing_table` | 원문 TABLE | `rcept_no` · `table_no` |
+| `dart.filing_cell` | 표 셀 원문 (`acode`·span) | `rcept_no` · `table_no` · `row_no` · `col_no` |
+| `dart.exctv` | 임원 현황 `exctvSttus` | `rcept_no` · `corp_code` · `nm` · `ofcps` |
+| `dart.major_holder` | 최대주주 현황 `hyslrSttus` | `rcept_no` · `corp_code` · `nm` · `stock_knd` |
+| `dart.audit_opinion` | 감사인·감사의견 | `rcept_no` · `corp_code` · `bsns_year` |
+| `dart.other_corp_invest` | 타법인 출자 현황 | `rcept_no` · `corp_code` · `inv_prm` |
+| `dart.report_fetch` | 정기보고 호출 진행표 | `corp_code` · `api` · `bsns_year` · `reprt_code` |
 | `dart.organizations` · `persons` · `officer_of` | 샘플 로더 산출 (그래프 매핑 아님) | `ext_id` = `corp_code` / `{corp_code}:{nm}:{birth_ym}` |
 | `dart.organization_v` · `person_v` · `officer_of_v` · `filing_v` · `holds_stake_v` · `person_holds_stake_v` · `stake_event_v` · `org_participates_v` · `person_participates_v` | `Organization` · `Person` · `OFFICER_OF` · `Filing`+`FILED_BY` · `HOLDS_STAKE` · `PERSON_HOLDS_STAKE` · `CorporateEvent`+`DISCLOSES` · `*_PARTICIPATES_IN` ([docs/graph-views.md](docs/graph-views.md)) | `Person.ext_id` = `{corp_code}:{공백 제거 이름}:` · Filing = `rcept_no` · 이벤트 = `지분변동\|rcept_no` |
 
-공시 원문 ZIP/`document.xml`은 이 schema에 넣지 않는다. 원문은 Hydra `stores/hydra` ingest — [docs/today-filings.md](docs/today-filings.md).
+공시 원문 ZIP은 파싱해 `dart.filing_*`에 넣는다 — [docs/zip-filings.md](docs/zip-filings.md). 목록은 [docs/filings.md](docs/filings.md).
 
 ## Commands (문서 예시)
 
@@ -74,5 +81,9 @@ Open DART 정형 API
 
 .venv/bin/python -m pipeline.opendart.stake --apply-kubectl
 
-.venv/bin/python -m pipeline.puppy_path --tenant-id dart
+.venv/bin/python -m pipeline.opendart.filings --apply-kubectl
+
+.venv/bin/python -m pipeline.opendart.filing_docs --download --apply-kubectl
+
+.venv/bin/python -m pipeline.opendart.filing_docs --parse --apply-kubectl
 ```

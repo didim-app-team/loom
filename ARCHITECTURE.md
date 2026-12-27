@@ -5,18 +5,18 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 ## 1. 계약사항
 
 1. **온톨로지가 중심이다.** 적재(Stage1)와 에이전트 사용(Stage2)은 동일 테넌트 Canonical Ontology에 정렬된다.
-2. **Canonical Ontology의 정본은 `tenants/<tenant_id>/ontology.yaml`이다 (SSOT).** 논리 모델만 담는다(`name`, `id_keys`, `properties`, `extract_hints`, `search_hints`). 루트에 별도 `ontology/` 패키지·전역 YAML 정본을 두지 않는다. HydraDB·PuppyGraph·DB·UI도 정본이 아니다. 관리 UI/API를 두더라도 export/sync 대상은 테넌트 YAML이어야 한다.
+2. **Canonical Ontology의 정본은 `tenants/<tenant_id>/ontology.yaml`이다 (SSOT).** 논리 모델만 담는다(`name`, `id_keys`, `properties`, `extract_hints`, `search_hints`). 루트에 별도 `ontology/` 패키지·전역 YAML 정본을 두지 않는다. DB·UI도 정본이 아니다. 관리 UI/API를 두더라도 export/sync 대상은 테넌트 YAML이어야 한다.
 3. **테넌트는 여러 스토어의 묶음이다.** 배치는 `tenants/<tenant_id>/`에 둔다: `ontology.yaml`(논리) + `stores/<store_id>/catalog.yaml`(백엔드·원천·mappings·`hosts`). Canonical YAML에 `source_mapping`·`backend`·`hosts`를 넣지 않는다.
-4. **스토어당 백엔드는 하나만 고른다 (`hydra` \| `puppy`).** 테넌트는 Hydra 스토어와 Puppy 스토어를 함께 둘 수 있다. 구 모델의 “테넌트당 백엔드 하나 / `backend: both`”는 폐기한다.
-5. **Stage1 적재 구현체는 Pipeline이다.** 스토어 `backend: hydra`면 온톨로지 정렬 추출·적재. `backend: puppy`면 추출 없이 `puppy_schema`/catalog 배포만. 배치는 **스토어 단위**로 돈다.
+4. **Stage1 적재 대상은 PostgreSQL이다.** dart 정형·공시 목록은 `loom` NS `puppy-postgres` schema `dart`에 둔다. HydraDB·PuppyGraph는 배포하지 않는다. catalog의 `backend: hydra` \| `puppy`는 스토어 디렉터리 호환 표기이며 런타임 그래프 DB를 가리키지 않는다.
+5. **Stage1 적재 구현체는 Pipeline이다.** OpenDART 일괄 ZIP(`corpCode`·재무)과 정형 API는 유형별 `dart` 테이블로 upsert한다. 공시 원문은 `list.json`으로 `rcept_no`를 모은 뒤 `document.xml` ZIP을 파싱해 `dart.filing_document`·`filing_section`·`filing_table`·`filing_cell`에 넣는다. 표는 셀 격자 그대로 두고 트리플로 바꾸지 않는다. 배치는 **스토어 단위**로 돈다. 그래프 조회 엔진은 Stage1이 배포하지 않는다.
 6. **Stage2 사용 구현체는 MCP이다.** 에이전트는 **온톨로지-가드된 Cypher**와 **통합 `search_entities`**로 질의한다. **MCP 인스턴스 1개 = 테넌트 1개 + `ontology_version` 1개** (멀티 스토어). **To-Be (M8):** 쿼리 플래너·실행기가 동일 스토어 연속 홉은 푸시다운하고, 스토어 경계에서만 바인딩 주입·해시 조인·다홉을 수행한다. UNION-only로 교차 스토어 결과를 합치지 않는다. 무가드 raw Cypher는 노출하지 않는다. **As-Is (M5~M7):** 계약·골격만; 현행 단일 백엔드 코드는 M8 전까지 남을 수 있다 — [mcp/DESIGN.md](mcp/DESIGN.md).
 7. **`pending_review`는 폐기하지 않는다.** `reason`으로 원인을 구분한다: 스키마 미정의(`unknown_type` / `unknown_relationship`), 검증 실패(`validation_failure`), 엔티티 해석 모호(`identity_ambiguous`). 재처리 경로는 reason별로 다르다(§5.4).
-8. **정형 데이터를 HydraDB에 이중 복사하지 않는다.** Puppy 스토어는 원천 DB에 데이터를 두고 PuppyGraph로만 조회한다.
-9. **백엔드 제품은 self-host HydraDB와 self-host PuppyGraph다.** 스토어가 모드를 고르고, Puppy일 때 원천 DB를 catalog로 연결한다.
+8. **DART 정본은 PostgreSQL 테이블이다.** Stage1은 그래프 DB에 쓰지 않는다. 이후 조회 엔진(Overgraph)은 이 테이블을 읽기만 한다.
+9. **배포 런타임 DB는 `puppy-postgres`다.** Hydra 보조 `loom` 스키마(aura)는 ER·벡터 이력이며 신규 DART 적재 대상이 아니다.
 10. **`compiler/`만 테넌트 ontology YAML + 각 store catalog를 해석해 산출물을 만든다.** Pipeline·MCP는 컴파일 산출물만 소비한다. 스토어 `catalog.yaml`의 `ontology_version`은 테넌트 ontology SSOT와 **문자열 완전 일치**해야 하며, 불일치 시 compiler 실패·MCP 기동 거부(경고·호환 범위 없음). 테넌트 내 전 스토어는 동일 핀.
 11. **저장소(Hydra/PG) 데이터 모델·PK에서 `tenant_id` 컬럼/속성은 폐기하고 `store_id`로만 격리한다. 카탈로그 YAML의 `tenant_id`는 소속 표기용 메타데이터이며 생략 가능(있으면 디렉터리 `tenants/<id>`와 일치).** 본그래프·`PendingReview`의 모든 노드/관계에 `store_id`를 넣고, MERGE/조회 템플릿에 포함한다. 스키마/`validation` pending은 동일 그래프 내 `:PendingReview` 라벨로 본그래프와 분리한다.
-12. **엔티티 해석(ER)·벡터 인덱스는 Hydra 스토어에만 해당한다.** Active 노드/엣지의 정본은 HydraDB다. PostgreSQL은 식별·후보 추론용 **파생 인덱스**(및 Rejected 보관)이며 두 번째 쓰기 원천이 아니다. PuppyGraph는 네이티브 벡터 검색이 없고, Puppy Stage1에 ER/임베딩 파이프라인을 두지 않는다.
-13. **Hydra 보조 PostgreSQL은 aura NS 인스턴스를 우선 사용한다.** `aura` 네임스페이스에 PG(예: CNPG `aura-pg` / pooler)가 있으면 그에 연결하고, 없으면 **aura와 동일 major 버전·동일 계열(CNPG)** 로 설치한다. loom 객체는 공용 인스턴스 안 **`loom` 스키마**에만 둔다(aura 앱 스키마와 분리). PK·스코프 키는 `store_id`.
+12. **신규 Stage1은 ER·임베딩·그래프 MERGE를 돌리지 않는다.** DART 식별자는 `corp_code`·`rcept_no` 문자열이다. 기존 `loom` ER/벡터 테이블은 보존하되 일일 적재 경로에 넣지 않는다.
+13. **DART 적재 PostgreSQL은 `puppy-postgres`다.** 스키마 `dart`, 스코프는 테이블 키(`corp_code` 등). aura `loom` 스키마는 구 Hydra 보조 인덱스다.
 14. **교차 조인 키는 온톨로지 entity `id_keys`다** (단일·복합 허용). 내부 그래프 element id로 조인하지 않는다. 스토어 catalog의 `hosts.entities` / `hosts.relationships`가 푸시다운 커버리지다. 동일 타입이 여러 스토어에 호스팅되면 **양쪽(해당) 조회 후 `id_keys`로 병합·중복 제거**가 기본이다(`hosts.priority`는 Defer).
 
 ```mermaid
@@ -28,10 +28,8 @@ flowchart LR
   Stores --> Comp
   Comp --> Pipe[Pipeline]
   Comp --> Mcp[MCP]
-  Pipe -->|hydra_store| Hydra[HydraDB]
-  Comp -->|puppy_store_schema| Puppy[PuppyGraph]
-  Mcp -->|federated_M8| Hydra
-  Mcp -->|federated_M8| Puppy
+  Pipe -->|opendart_tables| Pg[puppy_postgres]
+  Mcp -.->|M10_overgraph| Pg
 ```
 
 ## 2. 컴포넌트와 경계
@@ -43,9 +41,8 @@ flowchart LR
 | `compiler/` | tenant ontology + store catalogs → 스토어별·테넌트 산출물 (Python) | 잡 실행·에이전트 I/O |
 | `pipeline/` | Stage1 (스토어 모드별; Hydra면 ER·임베딩 동기화) (Python) | 에이전트 검색·교차 스토어 조인 |
 | `mcp/` | Stage2 가드 도구 + **To-Be** `engine`(플래너·실행기) (Python) | 문서 추출·배치 적재 |
-| HydraDB | Hydra 스토어 Active 지식 그래프 정본 | 정형 원본 저장·네이티브 벡터 ANN(가정하지 않음) |
-| PostgreSQL (Hydra 보조) | ER/검색·Rejected — aura NS PG 우선, 스키마 `loom`, 스코프 `store_id` | Active 그래프 정본·aura 앱 스키마 |
-| PuppyGraph | Puppy 스토어 정형 그래프 조회 | 지식 쓰기 저장소·네이티브 벡터 검색 |
+| PostgreSQL (`puppy-postgres`) | dart DART 정형·공시 목록 정본, 스키마 `dart` | 그래프 질의 엔진·온톨로지 SSOT |
+| PostgreSQL (aura `loom`) | 구 Hydra ER/검색·Rejected 이력 | 신규 DART 적재 대상 |
 
 내부 설계: [tenants/DESIGN.md](tenants/DESIGN.md), [compiler/DESIGN.md](compiler/DESIGN.md), [pipeline/DESIGN.md](pipeline/DESIGN.md), [mcp/DESIGN.md](mcp/DESIGN.md).
 

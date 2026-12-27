@@ -42,7 +42,7 @@ def test_puppy_postgres_manifest_uses_pvc_instead_of_emptydir() -> None:
 
 def test_argo_templates_and_crons_align_to_dart_ssot_ontology_version_and_puppy_dag() -> None:
     ssot_ver = str(load_ontology(ROOT / "tenants" / "dart" / "ontology.yaml")["ontology_version"])
-    for backend in ("hydra", "puppy"):
+    for backend in ("puppy",):
         wt = build_workflow_template(backend=backend)
         params = {p["name"]: p["value"] for p in wt["spec"]["arguments"]["parameters"]}
         assert params["ontology_version"] == ssot_ver
@@ -60,13 +60,14 @@ def test_argo_templates_and_crons_align_to_dart_ssot_ontology_version_and_puppy_
         "corp-profile",
         "stake-filings",
         "fnltt-bulk",
-        "graph-views",
-        "load-source",
-        "deploy-schema",
+        "filings",
+        "documents",
+        "parse-filings",
     ):
         assert step in dag_tasks, f"missing puppy DAG task {step}"
-    assert dag_tasks["load-source"]["dependencies"] == ["graph-views"]
-    assert dag_tasks["deploy-schema"]["dependencies"] == ["load-source"]
+    assert dag_tasks["filings"]["dependencies"] == ["corp-profile"]
+    assert dag_tasks["documents"]["dependencies"] == ["filings"]
+    assert dag_tasks["parse-filings"]["dependencies"] == ["documents"]
 
     loaded = load_deploy_argo_dir(ROOT / "deploy" / "k8s" / "argo")
     for doc in loaded.manifests:
@@ -101,7 +102,9 @@ def test_puppy_opendart_steps_run_one_at_a_time(source: str) -> None:
     assert deps["fnltt-bulk"] == ["corp-master"]
     assert deps["stake-filings"] == ["fnltt-bulk"]
     assert deps["corp-profile"] == ["stake-filings"]
-    assert deps["graph-views"] == ["corp-profile"]
+    assert deps["filings"] == ["corp-profile"]
+    assert deps["documents"] == ["filings"]
+    assert deps["parse-filings"] == ["documents"]
     args = templates["corp-profile"]["container"]["args"]
     assert args[args.index("--workers") + 1] == "1"
 
@@ -210,13 +213,19 @@ def test_puppy_collector_clis_accept_in_cluster_apply_and_argo_flags(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    from pipeline.opendart import fnltt, graph_views, pg, stake
+    from pipeline.opendart import filing_docs, filings, fnltt, pg, stake
 
     applied_sql: list[str] = []
     monkeypatch.setenv("PUPPY_PG_PASSWORD", "pw")
     monkeypatch.setenv("DART_CRTFC_KEY", "test-key")
     monkeypatch.setattr(pg, "apply_sql_dsn", lambda sql, dsn: applied_sql.append(sql))
     monkeypatch.setattr(pg, "query_sql_dsn", lambda sql, dsn: [])
+
+    class _ListGetter:
+        def get_json(self, url: str, params: dict) -> dict:
+            return {"status": "013", "message": "no data"}
+
+    monkeypatch.setattr(filings, "UrllibJsonGetter", _ListGetter)
 
     argo_common = [
         "--run-id",
@@ -233,8 +242,21 @@ def test_puppy_collector_clis_accept_in_cluster_apply_and_argo_flags(
         "puppy",
         "--apply",
     ]
-    assert graph_views.main(argo_common) == 0
-    assert any("CREATE OR REPLACE VIEW dart.organization_v" in s for s in applied_sql)
+    assert filings.main([*argo_common, "--dump-dir", str(tmp_path / "filings")]) == 0
+    assert any("dart.filings" in s for s in applied_sql)
+
+    applied_sql.clear()
+    monkeypatch.setattr(
+        filing_docs,
+        "UrllibBytesGetter",
+        lambda: type("G", (), {"get_bytes": lambda self, url, params: b""})(),
+    )
+    assert filing_docs.main([*argo_common, "--download", "--dump-dir", str(tmp_path / "documents")]) == 0
+    assert any("dart.filing_zip" in s for s in applied_sql)
+
+    applied_sql.clear()
+    assert filing_docs.main([*argo_common, "--parse", "--dump-dir", str(tmp_path / "documents")]) == 0
+    assert any("dart.filing_document" in s for s in applied_sql)
 
     applied_sql.clear()
     assert fnltt.main([*argo_common, "--views-only"]) == 0

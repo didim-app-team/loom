@@ -103,8 +103,8 @@ def _default_ontology_version(tenant_id: str) -> str:
 
 def _default_store_id(backend: str) -> str:
     """Default store_id matches Stage1 backend store under tenants/dart/stores/."""
-    if backend in {"hydra", "puppy"}:
-        return backend
+    if backend == "puppy":
+        return "puppy"
     raise ArgoOrchestrationError(f"unsupported backend for default store_id: {backend!r}")
 
 
@@ -200,91 +200,7 @@ def _dag_task(
 
 
 def build_workflow_template(*, backend: str) -> dict[str, Any]:
-    if backend == "hydra":
-        name = HYDRA_TEMPLATE_NAME
-        fetched_sv = "{{tasks.fetch-source.outputs.parameters.source_version}}"
-        templates = [
-            {
-                "name": "stage1",
-                "dag": {
-                    "tasks": [
-                        _dag_task(FETCH_SOURCE_STEP, FETCH_SOURCE_STEP),
-                        _dag_task(
-                            "pre-er",
-                            "pre-er",
-                            dependencies=[FETCH_SOURCE_STEP],
-                            source_version=fetched_sv,
-                        ),
-                        _dag_task(
-                            "embed-index",
-                            "embed-index",
-                            dependencies=["pre-er"],
-                            source_version=fetched_sv,
-                        ),
-                        _dag_task(
-                            "er-classify",
-                            "er-classify",
-                            dependencies=["embed-index"],
-                            source_version=fetched_sv,
-                        ),
-                        _dag_task(
-                            "active-merge",
-                            "active-merge",
-                            dependencies=["er-classify"],
-                            source_version=fetched_sv,
-                        ),
-                    ],
-                },
-            },
-            _python_step(
-                name=FETCH_SOURCE_STEP,
-                module_hint="pipeline.fetch_source",
-                extra_args=["--out-dir", WORK_MOUNT_PATH],
-                mount_work=True,
-                env=[
-                    {
-                        "name": "DART_CRTFC_KEY",
-                        "valueFrom": {
-                            "secretKeyRef": {
-                                "name": OPENDART_SECRET_NAME,
-                                "key": "crtfc_key",
-                            }
-                        },
-                    }
-                ],
-                outputs={
-                    "parameters": [
-                        {
-                            "name": "source_version",
-                            "valueFrom": {"path": f"{WORK_MOUNT_PATH}/source_version"},
-                        }
-                    ]
-                },
-            ),
-            _python_step(
-                name="pre-er",
-                module_hint="pipeline.hydra_path",
-                extra_args=["--ingest", f"{WORK_MOUNT_PATH}/ingest.jsonl"],
-                mount_work=True,
-            ),
-            _python_step(name="embed-index", module_hint="pipeline.loom_index", mount_work=True),
-            _python_step(name="er-classify", module_hint="pipeline.er", mount_work=True),
-            _python_step(
-                name="active-merge",
-                module_hint="pipeline.hydra_load",
-                extra_args=["--ingest", f"{WORK_MOUNT_PATH}/ingest.jsonl"],
-                mount_work=True,
-                env=[
-                    {
-                        "name": "HYDRA_AUTH_TOKEN",
-                        "valueFrom": {
-                            "secretKeyRef": {"name": HYDRA_AUTH_SECRET_NAME, "key": "auth-token"}
-                        },
-                    }
-                ],
-            ),
-        ]
-    elif backend == "puppy":
+    if backend == "puppy":
         name = PUPPY_TEMPLATE_NAME
         pg_env = [
             {
@@ -319,17 +235,9 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
                         _dag_task("fnltt-bulk", "fnltt-bulk", dependencies=["corp-master"]),
                         _dag_task("stake-filings", "stake-filings", dependencies=["fnltt-bulk"]),
                         _dag_task("corp-profile", "corp-profile", dependencies=["stake-filings"]),
-                        _dag_task("graph-views", "graph-views", dependencies=["corp-profile"]),
-                        _dag_task(
-                            LOAD_SOURCE_STEP,
-                            LOAD_SOURCE_STEP,
-                            dependencies=["graph-views"],
-                        ),
-                        _dag_task(
-                            "deploy-schema",
-                            "deploy-schema",
-                            dependencies=[LOAD_SOURCE_STEP],
-                        ),
+                        _dag_task("filings", "filings", dependencies=["corp-profile"]),
+                        _dag_task("documents", "documents", dependencies=["filings"]),
+                        _dag_task("parse-filings", "parse-filings", dependencies=["documents"]),
                     ],
                 },
             },
@@ -382,21 +290,39 @@ def build_workflow_template(*, backend: str) -> dict[str, Any]:
                 env=pg_env,
             ),
             _python_step(
-                name="graph-views",
-                module_hint="pipeline.opendart.graph_views",
-                extra_args=["--apply"],
-                env=pg_env,
-            ),
-            _python_step(
-                name=LOAD_SOURCE_STEP,
-                module_hint="pipeline.opendart.pg",
-                extra_args=["--apply"],
+                name="filings",
+                module_hint="pipeline.opendart.filings",
+                extra_args=[
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/filings",
+                ],
+                mount_work=True,
                 env=dart_pg_env,
             ),
             _python_step(
-                name="deploy-schema",
-                module_hint="pipeline.puppy_path",
-                env=[*pg_env, {"name": "PUPPYGRAPH_URL", "value": PUPPYGRAPH_SCHEMA_URL}],
+                name="documents",
+                module_hint="pipeline.opendart.filing_docs",
+                extra_args=[
+                    "--download",
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/documents",
+                ],
+                mount_work=True,
+                env=dart_pg_env,
+            ),
+            _python_step(
+                name="parse-filings",
+                module_hint="pipeline.opendart.filing_docs",
+                extra_args=[
+                    "--parse",
+                    "--apply",
+                    "--dump-dir",
+                    f"{WORK_MOUNT_PATH}/opendart/documents",
+                ],
+                mount_work=True,
+                env=pg_env,
             ),
         ]
     else:
@@ -457,26 +383,15 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
     templates = {t["name"]: t for t in spec.get("templates") or []}
     if "stage1" not in templates:
         raise ArgoOrchestrationError("WorkflowTemplate missing stage1 entrypoint template")
-    if backend == "hydra":
-        for required in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify", "active-merge"):
-            if required not in templates:
-                raise ArgoOrchestrationError(f"hydra template missing step {required}")
-            _assert_step_retry(templates[required], required)
-        dag_tasks = {
-            t["name"]: t
-            for t in ((templates.get("stage1") or {}).get("dag") or {}).get("tasks") or []
-        }
-        if (dag_tasks.get("pre-er") or {}).get("dependencies") != [FETCH_SOURCE_STEP]:
-            raise ArgoOrchestrationError("hydra pre-er must depend on fetch-source")
-    elif backend == "puppy":
+    if backend == "puppy":
         for required in (
             "corp-master",
             "corp-profile",
             "stake-filings",
             "fnltt-bulk",
-            "graph-views",
-            LOAD_SOURCE_STEP,
-            "deploy-schema",
+            "filings",
+            "documents",
+            "parse-filings",
         ):
             if required not in templates:
                 raise ArgoOrchestrationError(f"puppy template missing {required}")
@@ -485,9 +400,19 @@ def assert_workflow_template_contract(doc: Mapping[str, Any], *, backend: str) -
             t["name"]: t
             for t in ((templates.get("stage1") or {}).get("dag") or {}).get("tasks") or []
         }
-        if (dag_tasks.get("deploy-schema") or {}).get("dependencies") != [LOAD_SOURCE_STEP]:
-            raise ArgoOrchestrationError("puppy deploy-schema must depend on load-source")
-        for forbidden in (FETCH_SOURCE_STEP, "pre-er", "embed-index", "er-classify", "active-merge"):
+        if (dag_tasks.get("parse-filings") or {}).get("dependencies") != ["documents"]:
+            raise ArgoOrchestrationError("puppy parse-filings must depend on documents")
+        for forbidden in (
+            FETCH_SOURCE_STEP,
+            "pre-er",
+            "embed-index",
+            "er-classify",
+            "active-merge",
+            "deploy-schema",
+            "load-source",
+            "graph-views",
+            "reports",
+        ):
             if forbidden in templates:
                 raise ArgoOrchestrationError(f"puppy template must not include {forbidden}")
     else:
@@ -505,9 +430,7 @@ def _assert_step_retry(template: Mapping[str, Any], name: str) -> None:
 
 
 def build_cron_workflow(*, backend: str, template_name: str) -> dict[str, Any]:
-    if backend == "hydra":
-        name = HYDRA_CRON_NAME
-    elif backend == "puppy":
+    if backend == "puppy":
         name = PUPPY_CRON_NAME
     else:
         raise ArgoOrchestrationError(f"unsupported backend for CronWorkflow: {backend!r}")
@@ -570,12 +493,9 @@ def assert_cron_refs_template(doc: Mapping[str, Any], *, template_name: str) -> 
 
 
 def build_argo_bundle() -> ArgoBundle:
-    hydra_wt = build_workflow_template(backend="hydra")
     puppy_wt = build_workflow_template(backend="puppy")
     manifests = [
-        hydra_wt,
         puppy_wt,
-        build_cron_workflow(backend="hydra", template_name=hydra_wt["metadata"]["name"]),
         build_cron_workflow(backend="puppy", template_name=puppy_wt["metadata"]["name"]),
     ]
     return ArgoBundle(
@@ -599,9 +519,7 @@ def load_deploy_argo_dir(path: Path | str) -> DeployArgoLoad:
     for name in (
         "serviceaccount-pipeline.yaml",
         "pvc-stage1-work.yaml",
-        "workflow-template-hydra.yaml",
         "workflow-template-puppy.yaml",
-        "cronworkflow-hydra.yaml",
         "cronworkflow-puppy.yaml",
     ):
         p = root / name

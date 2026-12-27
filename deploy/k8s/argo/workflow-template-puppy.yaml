@@ -43,42 +43,6 @@ spec:
             value: '{{workflow.parameters.source_version}}'
           - name: backend
             value: '{{workflow.parameters.backend}}'
-      - name: corp-profile
-        template: corp-profile
-        arguments:
-          parameters:
-          - name: run_id
-            value: '{{workflow.parameters.run_id}}'
-          - name: tenant_id
-            value: '{{workflow.parameters.tenant_id}}'
-          - name: store_id
-            value: '{{workflow.parameters.store_id}}'
-          - name: ontology_version
-            value: '{{workflow.parameters.ontology_version}}'
-          - name: source_version
-            value: '{{workflow.parameters.source_version}}'
-          - name: backend
-            value: '{{workflow.parameters.backend}}'
-        dependencies:
-        - stake-filings
-      - name: stake-filings
-        template: stake-filings
-        arguments:
-          parameters:
-          - name: run_id
-            value: '{{workflow.parameters.run_id}}'
-          - name: tenant_id
-            value: '{{workflow.parameters.tenant_id}}'
-          - name: store_id
-            value: '{{workflow.parameters.store_id}}'
-          - name: ontology_version
-            value: '{{workflow.parameters.ontology_version}}'
-          - name: source_version
-            value: '{{workflow.parameters.source_version}}'
-          - name: backend
-            value: '{{workflow.parameters.backend}}'
-        dependencies:
-        - fnltt-bulk
       - name: fnltt-bulk
         template: fnltt-bulk
         arguments:
@@ -97,8 +61,44 @@ spec:
             value: '{{workflow.parameters.backend}}'
         dependencies:
         - corp-master
-      - name: graph-views
-        template: graph-views
+      - name: stake-filings
+        template: stake-filings
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - fnltt-bulk
+      - name: corp-profile
+        template: corp-profile
+        arguments:
+          parameters:
+          - name: run_id
+            value: '{{workflow.parameters.run_id}}'
+          - name: tenant_id
+            value: '{{workflow.parameters.tenant_id}}'
+          - name: store_id
+            value: '{{workflow.parameters.store_id}}'
+          - name: ontology_version
+            value: '{{workflow.parameters.ontology_version}}'
+          - name: source_version
+            value: '{{workflow.parameters.source_version}}'
+          - name: backend
+            value: '{{workflow.parameters.backend}}'
+        dependencies:
+        - stake-filings
+      - name: filings
+        template: filings
         arguments:
           parameters:
           - name: run_id
@@ -115,8 +115,8 @@ spec:
             value: '{{workflow.parameters.backend}}'
         dependencies:
         - corp-profile
-      - name: load-source
-        template: load-source
+      - name: documents
+        template: documents
         arguments:
           parameters:
           - name: run_id
@@ -132,9 +132,9 @@ spec:
           - name: backend
             value: '{{workflow.parameters.backend}}'
         dependencies:
-        - graph-views
-      - name: deploy-schema
-        template: deploy-schema
+        - filings
+      - name: parse-filings
+        template: parse-filings
         arguments:
           parameters:
           - name: run_id
@@ -150,7 +150,7 @@ spec:
           - name: backend
             value: '{{workflow.parameters.backend}}'
         dependencies:
-        - load-source
+        - documents
   - name: corp-master
     retryStrategy:
       limit: 2
@@ -324,7 +324,7 @@ spec:
         mountPath: /work
       env:
       - *id002
-  - name: graph-views
+  - name: filings
     retryStrategy:
       limit: 2
       retryPolicy: Always
@@ -341,7 +341,7 @@ spec:
       command:
       - python
       - -m
-      - pipeline.opendart.graph_views
+      - pipeline.opendart.filings
       args:
       - --run-id
       - '{{inputs.parameters.run_id}}'
@@ -356,44 +356,15 @@ spec:
       - --backend
       - '{{inputs.parameters.backend}}'
       - --apply
-      env:
-      - *id002
-  - name: load-source
-    retryStrategy:
-      limit: 2
-      retryPolicy: Always
-    inputs:
-      parameters:
-      - name: run_id
-      - name: tenant_id
-      - name: store_id
-      - name: ontology_version
-      - name: source_version
-      - name: backend
-    container:
-      image: ghcr.io/didim-app-team/loom-pipeline:main
-      command:
-      - python
-      - -m
-      - pipeline.opendart.pg
-      args:
-      - --run-id
-      - '{{inputs.parameters.run_id}}'
-      - --tenant-id
-      - '{{inputs.parameters.tenant_id}}'
-      - --store-id
-      - '{{inputs.parameters.store_id}}'
-      - --ontology-version
-      - '{{inputs.parameters.ontology_version}}'
-      - --source-version
-      - '{{inputs.parameters.source_version}}'
-      - --backend
-      - '{{inputs.parameters.backend}}'
-      - --apply
+      - --dump-dir
+      - /work/opendart/filings
+      volumeMounts:
+      - name: work
+        mountPath: /work
       env:
       - *id001
       - *id002
-  - name: deploy-schema
+  - name: documents
     retryStrategy:
       limit: 2
       retryPolicy: Always
@@ -410,7 +381,7 @@ spec:
       command:
       - python
       - -m
-      - pipeline.puppy_path
+      - pipeline.opendart.filing_docs
       args:
       - --run-id
       - '{{inputs.parameters.run_id}}'
@@ -424,10 +395,56 @@ spec:
       - '{{inputs.parameters.source_version}}'
       - --backend
       - '{{inputs.parameters.backend}}'
+      - --download
+      - --apply
+      - --dump-dir
+      - /work/opendart/documents
+      volumeMounts:
+      - name: work
+        mountPath: /work
+      env:
+      - *id001
+      - *id002
+  - name: parse-filings
+    retryStrategy:
+      limit: 2
+      retryPolicy: Always
+    inputs:
+      parameters:
+      - name: run_id
+      - name: tenant_id
+      - name: store_id
+      - name: ontology_version
+      - name: source_version
+      - name: backend
+    container:
+      image: ghcr.io/didim-app-team/loom-pipeline:main
+      command:
+      - python
+      - -m
+      - pipeline.opendart.filing_docs
+      args:
+      - --run-id
+      - '{{inputs.parameters.run_id}}'
+      - --tenant-id
+      - '{{inputs.parameters.tenant_id}}'
+      - --store-id
+      - '{{inputs.parameters.store_id}}'
+      - --ontology-version
+      - '{{inputs.parameters.ontology_version}}'
+      - --source-version
+      - '{{inputs.parameters.source_version}}'
+      - --backend
+      - '{{inputs.parameters.backend}}'
+      - --parse
+      - --apply
+      - --dump-dir
+      - /work/opendart/documents
+      volumeMounts:
+      - name: work
+        mountPath: /work
       env:
       - *id002
-      - name: PUPPYGRAPH_URL
-        value: http://puppygraph.loom.svc.cluster.local:8081/schema
   volumes:
   - name: work
     persistentVolumeClaim:

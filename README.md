@@ -5,13 +5,13 @@
 
 
 - **정본**: 테넌트 Canonical Ontology (`tenants/<id>/ontology.yaml`, 논리 모델만)
-- **테넌트 / 스토어**: 테넌트=여러 스토어 묶음; `tenants/<id>/stores/<store_id>/catalog.yaml` — 스토어당 `backend: hydra` \| `puppy`, `hosts`·원천·mappings
-- **적재(Stage1)**: Pipeline — Hydra 스토어면 추출·`pending_review`; Puppy 스토어면 schema 배포만 (스토어 단위)
-- **사용(Stage2)**: MCP — 온톨로지-가드 Cypher + `search_entities`; 인스턴스=테넌트·버전(멀티 스토어). 교차 조인·다홉 엔진은 M8
-- **백엔드**: self-host HydraDB / PuppyGraph (격리 키 `store_id`)
+- **테넌트 / 스토어**: 테넌트=여러 스토어 묶음; `tenants/<id>/stores/<store_id>/catalog.yaml`
+- **적재(Stage1)**: Pipeline — OpenDART를 `puppy-postgres` schema `dart` 테이블로 upsert
+- **사용(Stage2)**: MCP — 온톨로지 가드 질의. 그래프 조회 엔진은 M10
+- **백엔드**: PostgreSQL `puppy-postgres` (DART 정본)
 - **코드**: Python 모노레포 (`compiler` · `pipeline` · `mcp`) — 루트 `.venv` + `pyproject.toml`
 
-**M4** 완료. **M5**: 멀티 스토어 계약·디렉터리 골격. 런타임 이전은 M6–M8.
+**M9**: DART를 `puppy-postgres`에 적재. HydraDB·PuppyGraph는 배포하지 않는다.
 
 ## 문서
 

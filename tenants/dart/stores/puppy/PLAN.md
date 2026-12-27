@@ -1,8 +1,7 @@
 # dart / store puppy — PLAN
 
-테넌트 `dart`의 **Puppy 스토어**에서 Open DART 정형을 `puppy-postgres` schema `dart`로 보고 조회하는 계획.  
-설계: [DESIGN.md](DESIGN.md). Hydra 스토어: [../hydra/PLAN.md](../hydra/PLAN.md).  
-세부 계획: [docs/](docs/README.md). 루트 계약·일정 문서에는 이 작업을 펼치지 않는다.
+테넌트 `dart` Open DART 정형을 `puppy-postgres` schema `dart`에 적재하는 계획.  
+설계: [DESIGN.md](DESIGN.md). 세부: [docs/](docs/README.md).
 
 ## 결정
 
@@ -10,11 +9,9 @@
 |------|------|
 | 테넌트 | `dart` (`tenants/dart/ontology.yaml` SSOT) |
 | 스토어 | `store_id: puppy`, `backend: puppy` |
-| Hydra | 동일 테넌트 `stores/hydra`. 교차 조인·다홉은 MCP M8 |
-| 온톨로지 | `tenants/dart/ontology.yaml` `0.1.0` |
-| 원천 DB | `puppy-postgres` schema `dart` (Hydra `aura-pg`/`loom`과 분리) |
-| 적재 | Pipeline이 정형 API → 테이블 upsert. PuppyGraph는 읽기만 |
-| MCP | 테넌트 `dart` 핀 (To-Be 페더레이션; As-Is는 스토어별 단일 백엔드일 수 있음) |
+| 원천 DB | `puppy-postgres` schema `dart` |
+| 적재 | Pipeline이 정형 API·일괄파일 → 테이블 upsert. 그래프 DB 없음 |
+| 공시 | `list.json` → `dart.filings`. `document.xml` ZIP 파싱 → `dart.filing_*` |
 
 ## 범위
 
@@ -26,14 +23,15 @@
 - 기업개황 `company.json` → `dart.corp_profile` ([docs/corp-profile.md](docs/corp-profile.md))
 - 재무정보 일괄다운로드 → `dart.fs_*` ([docs/fnltt-bulk.md](docs/fnltt-bulk.md))
 - 지분공시 `majorstock` · `elestock` → `dart.major_stock` · `dart.exec_stock` ([docs/stake-filings.md](docs/stake-filings.md))
-- `catalog.yaml` JDBC `secret_ref` · mappings · `hosts`
-- Puppy schema 배포 후 exact/그래프 조회
+- 공시 목록 `list.json` → `dart.filings` ([docs/filings.md](docs/filings.md))
+- 공시 ZIP 파싱 → `dart.filing_document` · `filing_section` · `filing_table` · `filing_cell` ([docs/zip-filings.md](docs/zip-filings.md))
 
 제외:
 
-- 공시 원문 LLM 추출 (`stores/hydra`)
-- ER·임베딩·`loom` 검색
-- Hydra Active/`loom`을 Puppy 원천으로 복사
+- LLM 추출
+- 일일 DAG의 DS002 회사별 API (`reports`는 수동)
+- ER·임베딩·그래프 DB
+- Hydra Active 이관 (M10)
 
 ## 순서
 

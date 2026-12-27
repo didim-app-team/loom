@@ -5,7 +5,4 @@ namespace: loom
 
 resources:
   - namespace.yaml
-  - hydradb-secret.yaml
-  - hydradb.yaml
   - puppy-postgres.yaml
-  - puppygraph.yaml
