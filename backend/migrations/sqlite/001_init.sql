@@ -1,20 +1,20 @@
 PRAGMA foreign_keys = ON;
 
-CREATE TABLE tenants (
+CREATE TABLE IF NOT EXISTS tenants (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   ontology_version TEXT NOT NULL,
   revision INTEGER NOT NULL
 );
 
-CREATE TABLE ontologies (
+CREATE TABLE IF NOT EXISTS ontologies (
   tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
   ontology_version TEXT NOT NULL,
   payload_json TEXT NOT NULL,
   revision INTEGER NOT NULL
 );
 
-CREATE TABLE stores (
+CREATE TABLE IF NOT EXISTS stores (
   tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   kind TEXT NOT NULL,
@@ -24,7 +24,7 @@ CREATE TABLE stores (
   PRIMARY KEY (tenant_id, id)
 );
 
-CREATE TABLE store_schema_snapshots (
+CREATE TABLE IF NOT EXISTS store_schema_snapshots (
   tenant_id TEXT NOT NULL,
   store_id TEXT NOT NULL,
   payload_json TEXT NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE store_schema_snapshots (
   FOREIGN KEY (tenant_id, store_id) REFERENCES stores(tenant_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE mappings (
+CREATE TABLE IF NOT EXISTS mappings (
   tenant_id TEXT NOT NULL,
   store_id TEXT NOT NULL,
   ontology_version TEXT NOT NULL,

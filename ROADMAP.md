@@ -65,10 +65,10 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M4 — 매핑
 
-- [ ] 스토어별 도메인↔스토어 매핑. PUT이 핀을 같이 갱신
-- [ ] 버전 핀·미매핑·끝점 검증. 스냅샷 불일치는 warning
-- [ ] SPA 스토어 목록·매핑 화면
-- [ ] ingest-spec 생성 API
+- [x] 스토어별 도메인↔스토어 매핑. PUT이 핀을 같이 갱신
+- [x] 버전 핀·미매핑·끝점 검증. 스냅샷 불일치는 warning
+- [x] SPA 스토어 목록·매핑 화면
+- [x] ingest-spec 생성 API
 
 ## M5 — MCP Resource
 

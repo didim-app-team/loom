@@ -1,7 +1,7 @@
 use crate::domain::{
-    has_errors, ontology_body_changed, validate_coverage, validate_dsn_env, validate_mapping,
-    validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id, Mapping, Ontology,
-    OntologyDoc, Store, Tenant,
+    build_ingest_spec, has_errors, ontology_body_changed, validate_coverage, validate_dsn_env,
+    validate_mapping, validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id,
+    Mapping, MappingDoc, Ontology, OntologyDoc, Store, Tenant,
 };
 use crate::error::{AppError, AppResult};
 use crate::graph::{GraphAdapter, MemoryAdapter, MemoryHub};
@@ -55,6 +55,14 @@ pub fn router_with(state: AppState) -> Router {
             post(introspect_store),
         )
         .route("/api/tenants/{tid}/stores/{sid}/schema", get(get_schema))
+        .route(
+            "/api/tenants/{tid}/stores/{sid}/mapping",
+            get(get_mapping).put(put_mapping).delete(delete_mapping),
+        )
+        .route(
+            "/api/tenants/{tid}/stores/{sid}/ingest-spec",
+            get(get_ingest_spec),
+        )
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -477,4 +485,112 @@ async fn get_schema(
         .await?
         .map(Json)
         .ok_or_else(|| AppError::not_found("schema snapshot not found"))
+}
+
+#[derive(Serialize)]
+struct MappingPutResponse {
+    #[serde(flatten)]
+    mapping: MappingDoc,
+    issues: Vec<crate::domain::Issue>,
+    store: Store,
+}
+
+async fn get_mapping(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<Json<MappingDoc>> {
+    require_tenant(&state, &tid).await?;
+    if state.store.get_store(&tid, &sid).await?.is_none() {
+        return Err(AppError::not_found("store not found"));
+    }
+    let (mapping, revision) = state
+        .store
+        .get_mapping(&tid, &sid)
+        .await?
+        .ok_or_else(|| AppError::not_found("mapping not found"))?;
+    Ok(Json(MappingDoc { mapping, revision }))
+}
+
+async fn put_mapping(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(mut mapping): Json<Mapping>,
+) -> AppResult<Json<MappingPutResponse>> {
+    let tenant = require_tenant(&state, &tid).await?;
+    if state.store.get_store(&tid, &sid).await?.is_none() {
+        return Err(AppError::not_found("store not found"));
+    }
+    mapping.store_id = sid.clone();
+    let (ontology, _) = require_ontology(&state, &tid).await?;
+    let snapshot = state.store.get_snapshot(&tid, &sid).await?;
+    let issues = validate_mapping(&mapping, &ontology, &tenant.ontology_version, snapshot.as_ref());
+    if has_errors(&issues) {
+        return Err(AppError::validation(issues));
+    }
+    let existing = state.store.get_mapping(&tid, &sid).await?;
+    let expected = if existing.is_some() {
+        Some(parse_if_match(&headers)?)
+    } else {
+        None
+    };
+    let revision = state
+        .store
+        .put_mapping(&tid, &mapping, expected)
+        .await?
+        .ok_or_else(|| AppError::precondition("If-Match revision mismatch"))?;
+    let store = state
+        .store
+        .get_store(&tid, &sid)
+        .await?
+        .ok_or_else(|| AppError::not_found("store not found"))?;
+    Ok(Json(MappingPutResponse {
+        mapping: MappingDoc { mapping, revision },
+        issues,
+        store,
+    }))
+}
+
+async fn delete_mapping(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<StatusCode> {
+    require_tenant(&state, &tid).await?;
+    if state.store.delete_mapping(&tid, &sid).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::not_found("mapping not found"))
+    }
+}
+
+async fn get_ingest_spec(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<Json<crate::domain::IngestSpec>> {
+    let tenant = require_tenant(&state, &tid).await?;
+    let store = state
+        .store
+        .get_store(&tid, &sid)
+        .await?
+        .ok_or_else(|| AppError::not_found("store not found"))?;
+    let (ontology, _) = require_ontology(&state, &tid).await?;
+    let mapping = state
+        .store
+        .get_mapping(&tid, &sid)
+        .await?
+        .ok_or_else(|| AppError::conflict("conflict", "mapping required for ingest-spec"))?
+        .0;
+    if store.ontology_version != tenant.ontology_version {
+        return Err(AppError::conflict(
+            "ontology_version_mismatch",
+            "store pin does not match tenant ontology_version",
+        ));
+    }
+    match build_ingest_spec(&tid, &store, &ontology, &mapping) {
+        Ok(spec) => Ok(Json(spec)),
+        Err(_) => Err(AppError::conflict(
+            "conflict",
+            "required properties missing from property_map",
+        )),
+    }
 }

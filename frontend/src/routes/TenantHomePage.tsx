@@ -59,6 +59,9 @@ export function TenantHomePage() {
           <Button variant="outline" render={<Link to={`/t/${tenantId}/ontology`} />}>
             온톨로지
           </Button>
+          <Button variant="outline" render={<Link to={`/t/${tenantId}/stores`} />}>
+            스토어
+          </Button>
           <Button onClick={() => validate.mutate()}>검증</Button>
           <Button variant="destructive" onClick={() => setConfirm(true)}>
             삭제

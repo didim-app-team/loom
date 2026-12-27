@@ -60,6 +60,9 @@ export function AppShell() {
                     <SidebarMenuItem>
                       <SidebarMenuButton render={<NavLink to={`/t/${tenantId}/ontology`} />}>온톨로지</SidebarMenuButton>
                     </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton render={<NavLink to={`/t/${tenantId}/stores`} />}>스토어</SidebarMenuButton>
+                    </SidebarMenuItem>
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
