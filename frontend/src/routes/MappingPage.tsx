@@ -250,20 +250,20 @@ function MappingEditor({
       />
       {notice ? <p className="text-sm">{notice}</p> : null}
       {clientError ? <p className="text-sm text-destructive">{clientError}</p> : null}
-      <IssueList issues={issues} onIssueClick={selectIssuePath} />
+      <IssueList issues={issues} onIssueClick={selectIssuePath} names={values} />
       {warnings.length > 0 ? <Badge variant="secondary">snapshot_name_missing</Badge> : null}
       {draftIssues.length > 0 ? (
         <div className="grid gap-3 md:grid-cols-2">
           <Alert>
             <AlertTitle>매핑 문서 검증</AlertTitle>
             <AlertDescription>
-              <IssueList issues={documentIssues} onIssueClick={selectIssuePath} />
+              <IssueList issues={documentIssues} onIssueClick={selectIssuePath} names={values} />
             </AlertDescription>
           </Alert>
           <Alert>
             <AlertTitle>저장 후 스토어 동기화</AlertTitle>
             <AlertDescription>
-              <IssueList issues={storeIssues} onIssueClick={selectIssuePath} />
+              <IssueList issues={storeIssues} onIssueClick={selectIssuePath} names={values} />
             </AlertDescription>
           </Alert>
         </div>

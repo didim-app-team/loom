@@ -134,10 +134,10 @@ Query 키:
 
 오류 본문 `issues[]`:
 
-- `severity=error`: 폼 상단 목록 + `path` 필드. 예: `entities[0].property_map.ext_id`
+- `severity=error`: 폼 상단 목록 + `path` 필드. API `path`는 `entities[0]`처럼 인덱스를 유지하고, 화면에는 `entities[Person]`처럼 엔티티·관계 이름으로 보여 준다. 클릭·포커스는 원래 인덱스를 쓴다
 - `severity=warning`: 저장 성공 뒤에도 상단과 해당 필드에 남긴다
 
-`/validate` 결과는 테넌트 홈 테이블에 `path`/`code`/`message`로 보여 준다.
+`/validate` 결과는 테넌트 홈 테이블에 `path`/`code`/`message`로 보여 준다. 매핑 이슈의 `entities[0]`/`relationships[0]`은 해당 매핑의 이름으로 바꿔 보여 준다.
 
 온톨로지·매핑 편집은 문서 전체를 PUT한다. 부분 패치 API는 1차에 없다.
 

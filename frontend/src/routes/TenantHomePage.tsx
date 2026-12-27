@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
 import { endpoints } from "@/api/endpoints"
 import { queryKeys } from "@/api/queryKeys"
 import { useOntology, useStores, useTenant } from "@/api/queries"
 import { ApiError, type Issue } from "@/api/client"
 import { issueHref } from "@/lib/issueHref"
+import { displayIssuePath } from "@/lib/issuePath"
 import { AsyncState } from "@/components/common/AsyncState"
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { PageHeader } from "@/components/common/PageHeader"
@@ -36,6 +37,21 @@ export function TenantHomePage() {
   const validate = useMutation({
     mutationFn: () => endpoints.validate(tenantId),
   })
+  const mappingQueries = useQueries({
+    queries: (stores.data?.items ?? []).map((store) => ({
+      queryKey: queryKeys.mapping(tenantId, store.id),
+      queryFn: async () => {
+        try {
+          return await endpoints.getMapping(tenantId, store.id)
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404) return null
+          throw err
+        }
+      },
+      enabled: Boolean(validate.data?.issues.length),
+      retry: false,
+    })),
+  })
   const rename = useMutation({
     mutationFn: (next: string) => endpoints.updateTenant(tenantId, next),
     onSuccess: () => {
@@ -59,6 +75,19 @@ export function TenantHomePage() {
     const all = validate.data?.issues ?? []
     return filter === "all" ? all : all.filter((issue) => issue.severity === filter)
   }, [filter, validate.data])
+  const mappings = mappingQueries.flatMap((query) => (query.data ? [query.data] : []))
+
+  function namesForIssue(path: string) {
+    const mappingish = /^(entities|relationships)\[\d+]\.(store_label|store_type|property_map)/.test(path)
+    if (!mappingish) return ontology.data
+    const match = path.match(/^(entities|relationships)\[(\d+)]/)
+    if (!match) return undefined
+    const kind = match[1] as "entities" | "relationships"
+    const index = Number(match[2])
+    const names = [...new Set(mappings.map((mapping) => mapping[kind][index]?.name).filter(Boolean))]
+    if (names.length !== 1) return undefined
+    return mappings.find((mapping) => mapping[kind][index]?.name === names[0])
+  }
 
   if (missing) {
     return (
@@ -162,7 +191,7 @@ export function TenantHomePage() {
                         </TableCell>
                         <TableCell>
                           <button type="button" className="underline" onClick={() => navigate(issueHref(tenantId, issue.path, issue.code))}>
-                            {issue.path}
+                            {displayIssuePath(issue.path, namesForIssue(issue.path))}
                           </button>
                         </TableCell>
                         <TableCell>{issue.code}</TableCell>

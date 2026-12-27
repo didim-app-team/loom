@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it } from "vitest"
-import { db, seedStore, seedTenant } from "@/test/db"
+import { db, seedMapping, seedStore, seedTenant } from "@/test/db"
 import { renderApp } from "@/test/render"
 import { useWorkspace } from "@/stores/workspace"
 
@@ -103,6 +103,12 @@ describe("TenantHomePage", () => {
     const user = userEvent.setup()
     seedTenant({ id: "acme", name: "Acme", ontology: { ontology_version: "0.1.0", entities: [{ name: "Person", id_keys: ["ext_id"], properties: [{ name: "ext_id", type: "string", required: true }] }], relationships: [] } })
     seedStore("acme", { id: "mem", ontology_version: "0.0.9" })
+    seedMapping("acme", "mem", {
+      store_id: "mem",
+      ontology_version: "0.1.0",
+      entities: [{ name: "Person", store_label: "Human", property_map: { ext_id: "id" } }],
+      relationships: [],
+    })
     db.validateIssues = [
       { code: "coverage_miss", path: "entities.Person", severity: "error", message: "unmapped" },
       { code: "snapshot_name_missing", path: "entities[0].store_label", severity: "warning", message: "missing" },
@@ -121,6 +127,8 @@ describe("TenantHomePage", () => {
     await user.click(screen.getByRole("button", { name: "warning" }))
     expect(screen.queryByText("coverage_miss")).not.toBeInTheDocument()
     expect(screen.getByText("snapshot_name_missing")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "entities[Person].store_label" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "entities[0].store_label" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "all" }))
     await user.click(screen.getByRole("button", { name: "entities.Person" }))
     expect(await screen.findByRole("heading", { name: "온톨로지" })).toBeInTheDocument()

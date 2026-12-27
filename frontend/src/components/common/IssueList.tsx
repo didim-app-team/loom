@@ -1,8 +1,16 @@
 import type { Issue } from "@/api/client"
-import { fieldId, focusIssuePath } from "@/lib/issuePath"
+import { displayIssuePath, fieldId, focusIssuePath } from "@/lib/issuePath"
 import { Badge } from "@/components/ui/badge"
 
-export function IssueList({ issues, onIssueClick }: { issues: Issue[]; onIssueClick?: (path: string) => void }) {
+export function IssueList({
+  issues,
+  onIssueClick,
+  names,
+}: {
+  issues: Issue[]
+  onIssueClick?: (path: string) => void
+  names?: { entities?: { name: string }[]; relationships?: { name: string }[] }
+}) {
   if (issues.length === 0) return null
   return (
     <ul className="space-y-1">
@@ -18,7 +26,7 @@ export function IssueList({ issues, onIssueClick }: { issues: Issue[]; onIssueCl
             }}
           >
             <Badge variant={issue.severity === "error" ? "destructive" : "secondary"}>{issue.severity}</Badge>{" "}
-            <span>{issue.path}</span>: {issue.message}
+            <span>{displayIssuePath(issue.path, names)}</span>: {issue.message}
           </button>
         </li>
       ))}

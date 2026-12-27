@@ -293,19 +293,19 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
         ))}
       </div>
       {notice ? <p className="text-sm">{notice}</p> : null}
-      <IssueList issues={issues} onIssueClick={selectIssue} />
+      <IssueList issues={issues} onIssueClick={selectIssue} names={values} />
       {draftIssues.length > 0 ? (
         <div className="grid gap-3 md:grid-cols-2">
           <Alert>
             <AlertTitle>문서 검증</AlertTitle>
             <AlertDescription>
-              <IssueList issues={documentIssues} onIssueClick={selectIssue} />
+              <IssueList issues={documentIssues} onIssueClick={selectIssue} names={values} />
             </AlertDescription>
           </Alert>
           <Alert>
             <AlertTitle>저장 후 스토어 동기화</AlertTitle>
             <AlertDescription>
-              <IssueList issues={storeIssues} onIssueClick={selectIssue} />
+              <IssueList issues={storeIssues} onIssueClick={selectIssue} names={values} />
             </AlertDescription>
           </Alert>
         </div>
@@ -403,6 +403,7 @@ function OntologyEditor({ tenantId, initial }: { tenantId: string; initial: Onto
             issues={yamlIssues}
             onYamlChange={setYaml}
             onExport={async () => setYaml(await endpoints.getOntologyYaml(tenantId))}
+            names={values}
             onImport={() => void importYaml()}
           />
         </TabsContent>

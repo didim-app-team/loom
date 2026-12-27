@@ -14,12 +14,14 @@ import {
 export function YamlPanel({
   yaml,
   issues,
+  names,
   onYamlChange,
   onExport,
   onImport,
 }: {
   yaml: string
   issues: Issue[]
+  names?: { entities?: { name: string }[]; relationships?: { name: string }[] }
   onYamlChange: (value: string) => void
   onExport: () => void
   onImport: () => void
@@ -66,7 +68,7 @@ export function YamlPanel({
         </label>
       </div>
       <Textarea value={yaml} onChange={(e) => onYamlChange(e.target.value)} rows={12} />
-      <IssueList issues={issues} />
+      <IssueList issues={issues} names={names} />
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
           <DialogHeader>

@@ -90,6 +90,7 @@ describe("MappingPage", () => {
     await user.click(screen.getByRole("button", { name: "초안 검증" }))
     expect(await screen.findByText("매핑 문서 검증")).toBeInTheDocument()
     expect(screen.getByText("저장 후 스토어 동기화")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /entities\[Person\]\.property_map\.ext_id/ })).toBeInTheDocument()
     await waitFor(() => {
       const body = captured as { mappings: { store_id: string; mapping: { entities: { store_label: string }[] } }[] }
       expect(body.mappings.map((m) => m.store_id).sort()).toEqual(["mem", "other"])
