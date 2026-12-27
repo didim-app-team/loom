@@ -4,7 +4,7 @@ mod validate;
 pub use ingest::build_ingest_spec;
 pub use validate::{
     ontology_body_changed, validate_coverage, validate_dsn_env, validate_mapping, validate_ontology,
-    validate_store_kind, validate_tenant_id,
+    validate_store_id, validate_store_kind, validate_tenant_id,
 };
 
 use serde::{Deserialize, Serialize};

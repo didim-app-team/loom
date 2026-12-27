@@ -1,8 +1,10 @@
 use crate::domain::{
-    has_errors, ontology_body_changed, validate_coverage, validate_mapping, validate_ontology,
-    validate_tenant_id, Mapping, Ontology, OntologyDoc, Tenant,
+    has_errors, ontology_body_changed, validate_coverage, validate_dsn_env, validate_mapping,
+    validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id, Mapping, Ontology,
+    OntologyDoc, Store, Tenant,
 };
 use crate::error::{AppError, AppResult};
+use crate::graph::{GraphAdapter, MemoryAdapter, MemoryHub};
 use crate::persist::{MappingRepo, OntologyRepo, PutOutcome, SqliteStore, StoreRepo, TenantRepo};
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -14,10 +16,17 @@ use tower_http::cors::CorsLayer;
 #[derive(Clone)]
 pub struct AppState {
     pub store: SqliteStore,
+    pub graphs: MemoryHub,
 }
 
 pub fn router(store: SqliteStore) -> Router {
-    let state = AppState { store };
+    router_with(AppState {
+        store,
+        graphs: MemoryHub::default(),
+    })
+}
+
+pub fn router_with(state: AppState) -> Router {
     Router::new()
         .route("/api/tenants", get(list_tenants).post(create_tenant))
         .route(
@@ -33,6 +42,19 @@ pub fn router(store: SqliteStore) -> Router {
             get(get_ontology_yaml).put(put_ontology_yaml),
         )
         .route("/api/tenants/{tid}/validate", post(validate_tenant))
+        .route(
+            "/api/tenants/{tid}/stores",
+            get(list_stores).post(create_store),
+        )
+        .route(
+            "/api/tenants/{tid}/stores/{sid}",
+            get(get_store).put(repin_store).delete(delete_store),
+        )
+        .route(
+            "/api/tenants/{tid}/stores/{sid}/introspect",
+            post(introspect_store),
+        )
+        .route("/api/tenants/{tid}/stores/{sid}/schema", get(get_schema))
         .layer(CorsLayer::permissive())
         .with_state(state)
 }
@@ -301,6 +323,158 @@ async fn validate_tenant(
     Ok(Json(ValidateResponse { ok, issues }))
 }
 
-// Keep store repo trait in the M1 compile unit so later milestones can call it.
-#[allow(dead_code)]
-fn _store_repo_bound(_: &dyn StoreRepo) {}
+#[derive(Deserialize)]
+struct CreateStore {
+    id: String,
+    kind: String,
+    dsn_env: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RepinStore {
+    ontology_version: String,
+}
+
+#[derive(Serialize)]
+struct ListStores {
+    items: Vec<Store>,
+}
+
+async fn require_tenant(state: &AppState, tid: &str) -> AppResult<Tenant> {
+    state
+        .store
+        .get_tenant(tid)
+        .await?
+        .ok_or_else(|| AppError::not_found("tenant not found"))
+}
+
+async fn list_stores(
+    State(state): State<AppState>,
+    Path(tid): Path<String>,
+) -> AppResult<Json<ListStores>> {
+    require_tenant(&state, &tid).await?;
+    Ok(Json(ListStores {
+        items: state.store.list_stores(&tid).await?,
+    }))
+}
+
+async fn create_store(
+    State(state): State<AppState>,
+    Path(tid): Path<String>,
+    Json(body): Json<CreateStore>,
+) -> AppResult<(StatusCode, Json<Store>)> {
+    let tenant = require_tenant(&state, &tid).await?;
+    let mut issues = validate_store_id(&body.id);
+    issues.extend(validate_store_kind(&body.kind));
+    issues.extend(validate_dsn_env(&body.kind, body.dsn_env.as_deref()));
+    if has_errors(&issues) {
+        return Err(AppError::validation(issues));
+    }
+    if state.store.get_store(&tid, &body.id).await?.is_some() {
+        return Err(AppError::conflict("conflict", "store already exists"));
+    }
+    let store = Store {
+        id: body.id,
+        tenant_id: tid,
+        kind: body.kind,
+        ontology_version: tenant.ontology_version,
+        dsn_env: body.dsn_env.filter(|s| !s.is_empty()),
+        revision: 1,
+    };
+    state.store.insert_store(&store).await?;
+    Ok((StatusCode::CREATED, Json(store)))
+}
+
+async fn get_store(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<Json<Store>> {
+    require_tenant(&state, &tid).await?;
+    state
+        .store
+        .get_store(&tid, &sid)
+        .await?
+        .map(Json)
+        .ok_or_else(|| AppError::not_found("store not found"))
+}
+
+async fn repin_store(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+    Json(body): Json<RepinStore>,
+) -> AppResult<Json<Store>> {
+    let tenant = require_tenant(&state, &tid).await?;
+    if state.store.get_store(&tid, &sid).await?.is_none() {
+        return Err(AppError::not_found("store not found"));
+    }
+    if state.store.get_mapping(&tid, &sid).await?.is_some() {
+        return Err(AppError::conflict(
+            "conflict",
+            "cannot repin a store that has a mapping",
+        ));
+    }
+    if body.ontology_version != tenant.ontology_version {
+        return Err(AppError::conflict(
+            "ontology_version_mismatch",
+            "repin version must equal tenant ontology_version",
+        ));
+    }
+    let store = state
+        .store
+        .update_store_pin(&tid, &sid, &body.ontology_version)
+        .await?
+        .ok_or_else(|| AppError::not_found("store not found"))?;
+    Ok(Json(store))
+}
+
+async fn delete_store(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<StatusCode> {
+    require_tenant(&state, &tid).await?;
+    if state.store.delete_store(&tid, &sid).await? {
+        state.graphs.remove(&tid, &sid);
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::not_found("store not found"))
+    }
+}
+
+async fn introspect_store(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<Json<crate::domain::StoreSchema>> {
+    require_tenant(&state, &tid).await?;
+    let store = state
+        .store
+        .get_store(&tid, &sid)
+        .await?
+        .ok_or_else(|| AppError::not_found("store not found"))?;
+    if store.kind != "memory" {
+        return Err(AppError::validation(vec![crate::domain::Issue::error(
+            "invalid_name",
+            "kind",
+            "unsupported store kind",
+        )]));
+    }
+    let adapter = MemoryAdapter::new(state.graphs.get(&tid, &sid));
+    let schema = adapter.introspect(&sid);
+    state.store.put_snapshot(&tid, &sid, &schema).await?;
+    Ok(Json(schema))
+}
+
+async fn get_schema(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+) -> AppResult<Json<crate::domain::StoreSchema>> {
+    require_tenant(&state, &tid).await?;
+    if state.store.get_store(&tid, &sid).await?.is_none() {
+        return Err(AppError::not_found("store not found"));
+    }
+    state
+        .store
+        .get_snapshot(&tid, &sid)
+        .await?
+        .map(Json)
+        .ok_or_else(|| AppError::not_found("schema snapshot not found"))
+}

@@ -135,7 +135,7 @@ CypherCaps {
 ```
 
 - 테스트 기본: `memory` 어댑터. fixture로 노드·관계를 넣고 introspect가 라벨·타입을 모은다
-- 라이브 엔진은 M3에서 kind를 추가
+- 첫 슬라이스 HTTP kind는 `memory`다. 라이브 엔진은 [ROADMAP.md](../ROADMAP.md) 미결정이다
 - `capabilities`가 레벨 2다. 해당 마일스톤 절을 못 돌리면 그 필드를 false로 둔다
 - `unwind_bind_rows`가 false면 복합 키 bind를 키 동등 비교의 OR/AND로 풀어 내린다. 그래도 안 되면 `unsupported_cypher`
 

@@ -68,7 +68,7 @@ loom/
   backend/
     DESIGN.md
     Cargo.toml
-    src/                 api, domain, persist
+    src/                 api, domain, persist, graph
     migrations/sqlite/
     tests/
   frontend/
@@ -78,7 +78,7 @@ loom/
   skills/DESIGN.md
 ```
 
-예정 코드: `backend/src/{mcp,query,graph,events}`, `skills/ontology-extract/`.
+예정 코드: `backend/src/{mcp,query,events}`, `skills/ontology-extract/`.
 
 ## 4. 메타데이터 형태
 

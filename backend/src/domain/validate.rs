@@ -27,10 +27,18 @@ fn dsn_re() -> &'static Regex {
 const TYPES: &[&str] = &["string", "int", "float", "bool", "date", "datetime"];
 
 pub fn validate_tenant_id(id: &str) -> Vec<Issue> {
+    validate_id(id, "id", "tenant id must match ^[a-z][a-z0-9_]*$")
+}
+
+pub fn validate_store_id(id: &str) -> Vec<Issue> {
+    validate_id(id, "id", "store id must match ^[a-z][a-z0-9_]*$")
+}
+
+fn validate_id(id: &str, path: &str, message: &str) -> Vec<Issue> {
     if id_re().is_match(id) {
         vec![]
     } else {
-        vec![Issue::error("invalid_name", "id", "tenant id must match ^[a-z][a-z0-9_]*$")]
+        vec![Issue::error("invalid_name", path, message)]
     }
 }
 

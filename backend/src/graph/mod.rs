@@ -1,0 +1,201 @@
+use crate::domain::{SchemaLabel, SchemaProp, SchemaRel, StoreSchema};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
+
+#[derive(Debug, Clone, Default)]
+pub struct CypherCaps {
+    pub r#match: bool,
+    pub r#where: bool,
+    pub ret: bool,
+    pub distinct: bool,
+    pub count: bool,
+    pub order: bool,
+    pub skip: bool,
+    pub limit: bool,
+    pub param: bool,
+    pub optional_match: bool,
+    pub with: bool,
+    pub unwind: bool,
+    pub or: bool,
+    pub var_length: bool,
+    pub unwind_bind_rows: bool,
+}
+
+impl CypherCaps {
+    pub fn memory_m7a() -> Self {
+        Self {
+            r#match: true,
+            r#where: true,
+            ret: true,
+            distinct: true,
+            count: true,
+            order: true,
+            skip: true,
+            limit: true,
+            param: true,
+            optional_match: false,
+            with: false,
+            unwind: false,
+            or: false,
+            var_length: false,
+            unwind_bind_rows: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MemoryNode {
+    pub label: String,
+    pub props: Map<String, Value>,
+}
+
+#[derive(Debug, Clone)]
+pub struct MemoryRel {
+    pub rel_type: String,
+    pub from: usize,
+    pub to: usize,
+    pub props: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MemoryGraph {
+    pub nodes: Vec<MemoryNode>,
+    pub rels: Vec<MemoryRel>,
+}
+
+#[derive(Clone, Default)]
+pub struct MemoryHub {
+    inner: Arc<Mutex<HashMap<(String, String), MemoryGraph>>>,
+}
+
+impl MemoryHub {
+    pub fn seed(&self, tenant_id: &str, store_id: &str, graph: MemoryGraph) {
+        self.inner
+            .lock()
+            .unwrap()
+            .insert((tenant_id.into(), store_id.into()), graph);
+    }
+
+    pub fn get(&self, tenant_id: &str, store_id: &str) -> MemoryGraph {
+        self.inner
+            .lock()
+            .unwrap()
+            .get(&(tenant_id.into(), store_id.into()))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn remove(&self, tenant_id: &str, store_id: &str) {
+        self.inner
+            .lock()
+            .unwrap()
+            .remove(&(tenant_id.into(), store_id.into()));
+    }
+}
+
+pub trait GraphAdapter: Send + Sync {
+    fn kind(&self) -> &'static str;
+    fn capabilities(&self) -> CypherCaps;
+    fn introspect(&self, store_id: &str) -> StoreSchema;
+}
+
+pub struct MemoryAdapter {
+    graph: MemoryGraph,
+}
+
+impl MemoryAdapter {
+    pub fn new(graph: MemoryGraph) -> Self {
+        Self { graph }
+    }
+}
+
+impl GraphAdapter for MemoryAdapter {
+    fn kind(&self) -> &'static str {
+        "memory"
+    }
+
+    fn capabilities(&self) -> CypherCaps {
+        CypherCaps::memory_m7a()
+    }
+
+    fn introspect(&self, store_id: &str) -> StoreSchema {
+        let mut labels: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> = BTreeMap::new();
+        for node in &self.graph.nodes {
+            let entry = labels.entry(node.label.clone()).or_default();
+            for (k, v) in &node.props {
+                entry.entry(k.clone()).or_default().insert(json_type(v));
+            }
+        }
+        let mut rels: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>, BTreeMap<String, BTreeSet<String>>)> =
+            BTreeMap::new();
+        for rel in &self.graph.rels {
+            let from = self
+                .graph
+                .nodes
+                .get(rel.from)
+                .map(|n| n.label.clone())
+                .unwrap_or_default();
+            let to = self
+                .graph
+                .nodes
+                .get(rel.to)
+                .map(|n| n.label.clone())
+                .unwrap_or_default();
+            let entry = rels
+                .entry(rel.rel_type.clone())
+                .or_insert_with(|| (BTreeSet::new(), BTreeSet::new(), BTreeMap::new()));
+            if !from.is_empty() {
+                entry.0.insert(from);
+            }
+            if !to.is_empty() {
+                entry.1.insert(to);
+            }
+            for (k, v) in &rel.props {
+                entry.2.entry(k.clone()).or_default().insert(json_type(v));
+            }
+        }
+        StoreSchema {
+            store_id: store_id.into(),
+            captured_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            labels: labels
+                .into_iter()
+                .map(|(name, props)| SchemaLabel {
+                    key_candidates: props.keys().cloned().collect(),
+                    properties: props
+                        .into_iter()
+                        .map(|(n, types)| SchemaProp {
+                            name: n,
+                            types: types.into_iter().collect(),
+                        })
+                        .collect(),
+                    name,
+                })
+                .collect(),
+            relationship_types: rels
+                .into_iter()
+                .map(|(name, (from_labels, to_labels, props))| SchemaRel {
+                    name,
+                    from_labels: from_labels.into_iter().collect(),
+                    to_labels: to_labels.into_iter().collect(),
+                    properties: props
+                        .into_iter()
+                        .map(|(n, types)| SchemaProp {
+                            name: n,
+                            types: types.into_iter().collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn json_type(v: &Value) -> String {
+    match v {
+        Value::Bool(_) => "bool".into(),
+        Value::Number(n) if n.is_i64() || n.is_u64() => "int".into(),
+        Value::Number(_) => "float".into(),
+        _ => "string".into(),
+    }
+}
