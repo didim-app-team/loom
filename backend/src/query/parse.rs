@@ -2,9 +2,28 @@ use serde_json::Value;
 
 #[derive(Debug, Clone)]
 pub struct Query {
-    pub patterns: Vec<Pattern>,
-    pub filter: Option<Expr>,
+    pub clauses: Vec<Clause>,
     pub ret: ReturnClause,
+}
+
+#[derive(Debug, Clone)]
+pub enum Clause {
+    Unwind { list: ValueExpr, alias: String },
+    Match {
+        optional: bool,
+        patterns: Vec<Pattern>,
+        filter: Option<Expr>,
+    },
+    With {
+        items: Vec<WithItem>,
+        filter: Option<Expr>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct WithItem {
+    pub item: ReturnItem,
+    pub alias: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -25,6 +44,7 @@ pub struct RelPat {
     pub var: Option<String>,
     pub rel_type: String,
     pub dir: RelDir,
+    pub hops: Option<(u8, u8)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +56,7 @@ pub enum RelDir {
 
 #[derive(Debug, Clone)]
 pub enum Expr {
+    Or(Box<Expr>, Box<Expr>),
     And(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
     Cmp {
@@ -58,8 +79,10 @@ pub enum CmpOp {
 #[derive(Debug, Clone)]
 pub enum ValueExpr {
     Prop { var: String, prop: String },
+    Var(String),
     Param(String),
     Literal(Value),
+    List(Vec<ValueExpr>),
 }
 
 #[derive(Debug, Clone)]
@@ -98,25 +121,28 @@ pub fn parse_query(input: &str) -> Result<Query, ParseError> {
             return Err(err("write_rejected", format!("{word} is not allowed")));
         }
     }
-    for word in ["OPTIONAL", "WITH", "UNWIND", " OR "] {
-        if upper.contains(word) || (word == " OR " && has_word(&upper, "OR")) {
-            return Err(err("unsupported_cypher", "clause is outside M7a"));
+    let mut p = Parser::new(input);
+    let mut clauses = Vec::new();
+    loop {
+        if p.eat_kw("UNWIND") {
+            let list = p.value()?;
+            p.expect_kw("AS")?;
+            let alias = p.ident()?;
+            clauses.push(Clause::Unwind { list, alias });
+        } else if p.eat_kw("OPTIONAL") {
+            p.expect_kw("MATCH")?;
+            clauses.push(p.match_clause(true)?);
+        } else if p.eat_kw("MATCH") {
+            clauses.push(p.match_clause(false)?);
+        } else if p.eat_kw("WITH") {
+            clauses.push(p.with_clause()?);
+        } else {
+            break;
         }
     }
-    if input.contains('*') {
-        return Err(err("unsupported_cypher", "variable length is outside M7a"));
+    if clauses.is_empty() {
+        return Err(err("unsupported_cypher", "expected MATCH"));
     }
-    let mut p = Parser::new(input);
-    p.expect_kw("MATCH")?;
-    let mut patterns = vec![p.pattern()?];
-    while p.eat(",") {
-        patterns.push(p.pattern()?);
-    }
-    let filter = if p.eat_kw("WHERE") {
-        Some(p.expr()?)
-    } else {
-        None
-    };
     p.expect_kw("RETURN")?;
     let distinct = p.eat_kw("DISTINCT");
     let mut items = vec![p.return_item()?];
@@ -143,8 +169,7 @@ pub fn parse_query(input: &str) -> Result<Query, ParseError> {
         return Err(err("unsupported_cypher", "unexpected trailing input"));
     }
     Ok(Query {
-        patterns,
-        filter,
+        clauses,
         ret: ReturnClause {
             distinct,
             items,
@@ -239,9 +264,52 @@ impl<'a> Parser<'a> {
         while self.pos < self.src.len() && self.src.as_bytes()[self.pos].is_ascii_digit() {
             self.pos += 1;
         }
+        if start == self.pos {
+            return Err(err("unsupported_cypher", "expected integer"));
+        }
         self.src[start..self.pos]
             .parse()
             .map_err(|_| err("unsupported_cypher", "expected integer"))
+    }
+
+    fn match_clause(&mut self, optional: bool) -> Result<Clause, ParseError> {
+        let mut patterns = vec![self.pattern()?];
+        while self.eat(",") {
+            patterns.push(self.pattern()?);
+        }
+        let filter = if self.eat_kw("WHERE") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        Ok(Clause::Match {
+            optional,
+            patterns,
+            filter,
+        })
+    }
+
+    fn with_clause(&mut self) -> Result<Clause, ParseError> {
+        let mut items = vec![self.with_item()?];
+        while self.eat(",") {
+            items.push(self.with_item()?);
+        }
+        let filter = if self.eat_kw("WHERE") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        Ok(Clause::With { items, filter })
+    }
+
+    fn with_item(&mut self) -> Result<WithItem, ParseError> {
+        let item = self.return_item()?;
+        let alias = if self.eat_kw("AS") {
+            Some(self.ident()?)
+        } else {
+            None
+        };
+        Ok(WithItem { item, alias })
     }
 
     fn pattern(&mut self) -> Result<Pattern, ParseError> {
@@ -324,6 +392,11 @@ impl<'a> Parser<'a> {
             return Err(err("unguarded_raw_rejected", "relationship type required"));
         }
         let rel_type = self.ident()?;
+        let hops = if self.eat("*") {
+            Some(self.var_len()?)
+        } else {
+            None
+        };
         if !self.eat("]") {
             return Err(err("unsupported_cypher", "expected ]"));
         }
@@ -331,10 +404,52 @@ impl<'a> Parser<'a> {
             var,
             rel_type,
             dir,
+            hops,
         })
     }
 
+    fn var_len(&mut self) -> Result<(u8, u8), ParseError> {
+        self.skip_ws();
+        let has_min = self
+            .src
+            .as_bytes()
+            .get(self.pos)
+            .map(|b| b.is_ascii_digit())
+            .unwrap_or(false);
+        let min = if has_min { self.integer()? } else { 1 };
+        let max = if self.eat("..") {
+            let has_max = self
+                .src
+                .as_bytes()
+                .get(self.pos)
+                .map(|b| b.is_ascii_digit())
+                .unwrap_or(false);
+            if has_max {
+                self.integer()?
+            } else {
+                3
+            }
+        } else if has_min {
+            min
+        } else {
+            3
+        };
+        if min < 1 || max < min || max > 3 {
+            return Err(err("unsupported_cypher", "variable length max depth is 3"));
+        }
+        Ok((min as u8, max as u8))
+    }
+
     fn expr(&mut self) -> Result<Expr, ParseError> {
+        let mut left = self.and_expr()?;
+        while self.eat_kw("OR") {
+            let right = self.and_expr()?;
+            left = Expr::Or(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn and_expr(&mut self) -> Result<Expr, ParseError> {
         let mut left = self.not_expr()?;
         while self.eat_kw("AND") {
             let right = self.not_expr()?;
@@ -375,6 +490,23 @@ impl<'a> Parser<'a> {
 
     fn value(&mut self) -> Result<ValueExpr, ParseError> {
         self.skip_ws();
+        if self.eat("[") {
+            let mut items = Vec::new();
+            if !self.src[self.pos..].starts_with(']') {
+                loop {
+                    items.push(self.value()?);
+                    if self.eat("]") {
+                        break;
+                    }
+                    if !self.eat(",") {
+                        return Err(err("unsupported_cypher", "expected , or ]"));
+                    }
+                }
+            } else {
+                self.pos += 1;
+            }
+            return Ok(ValueExpr::List(items));
+        }
         if self.eat("$") {
             return Ok(ValueExpr::Param(self.ident()?));
         }
@@ -426,7 +558,7 @@ impl<'a> Parser<'a> {
                 prop: self.ident()?,
             })
         } else {
-            Err(err("unsupported_cypher", "expected property access"))
+            Ok(ValueExpr::Var(var))
         }
     }
 

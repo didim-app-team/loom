@@ -171,7 +171,25 @@ Limit      := 'LIMIT' Integer
 Param      := '$' Ident
 ```
 
-M7b는 `OPTIONAL MATCH`, `WITH`, `UNWIND`, `OR`, `-[r:T*1..3]->`를 추가한다. M7a 파서는 외부 크레이트 없이 이 부분집합만 읽고, M7b 절을 만나면 `unsupported_cypher`를 낸다.
+M7b는 `OPTIONAL MATCH`, `WITH`, `UNWIND`, `OR`, `-[r:T*1..3]->`를 추가한다. 파서는 외부 크레이트 없이 아래 부분집합만 읽는다.
+
+```text
+Query      := Clause+ Return
+Clause     := Unwind | Match | Optional | With
+Unwind     := 'UNWIND' (Param | List) 'AS' Ident
+Match      := 'MATCH' Pattern (',' Pattern)* Where?
+Optional   := 'OPTIONAL' 'MATCH' Pattern (',' Pattern)* Where?
+With       := 'WITH' WithItem (',' WithItem)* Where?
+WithItem   := Item ('AS' Ident)?
+Expr       := OrExpr
+OrExpr     := AndExpr ('OR' AndExpr)*
+Rel        := M7a Rel | '-' '[' Ident? ':' RelType VarLen ']' ('->' | '-')
+              | '<-' '[' Ident? ':' RelType VarLen ']' '-'
+VarLen     := '*' Integer? ('..' Integer?)?
+List       := '[' (Value (',' Value)*)? ']'
+```
+
+가변 길이 `*` 또는 상한 생략은 최대 3으로 본다. 상한이 3을 넘으면 `unsupported_cypher`. `OPTIONAL MATCH`의 `WHERE`는 그 패턴의 일부다. `UNWIND` 입력이 null이거나 빈 목록이면 그 행을 버린다.
 
 실행:
 
@@ -257,4 +275,5 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - persist: 온톨로지 왕복, If-Match 412, 매핑 PUT 후 스토어 핀 갱신, cascade delete
 - ingest-spec: required 누락 409, 관계 properties 포함
 - query M7a: 파일럿 `WORKS_AT`, 2 스토어 merge, 구 핀 중복 호스팅 실패, 질의와 무관한 구 핀 스토어 무시, 미매핑 속성 `coverage_miss`, `$store_id` 허용, `$__loom_x` 거부
+- query M7b: OPTIONAL MATCH null 유지, WITH·UNWIND·OR, 단일 스토어 가변 길이, 교차 스토어 OPTIONAL left outer, 교차 스토어 가변 길이·OR 거부
 - mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함

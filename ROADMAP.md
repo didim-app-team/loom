@@ -91,9 +91,9 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## M7b — MCP Query Tool 확장
 
-- [ ] OPTIONAL MATCH, WITH, UNWIND, 단일 스토어 가변 길이
-- [ ] 교차 스토어 OPTIONAL MATCH는 left outer bind join
-- [ ] 교차 스토어 가변 길이·교차 스토어 OR는 거부
+- [x] OPTIONAL MATCH, WITH, UNWIND, 단일 스토어 가변 길이
+- [x] 교차 스토어 OPTIONAL MATCH는 left outer bind join
+- [x] 교차 스토어 가변 길이·교차 스토어 OR는 거부
 
 ---
 

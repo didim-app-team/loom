@@ -332,7 +332,7 @@ M7a 허용: `MATCH`, `WHERE`, `RETURN`, `DISTINCT`, `count(*)`, `count(x)`, 비�
 
 M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에서 끝나는 가변 길이(최대 depth 3).
 
-거부: `CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`, `CALL`, `UNION`, 파스 실패, 라벨 없는 노드, 타입 없는 관계, 온톨로지 밖 이름. M7a에서는 M7b 절도 `unsupported_cypher`.
+거부: `CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`, `CALL`, `UNION`, 파스 실패, 라벨 없는 노드, 타입 없는 관계, 온톨로지 밖 이름. 현재 공개 범위는 M7b다.
 
 교차 스토어 규칙 (M7a·M7b 공통):
 

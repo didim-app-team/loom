@@ -40,29 +40,18 @@ pub fn run_cypher(
     let requested = requested_props(ctx, &parsed);
     let usable = select_stores(ctx, &types)?;
     coverage(ctx, &usable, &types, &requested)?;
+    reject_cross_store(ctx, &usable, &parsed)?;
 
-    let mut merged: Vec<BoundRow> = Vec::new();
-    let full_hosts: Vec<&Store> = usable
-        .iter()
-        .copied()
-        .filter(|s| types.iter().all(|t| hosts(ctx, s, t)))
-        .collect();
-    if !full_hosts.is_empty() {
-        for store in full_hosts {
-            let mapping = mapping_of(ctx, store);
-            let rows = exec_store(ctx, store, mapping, &parsed, params)?;
-            merged = merge_rows(merged, rows, ctx.ontology)?;
+    let mut rows = vec![BoundRow {
+        vars: HashMap::new(),
+    }];
+    for clause in &parsed.clauses {
+        rows = apply_clause(ctx, &usable, clause, rows, params)?;
+        if rows.len() > 10_000 {
+            return Err(qerr("intermediate_limit_exceeded", "too many intermediate rows"));
         }
-    } else {
-        return Err(qerr(
-            "coverage_miss",
-            "no pin-matched store hosts every query type",
-        ));
     }
-    if merged.len() > 10_000 {
-        return Err(qerr("intermediate_limit_exceeded", "too many intermediate rows"));
-    }
-    project(ctx, &parsed, merged, params)
+    project(ctx, &parsed, rows, params)
 }
 
 pub fn search_entities(
@@ -98,8 +87,18 @@ fn qerr(code: &str, message: impl Into<String>) -> QueryError {
     }
 }
 
+fn patterns_of(query: &Query) -> Vec<&Pattern> {
+    let mut out = Vec::new();
+    for clause in &query.clauses {
+        if let Clause::Match { patterns, .. } = clause {
+            out.extend(patterns);
+        }
+    }
+    out
+}
+
 fn guard(ontology: &Ontology, query: &Query) -> Result<(), QueryError> {
-    for pattern in &query.patterns {
+    for pattern in patterns_of(query) {
         for node in &pattern.nodes {
             let Some(ent) = ontology.entity(&node.label) else {
                 return Err(qerr("ontology_guard_rejected", format!("unknown label {}", node.label)));
@@ -124,7 +123,7 @@ fn guard(ontology: &Ontology, query: &Query) -> Result<(), QueryError> {
 
 fn query_types(query: &Query) -> BTreeSet<String> {
     let mut types = BTreeSet::new();
-    for pattern in &query.patterns {
+    for pattern in patterns_of(query) {
         for node in &pattern.nodes {
             types.insert(node.label.clone());
         }
@@ -135,19 +134,23 @@ fn query_types(query: &Query) -> BTreeSet<String> {
     types
 }
 
-fn requested_props(ctx: &QueryContext<'_>, query: &Query) -> BTreeMap<String, BTreeSet<String>> {
-    let mut vars: HashMap<String, String> = HashMap::new();
-    for pattern in &query.patterns {
+fn var_types(query: &Query) -> HashMap<String, String> {
+    let mut vars = HashMap::new();
+    for pattern in patterns_of(query) {
         for node in &pattern.nodes {
             vars.insert(node.var.clone(), node.label.clone());
         }
-        for (i, rel) in pattern.rels.iter().enumerate() {
+        for rel in &pattern.rels {
             if let Some(var) = &rel.var {
                 vars.insert(var.clone(), rel.rel_type.clone());
             }
-            let _ = i;
         }
     }
+    vars
+}
+
+fn requested_props(ctx: &QueryContext<'_>, query: &Query) -> BTreeMap<String, BTreeSet<String>> {
+    let vars = var_types(query);
     let mut req: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut add = |var: &str, prop: Option<&str>| {
         if let Some(ty) = vars.get(var) {
@@ -165,33 +168,55 @@ fn requested_props(ctx: &QueryContext<'_>, query: &Query) -> BTreeMap<String, BT
             }
         }
     };
-    if let Some(filter) = &query.filter {
-        collect_expr(filter, &mut add);
+    for clause in &query.clauses {
+        match clause {
+            Clause::Match { patterns, filter, .. } => {
+                for pattern in patterns {
+                    for node in &pattern.nodes {
+                        for (prop, _) in &node.props {
+                            add(&node.var, Some(prop));
+                        }
+                    }
+                }
+                if let Some(filter) = filter {
+                    collect_expr(filter, &mut add);
+                }
+            }
+            Clause::With { items, filter } => {
+                for item in items {
+                    collect_return(&item.item, &mut add);
+                }
+                if let Some(filter) = filter {
+                    collect_expr(filter, &mut add);
+                }
+            }
+            Clause::Unwind { .. } => {}
+        }
     }
     for item in &query.ret.items {
-        match item {
-            ReturnItem::Var(v) => add(v, None),
-            ReturnItem::Prop { var, prop } => add(var, Some(prop)),
-            ReturnItem::Count { arg } => match arg {
-                CountArg::Star => {}
-                CountArg::Var(v) => add(v, None),
-                CountArg::Prop { var, prop } => add(var, Some(prop)),
-            },
-        }
+        collect_return(item, &mut add);
     }
     if let Some((item, _)) = &query.ret.order {
-        match item {
-            ReturnItem::Var(v) => add(v, None),
-            ReturnItem::Prop { var, prop } => add(var, Some(prop)),
-            ReturnItem::Count { .. } => {}
-        }
+        collect_return(item, &mut add);
     }
     req
 }
 
+fn collect_return(item: &ReturnItem, add: &mut impl FnMut(&str, Option<&str>)) {
+    match item {
+        ReturnItem::Var(v) => add(v, None),
+        ReturnItem::Prop { var, prop } => add(var, Some(prop)),
+        ReturnItem::Count { arg } => match arg {
+            CountArg::Star => {}
+            CountArg::Var(v) => add(v, None),
+            CountArg::Prop { var, prop } => add(var, Some(prop)),
+        },
+    }
+}
+
 fn collect_expr(expr: &Expr, add: &mut impl FnMut(&str, Option<&str>)) {
     match expr {
-        Expr::And(a, b) => {
+        Expr::Or(a, b) | Expr::And(a, b) => {
             collect_expr(a, add);
             collect_expr(b, add);
         }
@@ -204,8 +229,14 @@ fn collect_expr(expr: &Expr, add: &mut impl FnMut(&str, Option<&str>)) {
 }
 
 fn collect_val(v: &ValueExpr, add: &mut impl FnMut(&str, Option<&str>)) {
-    if let ValueExpr::Prop { var, prop } = v {
-        add(var, Some(prop));
+    match v {
+        ValueExpr::Prop { var, prop } => add(var, Some(prop)),
+        ValueExpr::List(items) => {
+            for item in items {
+                collect_val(item, add);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -278,6 +309,120 @@ fn coverage(
     Ok(())
 }
 
+fn reject_cross_store(
+    ctx: &QueryContext<'_>,
+    usable: &[&Store],
+    query: &Query,
+) -> Result<(), QueryError> {
+    for pattern in patterns_of(query) {
+        for rel in &pattern.rels {
+            if rel.hops.is_some() {
+                let rel_hosts: Vec<_> = usable
+                    .iter()
+                    .copied()
+                    .filter(|s| hosts(ctx, s, &rel.rel_type))
+                    .collect();
+                if rel_hosts.len() != 1
+                    || !pattern_types(pattern)
+                        .iter()
+                        .all(|t| hosts(ctx, rel_hosts[0], t))
+                {
+                    return Err(qerr(
+                        "unsupported_cypher",
+                        "variable length cannot cross store boundaries",
+                    ));
+                }
+            }
+        }
+    }
+    let vars = var_types(query);
+    for clause in &query.clauses {
+        let filter = match clause {
+            Clause::Match { filter, .. } | Clause::With { filter, .. } => filter.as_ref(),
+            Clause::Unwind { .. } => None,
+        };
+        if let Some(filter) = filter {
+            check_or_store(ctx, usable, filter, &vars)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_or_store(
+    ctx: &QueryContext<'_>,
+    usable: &[&Store],
+    expr: &Expr,
+    vars: &HashMap<String, String>,
+) -> Result<(), QueryError> {
+    match expr {
+        Expr::Or(a, b) => {
+            let mut names = BTreeSet::new();
+            collect_vars(a, &mut names);
+            collect_vars(b, &mut names);
+            let types: BTreeSet<String> = names
+                .iter()
+                .filter_map(|v| vars.get(v).cloned())
+                .collect();
+            let common = usable
+                .iter()
+                .any(|s| types.iter().all(|t| hosts(ctx, s, t)));
+            if !types.is_empty() && !common {
+                return Err(qerr(
+                    "unsupported_cypher",
+                    "OR cannot span variables on different stores",
+                ));
+            }
+            check_or_store(ctx, usable, a, vars)?;
+            check_or_store(ctx, usable, b, vars)
+        }
+        Expr::And(a, b) => {
+            check_or_store(ctx, usable, a, vars)?;
+            check_or_store(ctx, usable, b, vars)
+        }
+        Expr::Not(e) => check_or_store(ctx, usable, e, vars),
+        Expr::Cmp { .. } => Ok(()),
+    }
+}
+
+fn collect_vars(expr: &Expr, out: &mut BTreeSet<String>) {
+    match expr {
+        Expr::Or(a, b) | Expr::And(a, b) => {
+            collect_vars(a, out);
+            collect_vars(b, out);
+        }
+        Expr::Not(e) => collect_vars(e, out),
+        Expr::Cmp { left, right, .. } => {
+            collect_val_vars(left, out);
+            collect_val_vars(right, out);
+        }
+    }
+}
+
+fn collect_val_vars(v: &ValueExpr, out: &mut BTreeSet<String>) {
+    match v {
+        ValueExpr::Prop { var, .. } | ValueExpr::Var(var) => {
+            out.insert(var.clone());
+        }
+        ValueExpr::List(items) => {
+            for item in items {
+                collect_val_vars(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn pattern_types(pattern: &Pattern) -> BTreeSet<String> {
+    let mut types = BTreeSet::new();
+    for node in &pattern.nodes {
+        types.insert(node.label.clone());
+    }
+    for rel in &pattern.rels {
+        types.insert(rel.rel_type.clone());
+    }
+    types
+}
+
 #[derive(Clone)]
 struct BoundRow {
     vars: HashMap<String, Bound>,
@@ -294,26 +439,199 @@ enum Bound {
         ty: String,
         props: BTreeMap<String, Value>,
     },
+    Scalar(Value),
 }
 
-fn exec_store(
+fn apply_clause(
     ctx: &QueryContext<'_>,
-    store: &Store,
-    mapping: &Mapping,
-    query: &Query,
+    usable: &[&Store],
+    clause: &Clause,
+    rows: Vec<BoundRow>,
     params: &Map<String, Value>,
 ) -> Result<Vec<BoundRow>, QueryError> {
-    let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
-    let mut rows = vec![BoundRow {
-        vars: HashMap::new(),
-    }];
-    for pattern in &query.patterns {
-        rows = match_pattern(&graph, mapping, pattern, rows, params)?;
+    match clause {
+        Clause::Unwind { list, alias } => unwind_rows(list, alias, rows, params),
+        Clause::Match {
+            optional,
+            patterns,
+            filter,
+        } => {
+            if *optional {
+                let mut out = Vec::new();
+                for row in rows {
+                    let mut matched = vec![row.clone()];
+                    for pattern in patterns {
+                        matched = match_pattern_all(ctx, usable, pattern, matched, params)?;
+                    }
+                    if let Some(filter) = filter {
+                        matched.retain(|r| eval_expr(filter, r, params).unwrap_or(false));
+                    }
+                    if matched.is_empty() {
+                        out.push(row);
+                    } else {
+                        out.extend(matched);
+                    }
+                }
+                Ok(out)
+            } else {
+                let mut next = rows;
+                for pattern in patterns {
+                    next = match_pattern_all(ctx, usable, pattern, next, params)?;
+                }
+                if let Some(filter) = filter {
+                    next.retain(|r| eval_expr(filter, r, params).unwrap_or(false));
+                }
+                Ok(next)
+            }
+        }
+        Clause::With { items, filter } => {
+            let mut next = Vec::new();
+            for row in rows {
+                next.push(project_with(items, &row)?);
+            }
+            if let Some(filter) = filter {
+                next.retain(|r| eval_expr(filter, r, params).unwrap_or(false));
+            }
+            Ok(next)
+        }
     }
-    if let Some(filter) = &query.filter {
-        rows.retain(|row| eval_expr(filter, row, params).unwrap_or(false));
+}
+
+fn unwind_rows(
+    list: &ValueExpr,
+    alias: &str,
+    rows: Vec<BoundRow>,
+    params: &Map<String, Value>,
+) -> Result<Vec<BoundRow>, QueryError> {
+    let mut out = Vec::new();
+    for row in rows {
+        let value = eval_value(list, &row, params)?;
+        let Some(items) = value.as_array() else {
+            if value.is_null() {
+                continue;
+            }
+            return Err(qerr("unsupported_cypher", "UNWIND expects a list"));
+        };
+        for item in items {
+            let mut next = row.clone();
+            next.vars.insert(alias.to_string(), Bound::Scalar(item.clone()));
+            out.push(next);
+        }
+    }
+    Ok(out)
+}
+
+fn project_with(items: &[WithItem], row: &BoundRow) -> Result<BoundRow, QueryError> {
+    let mut next = BoundRow {
+        vars: HashMap::new(),
+    };
+    for item in items {
+        let name = item.alias.clone().unwrap_or_else(|| match &item.item {
+            ReturnItem::Var(v) => v.clone(),
+            ReturnItem::Prop { var, prop } => format!("{var}.{prop}"),
+            ReturnItem::Count { .. } => "count".into(),
+        });
+        let bound = match &item.item {
+            ReturnItem::Var(v) => row
+                .vars
+                .get(v)
+                .cloned()
+                .unwrap_or(Bound::Scalar(Value::Null)),
+            ReturnItem::Prop { var, prop } => Bound::Scalar(prop_value(row, var, prop)),
+            ReturnItem::Count { .. } => {
+                return Err(qerr("unsupported_cypher", "count in WITH is outside M7b"));
+            }
+        };
+        next.vars.insert(name, bound);
+    }
+    Ok(next)
+}
+
+fn match_pattern_all(
+    ctx: &QueryContext<'_>,
+    usable: &[&Store],
+    pattern: &Pattern,
+    start: Vec<BoundRow>,
+    params: &Map<String, Value>,
+) -> Result<Vec<BoundRow>, QueryError> {
+    let types = pattern_types(pattern);
+    let hosts: Vec<&Store> = usable
+        .iter()
+        .copied()
+        .filter(|s| types.iter().all(|t| hosts(ctx, s, t)))
+        .collect();
+    if !hosts.is_empty() {
+        let mut merged = Vec::new();
+        for store in hosts {
+            let mapping = mapping_of(ctx, store);
+            let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
+            let rows = match_pattern(&graph, mapping, pattern, start.clone(), params)?;
+            merged = merge_rows(merged, rows, ctx.ontology)?;
+        }
+        return Ok(merged);
+    }
+    split_pattern(ctx, usable, pattern, start, params)
+}
+
+fn split_pattern(
+    ctx: &QueryContext<'_>,
+    usable: &[&Store],
+    pattern: &Pattern,
+    start: Vec<BoundRow>,
+    params: &Map<String, Value>,
+) -> Result<Vec<BoundRow>, QueryError> {
+    if pattern.rels.iter().any(|r| r.hops.is_some()) {
+        return Err(qerr(
+            "unsupported_cypher",
+            "variable length cannot cross store boundaries",
+        ));
+    }
+    let mut rows = start;
+    rows = expand_node_all(ctx, usable, &pattern.nodes[0], rows, params)?;
+    for (i, rel) in pattern.rels.iter().enumerate() {
+        let left = &pattern.nodes[i];
+        let right = &pattern.nodes[i + 1];
+        let mut next = Vec::new();
+        for store in usable {
+            if !(hosts(ctx, store, &rel.rel_type)
+                && hosts(ctx, store, &left.label)
+                && hosts(ctx, store, &right.label))
+            {
+                continue;
+            }
+            let mapping = mapping_of(ctx, store);
+            let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
+            let part = expand_rel(&graph, mapping, left, rel, right, rows.clone(), params)?;
+            next = merge_rows(next, part, ctx.ontology)?;
+        }
+        rows = next;
     }
     Ok(rows)
+}
+
+fn expand_node_all(
+    ctx: &QueryContext<'_>,
+    usable: &[&Store],
+    node: &NodePat,
+    rows: Vec<BoundRow>,
+    params: &Map<String, Value>,
+) -> Result<Vec<BoundRow>, QueryError> {
+    let mut merged = Vec::new();
+    let mut any = false;
+    for store in usable {
+        if !hosts(ctx, store, &node.label) {
+            continue;
+        }
+        any = true;
+        let mapping = mapping_of(ctx, store);
+        let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
+        let part = expand_node(&graph, mapping, node, rows.clone(), params)?;
+        merged = merge_rows(merged, part, ctx.ontology)?;
+    }
+    if !any {
+        return Err(qerr("coverage_miss", format!("{} is not hosted", node.label)));
+    }
+    Ok(merged)
 }
 
 fn match_pattern(
@@ -374,6 +692,9 @@ fn expand_rel(
     rows: Vec<BoundRow>,
     params: &Map<String, Value>,
 ) -> Result<Vec<BoundRow>, QueryError> {
+    if let Some((min, max)) = rel.hops {
+        return expand_var_rel(graph, mapping, left, rel, right, rows, params, min, max);
+    }
     let rm = mapping
         .relationship(&rel.rel_type)
         .ok_or_else(|| qerr("coverage_miss", "relationship not mapped"))?;
@@ -382,22 +703,17 @@ fn expand_rel(
         .ok_or_else(|| qerr("coverage_miss", "entity not mapped"))?;
     let mut out = Vec::new();
     for row in rows {
-        let Some(Bound::Node { keys: left_keys, .. }) = row.vars.get(&left.var) else {
+        let Some(Bound::Node { keys: left_keys, ty, .. }) = row.vars.get(&left.var) else {
             continue;
         };
-        let left_idx = find_node(graph, mapping, &left.label, left_keys);
+        let left_idx = find_node(graph, mapping, ty, left_keys);
         let Some(left_idx) = left_idx else { continue };
-        for grel in &graph.rels {
+        for (ri, grel) in graph.rels.iter().enumerate() {
             if grel.rel_type != rm.store_type {
                 continue;
             }
-            let other = match rel.dir {
-                RelDir::Out if grel.from == left_idx => grel.to,
-                RelDir::In if grel.to == left_idx => grel.from,
-                RelDir::Undirected if grel.from == left_idx => grel.to,
-                RelDir::Undirected if grel.to == left_idx => grel.from,
-                _ => continue,
-            };
+            let other = step(grel.from, grel.to, left_idx, rel.dir);
+            let Some(other) = other else { continue };
             let gnode = &graph.nodes[other];
             if gnode.label != rem.store_label {
                 continue;
@@ -417,10 +733,91 @@ fn expand_rel(
                 );
             }
             next.vars.insert(right.var.clone(), bound);
+            let _ = ri;
             out.push(next);
         }
     }
     Ok(out)
+}
+
+fn expand_var_rel(
+    graph: &MemoryGraph,
+    mapping: &Mapping,
+    left: &NodePat,
+    rel: &RelPat,
+    right: &NodePat,
+    rows: Vec<BoundRow>,
+    params: &Map<String, Value>,
+    min: u8,
+    max: u8,
+) -> Result<Vec<BoundRow>, QueryError> {
+    let rm = mapping
+        .relationship(&rel.rel_type)
+        .ok_or_else(|| qerr("coverage_miss", "relationship not mapped"))?;
+    let rem = mapping
+        .entity(&right.label)
+        .ok_or_else(|| qerr("coverage_miss", "entity not mapped"))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let Some(Bound::Node { keys: left_keys, ty, .. }) = row.vars.get(&left.var) else {
+            continue;
+        };
+        let Some(start) = find_node(graph, mapping, ty, left_keys) else {
+            continue;
+        };
+        let mut stack = vec![(start, 0u8, Vec::<usize>::new())];
+        while let Some((idx, depth, used)) = stack.pop() {
+            if depth >= min && depth <= max {
+                let gnode = &graph.nodes[idx];
+                if gnode.label == rem.store_label {
+                    let bound = bind_node(mapping, &right.label, &gnode.props);
+                    if node_props_match(right, &bound, params)? {
+                        let mut next = row.clone();
+                        if let Some(var) = &rel.var {
+                            let items: Vec<Value> = used
+                                .iter()
+                                .map(|i| {
+                                    Value::Object(
+                                        bind_rel_props(mapping, &rel.rel_type, &graph.rels[*i].props)
+                                            .into_iter()
+                                            .collect(),
+                                    )
+                                })
+                                .collect();
+                            next.vars.insert(var.clone(), Bound::Scalar(Value::Array(items)));
+                        }
+                        next.vars.insert(right.var.clone(), bound);
+                        out.push(next);
+                    }
+                }
+            }
+            if depth == max {
+                continue;
+            }
+            for (ri, grel) in graph.rels.iter().enumerate() {
+                if grel.rel_type != rm.store_type || used.contains(&ri) {
+                    continue;
+                }
+                let Some(other) = step(grel.from, grel.to, idx, rel.dir) else {
+                    continue;
+                };
+                let mut next_used = used.clone();
+                next_used.push(ri);
+                stack.push((other, depth + 1, next_used));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn step(from: usize, to: usize, at: usize, dir: RelDir) -> Option<usize> {
+    match dir {
+        RelDir::Out if from == at => Some(to),
+        RelDir::In if to == at => Some(from),
+        RelDir::Undirected if from == at => Some(to),
+        RelDir::Undirected if to == at => Some(from),
+        _ => None,
+    }
 }
 
 fn find_node(
@@ -436,7 +833,9 @@ fn find_node(
                 em.property_map
                     .get(k)
                     .and_then(|sp| n.props.get(sp))
-                    == Some(v)
+                    .map(|got| got == v)
+                    .unwrap_or(false)
+                    || n.props.get(k) == Some(v)
             })
     })
 }
@@ -450,7 +849,6 @@ fn bind_node(mapping: &Mapping, ty: &str, store_props: &Map<String, Value>) -> B
         }
     }
     let mut keys = BTreeMap::new();
-    // id keys filled later if ontology available; use mapped keys present
     for (k, v) in &props {
         keys.insert(k.clone(), v.clone());
     }
@@ -488,6 +886,7 @@ fn node_props_match(node: &NodePat, bound: &Bound, params: &Map<String, Value>) 
 
 fn eval_expr(expr: &Expr, row: &BoundRow, params: &Map<String, Value>) -> Result<bool, QueryError> {
     match expr {
+        Expr::Or(a, b) => Ok(eval_expr(a, row, params)? || eval_expr(b, row, params)?),
         Expr::And(a, b) => Ok(eval_expr(a, row, params)? && eval_expr(b, row, params)?),
         Expr::Not(e) => Ok(!eval_expr(e, row, params)?),
         Expr::Cmp { left, op, right } => {
@@ -505,12 +904,31 @@ fn eval_value(expr: &ValueExpr, row: &BoundRow, params: &Map<String, Value>) -> 
             .get(name)
             .cloned()
             .ok_or_else(|| qerr("unsupported_cypher", format!("missing param {name}"))),
-        ValueExpr::Prop { var, prop } => match row.vars.get(var) {
+        ValueExpr::Var(var) => match row.vars.get(var) {
+            Some(Bound::Scalar(v)) => Ok(v.clone()),
             Some(Bound::Node { props, .. }) | Some(Bound::Rel { props, .. }) => {
-                Ok(props.get(prop).cloned().unwrap_or(Value::Null))
+                Ok(Value::Object(props.iter().map(|(k, v)| (k.clone(), v.clone())).collect()))
             }
             None => Ok(Value::Null),
         },
+        ValueExpr::List(items) => {
+            let mut out = Vec::new();
+            for item in items {
+                out.push(eval_value(item, row, params)?);
+            }
+            Ok(Value::Array(out))
+        }
+        ValueExpr::Prop { var, prop } => Ok(prop_value(row, var, prop)),
+    }
+}
+
+fn prop_value(row: &BoundRow, var: &str, prop: &str) -> Value {
+    match row.vars.get(var) {
+        Some(Bound::Node { props, .. }) | Some(Bound::Rel { props, .. }) => {
+            props.get(prop).cloned().unwrap_or(Value::Null)
+        }
+        Some(Bound::Scalar(Value::Object(map))) => map.get(prop).cloned().unwrap_or(Value::Null),
+        _ => Value::Null,
     }
 }
 
@@ -565,6 +983,7 @@ fn same_identity(a: &BoundRow, b: &BoundRow, ontology: &Ontology) -> bool {
             keys.iter().all(|k| props.get(k) == props2.get(k))
         }
         (Bound::Rel { ty, .. }, Some(Bound::Rel { ty: ty2, .. })) => ty == ty2,
+        (Bound::Scalar(v), Some(Bound::Scalar(v2))) => v == v2,
         _ => false,
     })
 }
@@ -620,12 +1039,7 @@ fn project(
                     CountArg::Var(v) => rows.iter().filter(|r| r.vars.contains_key(v)).count() as i64,
                     CountArg::Prop { var, prop } => rows
                         .iter()
-                        .filter(|r| match r.vars.get(var) {
-                            Some(Bound::Node { props, .. }) | Some(Bound::Rel { props, .. }) => {
-                                props.get(prop).map(|v| !v.is_null()).unwrap_or(false)
-                            }
-                            None => false,
-                        })
+                        .filter(|r| !prop_value(r, var, prop).is_null())
                         .count() as i64,
                 };
                 row.insert(columns[i].clone(), json!(n));
@@ -654,14 +1068,10 @@ fn project(
                     Some(Bound::Rel { props, .. }) => {
                         Value::Object(props.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                     }
+                    Some(Bound::Scalar(v)) => v.clone(),
                     None => Value::Null,
                 },
-                ReturnItem::Prop { var, prop } => match bound.vars.get(var) {
-                    Some(Bound::Node { props, .. }) | Some(Bound::Rel { props, .. }) => {
-                        props.get(prop).cloned().unwrap_or(Value::Null)
-                    }
-                    None => Value::Null,
-                },
+                ReturnItem::Prop { var, prop } => prop_value(&bound, var, prop),
                 ReturnItem::Count { .. } => Value::Null,
             };
             row.insert(columns[i].clone(), value);

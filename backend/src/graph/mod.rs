@@ -24,6 +24,10 @@ pub struct CypherCaps {
 
 impl CypherCaps {
     pub fn memory_m7a() -> Self {
+        Self::memory_m7b()
+    }
+
+    pub fn memory_m7b() -> Self {
         Self {
             r#match: true,
             r#where: true,
@@ -34,12 +38,12 @@ impl CypherCaps {
             skip: true,
             limit: true,
             param: true,
-            optional_match: false,
-            with: false,
-            unwind: false,
-            or: false,
-            var_length: false,
-            unwind_bind_rows: false,
+            optional_match: true,
+            with: true,
+            unwind: true,
+            or: true,
+            var_length: true,
+            unwind_bind_rows: true,
         }
     }
 }
@@ -116,7 +120,7 @@ impl GraphAdapter for MemoryAdapter {
     }
 
     fn capabilities(&self) -> CypherCaps {
-        CypherCaps::memory_m7a()
+        CypherCaps::memory_m7b()
     }
 
     fn introspect(&self, store_id: &str) -> StoreSchema {
