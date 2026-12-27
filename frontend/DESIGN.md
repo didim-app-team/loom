@@ -1,0 +1,134 @@
+# frontend — DESIGN
+
+SPA **내부** 설계. API 계약은 [ARCHITECTURE.md](../ARCHITECTURE.md) §5.
+
+코드가 들어오기 전이므로 `## Commands`는 두지 않는다.
+
+## 역할
+
+테넌트, 하향 온톨로지, 스토어, 상향 스키마, 매핑을 편집·확인한다. 그래프 DB에 직접 붙지 않는다.
+
+## 스택
+
+- Vite + React + TypeScript
+- Tailwind CSS v4 (`@tailwindcss/vite`). 설정은 CSS `@import "tailwindcss"`, 별도 `tailwind.config.js`는 두지 않음
+- shadcn/ui. 버튼·폼·테이블·다이얼로그·사이드바는 이 컴포넌트를 쓴다
+- React Router
+- TanStack Query: 서버 상태
+- Zustand: dirty, 사이드바 등 UI 상태. Query 데이터를 복제하지 않음
+- React Hook Form + Zod
+- Vitest + Testing Library
+
+로컬 개발은 Vite `server.proxy`가 `/api`와 `/mcp`를 백엔드 listen 주소로 넘긴다. 프로덕션 정적 파일 서빙 위치는 배포 때 정한다.
+
+## 예정 폴더
+
+```
+frontend/
+  DESIGN.md
+  package.json
+  components.json
+  vite.config.ts          proxy /api, /mcp
+  src/
+    main.tsx
+    app.tsx                 Router
+    index.css
+    components/ui/          shadcn
+    components/layout/
+    routes/
+    api/                    fetch, If-Match, 오류 파싱
+    stores/workspace.ts
+    schemas/                Zod. ARCHITECTURE §4 이름·타입
+```
+
+## 화면
+
+| 경로 | 화면 | 주요 동작 |
+|------|------|-----------|
+| `/` | 테넌트 목록·생성 | 생성, 삭제 확인 |
+| `/t/:tenantId` | 테넌트 홈 | 버전, 스토어 수, `/validate` 실행, 테넌트 삭제 |
+| `/t/:tenantId/ontology` | 온톨로지 편집 | 엔티티·관계·속성, 버전 필드, YAML import/export, 저장 |
+| `/t/:tenantId/stores` | 스토어 목록 | 등록(`id`, `kind`, `dsn_env`), 삭제 |
+| `/t/:tenantId/stores/:storeId` | 스토어 | introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
+| `/t/:tenantId/stores/:storeId/mapping` | 매핑 | 엔티티 `store_label`+`property_map`, 관계 `store_type`+`property_map` |
+
+레이아웃: 왼쪽 테넌트 내비, 오른쪽 본문. shadcn `Sidebar` + `Table` + `Dialog` + `Form`.
+
+온톨로지 화면은 도메인 이름만 다룬다. 스토어 라벨은 매핑 화면에서만 보인다. 테넌트 id의 정본은 URL `tenantId`다. Zustand에 복사하지 않는다.
+
+## 폼 동작
+
+온톨로지:
+
+- 불러온 문서의 `ontology_version`을 보여 준다
+- 저장 시 본문이 바뀌었으면 버전 필드가 이전과 달라야 한다. 클라이언트가 먼저 막고, 서버 `version_not_bumped`도 표시한다
+- 속성 타입 select: `string` `int` `float` `bool` `date` `datetime`
+- `id_keys`는 해당 엔티티 속성 중에서만 고른다
+
+매핑:
+
+- 행 단위로 도메인 타입을 추가한다. 온톨로지에 있는 이름만 고른다
+- `property_map`은 도메인 속성 → 스토어 속성 입력이다. 별도 `id_keys` 맵 UI는 없다
+- 도메인 `id_keys`가 `property_map`에 없으면 저장 전에 막는다
+- 스냅샷에 없는 스토어 이름은 warning 배지로 보여 주고 저장은 허용한다
+- 저장 성공 후 스토어 핀이 테넌트 버전과 같아졌는지 스토어 Query로 다시 읽는다
+
+스토어 등록 `dsn_env`는 `LOOM_STORE_`로 시작해야 한다. `kind=memory`면 비워 둔다.
+
+ingest-spec 화면은 읽기 전용이다. required 속성 미매핑이면 서버 409 메시지를 보여 준다.
+
+삭제는 `Dialog`로 확인한다. 테넌트 삭제는 스토어·매핑이 함께 지워진다고 적는다.
+
+## 데이터
+
+Query 키:
+
+- `['tenants']`
+- `['tenant', tid]`
+- `['ontology', tid]`
+- `['stores', tid]`
+- `['store', tid, sid]`
+- `['schema', tid, sid]`
+- `['mapping', tid, sid]`
+- `['ingestSpec', tid, sid]`
+
+`api/`는 GET 응답의 `revision`을 보관하고, 온톨로지 PUT과 기존 매핑 PUT에 `If-Match: "<revision>"`을 붙인다. 매핑이 아직 없으면 `If-Match`를 생략한다.
+
+저장 성공 시 관련 키를 invalidate한다. 매핑 저장은 `['store', tid, sid]`, `['stores', tid]`, `['ingestSpec', tid, sid]`도 무효화한다.
+
+412면 해당 Query를 다시 읽고, 다른 저장이 있었다고 표시한 뒤 폼을 서버 문서로 되돌릴지 묻는다.
+
+오류 본문 `issues[]`:
+
+- `severity=error`: 폼 상단 목록 + `path` 필드. 예: `entities[0].property_map.ext_id`
+- `severity=warning`: 저장 성공 뒤에도 상단과 해당 필드에 남긴다
+
+`/validate` 결과는 테넌트 홈 테이블에 `path`/`code`/`message`로 보여 준다.
+
+온톨로지·매핑 편집은 문서 전체를 PUT한다. 부분 패치 API는 1차에 없다.
+
+Zod는 이름 규칙, `id_keys`, from/to, 속성 타입, `dsn_env` prefix를 클라이언트에서 먼저 검사한다. 최종 거부는 서버 검증이다.
+
+## 상태
+
+Zustand `workspace`:
+
+- `sidebarOpen`
+- `ontologyDirty`
+- `mappingDirty`
+
+dirty는 저장 전 이탈 경고에만 쓴다. 편집 중 값은 폼 상태다. Query 캐시와 폼을 동시에 정본으로 두지 않는다.
+
+## 오류·빈 상태
+
+- 테넌트 없음: 생성 유도
+- 스토어 없음: 등록 유도
+- 스키마 없음: introspect 유도. 없어도 매핑 화면은 연다
+- 매핑 없음: 매핑 편집 유도. 재핀 버튼은 이때만 보인다
+- 백엔드 검증 실패: `issues`를 표시
+- 핀 불일치: 홈과 스토어 화면에 매핑을 다시 저장하라고 표시
+- 스냅샷에 없는 이름: warning. 저장 버튼은 유지
+
+## 접근성
+
+shadcn 기본 포커스·라벨을 유지한다. 아이콘만 있는 버튼에는 `aria-label`을 둔다. 삭제 Dialog는 포커스를 가둔다.

@@ -1,0 +1,124 @@
+# ROADMAP.md
+
+loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
+
+체크리스트: `- [ ]` 할 일 · `- [x]` 완료 · `- [-]` 취소 · `- [~]` 연기.
+
+---
+
+## 결정 로그
+
+| 날짜 | 결정 | 근거 |
+|------|------|------|
+| 2026-12-27 | 리부트. 이전 코드·Python·Hydra/Puppy 스택을 쓰지 않는다 | 사용자 |
+| 2026-12-27 | 런타임은 Rust 백엔드 + React SPA | 사용자 |
+| 2026-12-27 | 온톨로지 두 레벨: 하향 도메인 + 상향 스토어 스키마 + 매핑 | 사용자 |
+| 2026-12-27 | 테넌트 1, 공통 온톨로지 1, 스토어 N | 사용자 |
+| 2026-12-27 | MCP는 백엔드 프로세스에 합친다. Tool + Resource | 사용자 |
+| 2026-12-27 | 질의는 OpenCypher 읽기 코어. 가드 후 pushdown·merge | 사용자 |
+| 2026-12-27 | 메타데이터 1차 SQLite, 저장소 trait로 PG 확장 | 사용자 |
+| 2026-12-27 | SPA: Tailwind, shadcn/ui, TanStack Query, Zustand, RHF+Zod | 사용자 |
+| 2026-12-27 | 수집은 DB 중립 ingest-spec, 쓰기 게이트, 스토어 emitter | 사용자 |
+| 2026-12-27 | 매핑 PUT이 스토어 핀을 같이 올린다. 내용 변경 시 버전 bump | 계획 검토 반영 |
+| 2026-12-27 | 핀 불일치 스토어가 질의 타입을 호스팅하면 부분 결과 없이 실패 | 계획 검토 반영 |
+| 2026-12-27 | 스냅샷에 없는 스토어 이름은 warning. 스냅샷은 관측치 | 계획 검토 반영 |
+| 2026-12-27 | 읽기 부분 매핑에서 요청 속성 미매핑은 coverage_miss | 계획 검토 반영 |
+| 2026-12-27 | 속성 타입에 date/datetime 포함. DISTINCT·count는 M7a | 계획 검토 반영 |
+| 2026-12-27 | list_changed는 URI 목록이 바뀔 때만 | 계획 검토 반영 |
+
+순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
+
+---
+
+## 착수 조건
+
+- [x] 이 문서 세트의 계약·폴더·상세 설계 리뷰 반영
+- [x] ARCHITECTURE §1 사인오프 (저장소 문서 기준 구현 착수)
+
+---
+
+## M0 — 문서 계약
+
+- [x] 루트·폴더 설계 문서 초안
+- [x] 리뷰를 ARCHITECTURE와 각 DESIGN.md에 반영
+- [x] ARCHITECTURE §1 사인오프
+
+## M1 — 하향 온톨로지와 메타데이터
+
+- [ ] SQLite 스키마·마이그레이션, 저장소 trait, SQLite 구현
+- [ ] 온톨로지 검증·버전 bump, HTTP GET/PUT/DELETE, YAML import/export, If-Match
+- [ ] `/validate` dry-run, issues 오류 포맷
+- [ ] PG 구현은 하지 않음. trait만 유지
+
+## M2 — SPA 온톨로지 편집
+
+- [ ] Vite, Tailwind, shadcn/ui, Query, Zustand, RHF+Zod 골격
+- [ ] 테넌트·엔티티·관계·속성 편집, issues 표시, 저장
+- [ ] 브라우저에서 편집 흐름 확인
+
+## M3 — 상향 스토어 스키마
+
+- [ ] 테넌트에 스토어 복수 등록
+- [ ] 인메모리 어댑터 introspect. 첫 라이브 DB는 이 마일스톤에서 고름
+- [ ] 스키마 스냅샷 저장·조회
+
+## M4 — 매핑
+
+- [ ] 스토어별 도메인↔스토어 매핑. PUT이 핀을 같이 갱신
+- [ ] 버전 핀·미매핑·끝점 검증. 스냅샷 불일치는 warning
+- [ ] SPA 스토어 목록·매핑 화면
+- [ ] ingest-spec 생성 API
+
+## M5 — MCP Resource
+
+- [ ] `/mcp` Resource: 온톨로지·스토어·스키마·매핑·ingest-spec·스킬
+- [ ] URI 목록 변경 시 `listChanged` (`subscriptions/listen`)
+
+## M7a — MCP Query Tool 코어
+
+- [ ] M7a 파서·가드: MATCH, WHERE, RETURN, DISTINCT, count, ORDER BY, SKIP, LIMIT, $param
+- [ ] 동일 스토어 pushdown, 경계 bind join, 식별 키 merge
+- [ ] 핀 불일치·요청 속성 미매핑은 부분 결과 없이 실패
+- [ ] 파일럿 `WORKS_AT` 조회, 2 스토어 fixture
+- [ ] 레벨 2 미지원·coverage miss 명시 오류
+
+## M6 — 추출 스킬
+
+- [ ] 정형·비정형 원천에서 후보·제안·매핑 초안
+- [ ] MCP Resource로 현재 정본 읽기, `/validate` dry-run
+- [ ] 근거 인용, 숫자·날짜·식별자는 결정적 추출
+
+## M7b — MCP Query Tool 확장
+
+- [ ] OPTIONAL MATCH, WITH, UNWIND, 단일 스토어 가변 길이
+- [ ] 교차 스토어 OPTIONAL MATCH는 left outer bind join
+- [ ] 교차 스토어 가변 길이·교차 스토어 OR는 거부
+
+---
+
+## 이후 (첫 슬라이스 밖)
+
+- [ ] 수집 파이프라인과 쓰기 게이트 실행
+- [ ] 스토어 emitter (DB별 제약·매핑 산출)
+- [ ] PostgreSQL 메타데이터 백엔드
+- [ ] MCP를 별도 바이너리로 분리 (질의 부하·stdio가 필요해질 때)
+- [ ] 속성 단위 수직 분할과 null 채움 merge
+- [ ] 중복 호스팅 충돌 시 스토어 우선순위
+
+---
+
+## 미결정
+
+- 첫 라이브 그래프 DB 종류. 후보는 Bolt 기반 Neo4j 또는 Memgraph
+- 인증·테넌트 권한. 이후 `/mcp/{tenant_id}` 또는 토큰-테넌트 바인딩
+- 속성 타입 배열을 1차에 넣을지
+- `search_entities` 전문 검색을 1차에 넣을지 (1차는 exact)
+- 쓰기 게이트를 백엔드 HTTP로 열지, 수집기 라이브러리로만 둘지
+- MCP `resources.subscribe`를 넣을지 (1차는 `listChanged`만)
+- 프로덕션에서 SPA를 axum이 같이 서빙할지 분리할지
+
+---
+
+## 진행 규칙
+
+문서 변경 → 테스트 실패 → 구현 → 테스트 통과. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.

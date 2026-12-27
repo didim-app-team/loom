@@ -1,0 +1,413 @@
+# ARCHITECTURE.md
+
+loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트 *내부*는 각 `DESIGN.md`를 본다.
+
+이번 저장소는 리부트다. 이전 코드·스택을 전제로 하지 않는다.
+
+## 1. 계약사항
+
+1. **온톨로지가 중심이다.** SPA·스킬·MCP·수집은 같은 테넌트 공통 온톨로지에 정렬된다.
+2. **테넌트 1 = 도메인 1 = 공통 온톨로지 1.** 온톨로지 런타임 정본은 메타데이터 DB다. YAML은 import/export용이다.
+3. **온톨로지는 두 레벨이다.** 하향 도메인 온톨로지와 상향 스토어 스키마를 분리하고, 그 사이를 스토어별 매핑으로 잇는다. 논리 온톨로지에 라벨·테이블·DB 방언을 넣지 않는다.
+4. **테넌트 아래 스토어는 복수다.** 스토어마다 그래프 DB 종류가 달라도 된다. 같은 도메인 타입이 여러 스토어에 있어도 된다.
+5. **에이전트·SPA는 도메인 이름만 본다.** 스토어 라벨·방언·내부 element id는 매핑 뒤에 숨긴다. SPA의 매핑 화면만 스토어 이름을 보여 준다.
+6. **교차 스토어 조인 키는 도메인 식별 키다.** 같은 테넌트·같은 타입이면 스토어가 달라도 같은 원천 식별자다. 내부 그래프 id로 조인하지 않는다.
+7. **MCP는 백엔드 프로세스에 같이 둔다.** REST `/api`와 MCP `/mcp`가 메타데이터·그래프 어댑터를 공유한다. 프로세스 1개가 여러 테넌트를 서비스한다. 각 MCP 요청은 `tenant_id`로 테넌트 1 + 온톨로지 버전 1 + 그 테넌트 스토어 N을 고른다.
+8. **MCP는 Tool과 Resource를 같이 준다.** Resource는 읽기 전용 메타데이터·스킬 본문이다. 인스턴스 조회는 Tool이다. 그래프 전체를 Resource로 덤프하지 않는다.
+9. **질의는 OpenCypher 읽기 코어다.** 레벨 1은 MCP 공개 계약, 레벨 2는 스토어 실행 능력이다. 쓰기·프로시저·무가드 raw Cypher는 거부한다. 1차 공개 범위는 M7a 다음 M7b다.
+10. **질의 실행은 검증 → 매핑 rewrite → 동일 스토어 pushdown → 경계 bind join → 식별 키 merge → 도메인 투영이다.** UNION만으로 교차 스토어를 끝내지 않는다. 중간 행 상한, 핀 불일치, 요청 속성 미매핑이면 부분 결과 없이 실패한다.
+11. **수집기는 DB 중립 ingest-spec만 본다.** loom 쓰기 게이트가 계약을 검사하고, 스토어 emitter가 DB별 제약·매핑 산출물을 만든다. 첫 슬라이스는 계약 JSON과 게이트 규칙만 고정한다.
+12. **메타데이터와 그래프 인스턴스를 섞지 않는다.** 테넌트·온톨로지·스키마 스냅샷·매핑·버전 핀은 메타데이터 DB(1차 SQLite)에 둔다. 그래프 인스턴스는 각 그래프 DB에 둔다.
+13. **메타데이터 접근은 저장소 trait다.** API·검증·MCP는 SQLite/PG 드라이버를 직접 보지 않는다. 이후 PostgreSQL은 같은 trait의 두 번째 백엔드다.
+14. **정본 변경은 검증을 통과해야 한다.** 온톨로지 내용이 바뀌면 `ontology_version`을 올린다. 매핑 PUT은 테넌트 버전을 검증하고 같은 트랜잭션에서 스토어 핀을 갱신한다. 매핑 없는 스토어는 MCP 조회에서 제외한다. 핀이 불일치한 스토어가 질의에 등장한 타입을 저장된 매핑으로 호스팅하면 그 질의는 `ontology_version_mismatch`로 실패한다. 질의와 무관한 타입만 가진 불일치 스토어는 무시한다. 미매핑 스토어 타입은 에이전트 표면에 올리지 않는다. 다른 테넌트 때문에 프로세스 전체를 내리지 않는다.
+15. **스킬은 정본을 직접 바꾸지 않는다.** MCP Resource로 현재 정본을 읽고 제안을 만든다. 반영은 사용자 승인 뒤 HTTP API로만 한다.
+
+```mermaid
+flowchart TB
+  subgraph topDown [TopDown]
+    DomainOnt["domain ontology"]
+  end
+  subgraph bottomUp [BottomUp]
+    StoreA["store A schema"]
+    StoreB["store B schema"]
+  end
+  Map["per-store mapping"]
+  DomainOnt --> Map
+  StoreA --> Map
+  StoreB --> Map
+  Map --> Backend["backend process"]
+  Spa["React SPA"] -->|"HTTP /api"| Backend
+  Skill["skills"] -->|"MCP Resource"| Backend
+  Agent["agent"] -->|"MCP Tool"| Backend
+  Backend --> Meta["metadata SQLite"]
+  Backend -->|"pushdown"| Graphs["graph DB adapters"]
+```
+
+## 2. 컴포넌트와 경계
+
+| 컴포넌트 | 책임 | 비책임 |
+|----------|------|--------|
+| `backend/` | 메타데이터 CRUD·검증, HTTP API, MCP Tool/Resource, Cypher 가드·플래너, 그래프 어댑터, ingest-spec 생성 | SPA 렌더, 스킬 추론, 그래프 인스턴스 정본 보관 |
+| `frontend/` | 테넌트·온톨로지·스토어·매핑 편집 UI | 질의 계획, 그래프 직접 접속 |
+| `skills/` | 정형·비정형 원천에서 상향 후보·하향 제안·매핑 초안 | 정본 무단 반영, DB 방언 수집 |
+| 메타데이터 DB | 테넌트·온톨로지·스키마·매핑·핀 | 그래프 인스턴스 |
+| 그래프 DB | 스토어 인스턴스 | 도메인 온톨로지 정본 |
+
+내부 설계: [backend/DESIGN.md](backend/DESIGN.md), [frontend/DESIGN.md](frontend/DESIGN.md), [skills/DESIGN.md](skills/DESIGN.md).
+
+## 3. 폴더 구조
+
+현재(문서만):
+
+```
+loom/
+  AGENTS.md          CLAUDE.md, GEMINI.md → AGENTS.md
+  ARCHITECTURE.md
+  README.md
+  ROADMAP.md
+  backend/DESIGN.md
+  frontend/DESIGN.md
+  skills/DESIGN.md
+```
+
+구현 후 예정. 별도 `mcp/` 폴더는 두지 않는다.
+
+```
+loom/
+  backend/
+    DESIGN.md
+    Cargo.toml
+    src/                 api, mcp, domain, persist, query, graph
+    migrations/sqlite/
+  frontend/
+    DESIGN.md
+    package.json
+    src/                 routes, components, api
+  skills/
+    DESIGN.md
+    ontology-extract/
+      SKILL.md
+      scripts/
+```
+
+## 4. 메타데이터 형태
+
+식별자는 문자열이다. 이름 규칙: entity `^[A-Z][A-Za-z0-9_]*$`, relationship `^[A-Z][A-Z0-9_]*$`, property `^[a-z][a-z0-9_]*$`. 테넌트·스토어 id는 `^[a-z][a-z0-9_]*$`.
+
+속성 타입 1차: `string` | `int` | `float` | `bool` | `date` | `datetime`. `date`는 `YYYY-MM-DD`, `datetime`은 RFC 3339.
+
+HTTP 문서에는 낙관적 잠금용 `revision`(정수)이 붙는다. YAML import/export와 MCP Resource 본문의 논리 문서에는 `revision`을 넣지 않는다.
+
+### 4.1 Tenant
+
+| 필드 | 설명 |
+|------|------|
+| `id` | 테넌트 id |
+| `name` | 표시 이름 |
+| `ontology_version` | 공통 온톨로지 버전 (semver 문자열) |
+| `revision` | 테넌트·온톨로지 저장 세대. 생성 시 1 |
+
+생성 직후 온톨로지는 빈 `entities`/`relationships`, 버전 `0.1.0`.
+
+### 4.2 Domain ontology
+
+논리 모델만 담는다. HTTP PUT·MCP Resource·YAML이 같은 문서다.
+
+```json
+{
+  "ontology_version": "0.1.0",
+  "entities": [
+    {
+      "name": "Person",
+      "id_keys": ["ext_id"],
+      "properties": [
+        { "name": "ext_id", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": false }
+      ]
+    },
+    {
+      "name": "Organization",
+      "id_keys": ["ext_id"],
+      "properties": [
+        { "name": "ext_id", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": false }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "name": "WORKS_AT",
+      "from": "Person",
+      "to": "Organization",
+      "properties": []
+    }
+  ]
+}
+```
+
+불변:
+
+- `id_keys` ⊆ `properties[].name`, 멤버는 `required: true`
+- `relationships[].from` / `to` ∈ `entities[].name`
+- 한 스토어 안에서 관계 인스턴스 식별은 `(type, from id_keys, to id_keys)`
+- 이름 중복 불가
+- 1차 제약: 관계 이름은 테넌트 안에서 유일하고 `from`/`to`는 단일 엔티티다. `Person -[:LOCATED_IN]-> City`와 `Organization -[:LOCATED_IN]-> City`를 같이 두지 못한다
+- 1차 제약: 같은 두 노드 사이 같은 타입의 병렬 관계를 구분하지 않는다
+- 내용이 바뀌면 `ontology_version`을 올린다. 같은 버전 문자열로 본문만 덮어쓰지 않는다
+
+### 4.3 Store
+
+| 필드 | 설명 |
+|------|------|
+| `id` | 스토어 id (테넌트 내 유일) |
+| `tenant_id` | 소속 테넌트 |
+| `kind` | 그래프 DB 종류. 예: `memory`, 이후 라이브 엔진 이름 |
+| `ontology_version` | 스토어 핀. 매핑이 있으면 매핑·테넌트 버전과 같아야 조회에 쓰인다 |
+| `dsn_env` | 접속 비밀의 환경 변수 이름. `^LOOM_STORE_[A-Z0-9_]+$`. 값 자체는 메타 DB에 두지 않음. `memory`는 생략 가능 |
+| `revision` | 스토어 저장 세대 |
+
+등록 시 `ontology_version`은 현재 테넌트 버전으로 핀한다. 온톨로지 버전을 바꿔도 스토어 핀은 자동으로 따라가지 않는다. 매핑이 있으면 `PUT .../mapping`이 핀을 같이 올린다. 매핑이 없을 때만 `PUT .../stores/{sid}`로 재핀한다.
+
+### 4.4 Store schema snapshot (상향)
+
+introspect 또는 스킬 후보의 스냅샷. 스토어에서 **관측된** 이름을 담는다. 매핑의 의도 목록이 아니다.
+
+```json
+{
+  "store_id": "store_a",
+  "captured_at": "2026-12-27T00:00:00Z",
+  "labels": [
+    {
+      "name": "Person",
+      "properties": [{ "name": "ext_id", "types": ["string"] }],
+      "key_candidates": ["ext_id"]
+    }
+  ],
+  "relationship_types": [
+    {
+      "name": "WORKS_AT",
+      "from_labels": ["Person"],
+      "to_labels": ["Organization"],
+      "properties": []
+    }
+  ]
+}
+```
+
+### 4.5 Mapping
+
+스토어마다 하나. 도메인 이름 ↔ 그 스토어 이름. 식별 키 대응은 `property_map`만 쓴다.
+
+```json
+{
+  "store_id": "store_a",
+  "ontology_version": "0.1.0",
+  "entities": [
+    {
+      "name": "Person",
+      "store_label": "Person",
+      "property_map": { "ext_id": "ext_id", "name": "name" }
+    }
+  ],
+  "relationships": [
+    {
+      "name": "WORKS_AT",
+      "store_type": "WORKS_AT",
+      "property_map": {}
+    }
+  ]
+}
+```
+
+불변 (오류):
+
+- 매핑된 도메인 이름은 온톨로지에 있어야 한다
+- 도메인 `id_keys`의 모든 키는 `property_map`에 있어야 한다
+- `property_map` 키는 도메인 속성, 값은 스토어 속성이다
+- 관계 매핑이 있으면 양끝 entity도 같은 스토어에 매핑되어야 한다
+- 매핑 `ontology_version`은 저장 시점의 테넌트 버전과 같아야 한다
+- 읽기 매핑은 `id_keys`만 필수다. 그 외 속성은 빠져도 저장할 수 있다
+
+경고 (저장은 허용):
+
+- 스키마 스냅샷에 없는 `store_label` / `store_type` / 속성 / `from_labels`·`to_labels`
+- 스냅샷이 없거나 비어 있거나, 기존 스토어에 아직 없는 타입을 추가 매핑하는 경우를 같은 규칙으로 다룬다
+
+온톨로지의 모든 타입은 테넌트 안 최소 1개의 핀 일치·매핑된 스토어에 있어야 MCP가 그 타입을 연다. 이 조건은 `/validate`와 MCP Tool에서 검사한다. 매핑 PUT 자체는 부분 매핑을 허용한다.
+
+## 5. HTTP API
+
+SPA와 승인된 정본 반영이 사용한다. JSON. 오류는 `{ "error": "<code>", "message": "...", "issues": [ ... ] }`. `issues`는 검증 실패와 `/validate`에 넣는다.
+
+```json
+{
+  "error": "validation_failed",
+  "message": "2 validation issues",
+  "issues": [
+    {
+      "code": "missing_id_key",
+      "path": "entities[0].property_map.ext_id",
+      "severity": "error",
+      "message": "id_keys ext_id must be in property_map"
+    }
+  ]
+}
+```
+
+`severity`는 `error` | `warning`. 경고만 있으면 저장은 성공하고, `/validate`는 `{ "ok": true, "issues": [ warning... ] }`를 줄 수 있다.
+
+온톨로지 PUT과 이미 있는 매핑 PUT은 `If-Match: "<revision>"`을 요구한다. 없거나 다르면 412 `precondition_failed`. 매핑이 아직 없는 첫 PUT은 `If-Match`를 생략한다.
+
+| 방법 | 경로 | 설명 |
+|------|------|------|
+| `GET` | `/api/tenants` | `{ "items": [ Tenant, ... ] }` |
+| `POST` | `/api/tenants` | `{ "id", "name" }` → Tenant |
+| `GET` | `/api/tenants/{tid}` | Tenant |
+| `PUT` | `/api/tenants/{tid}` | `{ "name" }` |
+| `DELETE` | `/api/tenants/{tid}` | 테넌트와 그 아래 스토어·스냅샷·매핑·온톨로지 삭제 |
+| `GET` | `/api/tenants/{tid}/ontology` | §4.2 문서 + `revision` |
+| `PUT` | `/api/tenants/{tid}/ontology` | §4.2 문서 전체. 검증 후 저장. 내용이 바뀌면 버전 bump. 테넌트 `ontology_version` 갱신. 스토어 핀은 그대로 |
+| `GET` | `/api/tenants/{tid}/ontology.yaml` | YAML export. `Content-Type: application/yaml` |
+| `PUT` | `/api/tenants/{tid}/ontology.yaml` | YAML import 후 검증·저장. `If-Match` 동일 |
+| `GET` | `/api/tenants/{tid}/stores` | `{ "items": [ Store, ... ] }` |
+| `POST` | `/api/tenants/{tid}/stores` | `{ "id", "kind", "dsn_env"? }` |
+| `GET` | `/api/tenants/{tid}/stores/{sid}` | Store |
+| `PUT` | `/api/tenants/{tid}/stores/{sid}` | `{ "ontology_version" }` 재핀. 매핑이 있으면 409 |
+| `DELETE` | `/api/tenants/{tid}/stores/{sid}` | 스토어·스냅샷·매핑 삭제 |
+| `POST` | `/api/tenants/{tid}/stores/{sid}/introspect` | 상향 스키마 갱신 후 스냅샷 반환 |
+| `GET` | `/api/tenants/{tid}/stores/{sid}/schema` | §4.4. 없으면 404 |
+| `GET` | `/api/tenants/{tid}/stores/{sid}/mapping` | §4.5. 없으면 404 |
+| `PUT` | `/api/tenants/{tid}/stores/{sid}/mapping` | §4.5 전체. 테넌트 버전 검증 후 저장하고 스토어 핀을 같은 트랜잭션에서 갱신 |
+| `DELETE` | `/api/tenants/{tid}/stores/{sid}/mapping` | 매핑만 삭제. 스토어는 조회 대상에서 빠진다 |
+| `GET` | `/api/tenants/{tid}/stores/{sid}/ingest-spec` | §7 JSON. 매핑 없거나 핀 불일치면 409. 도메인 `required: true` 속성이 `property_map`에 없으면 409 |
+| `POST` | `/api/tenants/{tid}/validate` | 현재 정본 검증. body가 있으면 `{ "ontology"?, "mappings"? }` 초안을 저장 없이 검증 |
+
+HTTP 오류 코드: `not_found`, `validation_failed`, `conflict`, `ontology_version_mismatch`, `precondition_failed`. 검증 실패는 400, 없음은 404, 핀·매핑·ingest 충돌은 409, revision 불일치는 412.
+
+MCP 질의는 HTTP API에 두지 않는다. `/mcp`를 쓴다.
+
+## 6. MCP
+
+전송: Streamable HTTP, 경로 `/mcp`. 프로세스·메타데이터는 HTTP API와 같다. 프로토콜은 MCP `2026-07-28` (세션 없는 POST, `subscriptions/listen`).
+
+capability: `tools`, `resources.listChanged`. `notifications/resources/list_changed`는 Resource URI 목록이 바뀔 때만 낸다. 대상은 테넌트·스토어·스냅샷·매핑·스킬의 생성/삭제다. 온톨로지·매핑 본문만 바뀌면 목록이 그대로이므로 `list_changed`를 내지 않는다. 클라이언트는 본문을 다시 `resources/read`한다. 리소스 본문 구독(`subscribe`)은 1차에 두지 않는다.
+
+### 6.1 Resource
+
+| URI | 내용 | MIME |
+|-----|------|------|
+| `loom://tenants/{tid}/ontology` | 하향 온톨로지 JSON | `application/json` |
+| `loom://tenants/{tid}/stores` | 스토어 목록·핀 | `application/json` |
+| `loom://tenants/{tid}/stores/{sid}/schema` | 상향 스키마 | `application/json` |
+| `loom://tenants/{tid}/stores/{sid}/mapping` | 매핑 | `application/json` |
+| `loom://tenants/{tid}/stores/{sid}/ingest-spec` | 수집 계약 | `application/json` |
+| `loom://skills/{skill_id}` | `SKILL.md` 본문 | `text/markdown` |
+
+`resources/list`, `resources/read`. URI 템플릿을 쓴다. 그래프 인스턴스 URI는 두지 않는다. 없는 테넌트·스토어·스킬은 리소스 없음 오류.
+
+스냅샷·매핑 Resource는 해당 문서가 생긴 뒤에 목록에 오른다.
+
+### 6.2 Tool
+
+| 이름 | 입력 | 설명 |
+|------|------|------|
+| `list_entity_types` | `tenant_id` | 핀 일치·매핑된 엔티티. `name`, `id_keys`, `properties[{name,type,required}]` |
+| `list_relationship_types` | `tenant_id` | 핀 일치·매핑된 관계. `name`, `from`, `to`, `properties[{name,type,required}]` |
+| `search_entities` | `tenant_id`, `type`, `filters?`, `limit?` | `type` 필수. 식별 키·허용 속성 exact 검색. `filters`는 `{ "<property>": <value> }` AND. 기본 limit 50, 최대 100 |
+| `run_cypher` | `tenant_id`, `query`, `params?` | 레벨 1 읽기 Cypher |
+
+모두 읽기 전용. `tenant_id`가 가리키는 온톨로지 버전으로 가드한다. 클라이언트가 스토어를 고르지 않는다.
+
+`search_entities`에서 `type`이 없으면 거부한다. 필터 속성이 온톨로지에 없으면 `ontology_guard_rejected`. 핀 일치 스토어 어디에도 그 속성이 매핑되어 있지 않으면 `coverage_miss`.
+
+`run_cypher` 성공 본문: `{ "columns": ["..."], "rows": [ { ... } ] }`. 속성은 도메인 이름. `RETURN n`은 허용하고, 값은 매핑된 도메인 속성 객체다. 매핑되지 않은 스토어 속성은 넣지 않는다.
+
+질의 경로:
+
+1. 레벨 1 파서 → IR
+2. 공통 온톨로지 가드. 온톨로지에 없는 이름은 `ontology_guard_rejected`
+3. 매핑 없는 스토어는 제외. 핀 불일치 스토어가 질의 타입을 호스팅하면 `ontology_version_mismatch`
+4. hop의 요청 속성을 매핑하지 않은 호스팅 스토어가 있으면 `coverage_miss`. 그 스토어만 빼고 조회하지 않음
+5. 핀 일치 스토어가 해당 hop을 하나도 호스팅하지 않으면 `coverage_miss`
+6. 스토어별 rewrite. 같은 스토어 연속 hop은 한 fragment
+7. 스토어 경계에서 왼쪽 `id_keys` bind join
+8. 중복 호스팅은 식별 키 merge. 한쪽이 null/없음이면 non-null을 취한다. 서로 다른 non-null은 실패
+9. RETURN을 도메인 속성명으로 투영
+
+### 6.3 Cypher 레벨 1
+
+M7a 허용: `MATCH`, `WHERE`, `RETURN`, `DISTINCT`, `count(*)`, `count(x)`, 비교·`AND`/`NOT`, `$param`, `ORDER BY`, `SKIP`, `LIMIT`.
+
+M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에서 끝나는 가변 길이(최대 depth 3).
+
+거부: `CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`, `CALL`, `UNION`, 파스 실패, 라벨 없는 노드, 타입 없는 관계, 온톨로지 밖 이름. M7a에서는 M7b 절도 `unsupported_cypher`.
+
+교차 스토어 규칙 (M7a·M7b 공통):
+
+- 가변 길이가 스토어 경계를 넘으면 `unsupported_cypher`
+- 서로 다른 스토어 변수에 걸친 `OR`는 `unsupported_cypher`
+- `ORDER BY` / `SKIP` / `LIMIT`는 단일 스토어 단일 fragment일 때만 pushdown. 그 외는 merge 후 전역 적용
+- `OPTIONAL MATCH`가 스토어 경계를 넘으면 left outer bind join (M7b)
+
+기본 `LIMIT` 50, 최대 100. 백틱 식별자 없음. 사용자 파라미터 이름 `$store_id`는 허용한다. 내부 바인드만 `$__loom_` prefix를 쓴다.
+
+### 6.4 Cypher 레벨 2
+
+어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다.
+
+### 6.5 오류 코드
+
+| code | 의미 |
+|------|------|
+| `unsupported_cypher` | 해당 마일스톤 레벨 1 밖 또는 파스 실패 |
+| `ontology_guard_rejected` | 온톨로지에 없는 이름 |
+| `unguarded_raw_rejected` | 라벨·타입 없는 패턴 |
+| `write_rejected` | 쓰기·프로시저 |
+| `coverage_miss` | 온톨로지에는 있으나, 핀 일치 스토어가 hop을 호스팅하지 않거나 요청 속성을 매핑하지 않음 |
+| `ontology_version_mismatch` | 질의 타입을 호스팅하는 스토어의 핀 불일치 |
+| `intermediate_limit_exceeded` | 중간 행 상한 초과 |
+| `reserved_param` | `$__loom_` 로 시작하는 파라미터 |
+
+MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`message`/`issues`를 담는다.
+
+## 7. ingest-spec
+
+수집기·스킬이 보는 유일한 수집 입력. 온톨로지와 해당 스토어 매핑을 합친 JSON. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 수집 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다.
+
+```json
+{
+  "tenant_id": "demo",
+  "store_id": "store_a",
+  "ontology_version": "0.1.0",
+  "entities": [
+    {
+      "name": "Person",
+      "id_keys": ["ext_id"],
+      "properties": [
+        { "name": "ext_id", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": false }
+      ],
+      "store_label": "Person",
+      "property_map": { "ext_id": "ext_id", "name": "name" }
+    }
+  ],
+  "relationships": [
+    {
+      "name": "WORKS_AT",
+      "from": "Person",
+      "to": "Organization",
+      "properties": [],
+      "store_type": "WORKS_AT",
+      "property_map": {}
+    }
+  ]
+}
+```
+
+쓰기 게이트 거부: 스펙 밖 타입, `id_keys` 누락, 관계 끝점 타입 불일치, 필수 속성 누락.
+
+emitter는 같은 JSON을 스토어 `kind`별 산출물로 바꾼다. 엔진이 강제하지 못하는 규칙은 생략하고 게이트가 검사한다. 이미 데이터가 있는 스토어에 네이티브 제약을 강제로 다시 깔지 않는다.
+
+## 8. 파일럿 온톨로지
+
+첫 검증 세트: entity `Person`·`Organization` (`id_keys: [ext_id]`, 속성 `ext_id`·`name`), relationship `WORKS_AT` (`Person`→`Organization`).
