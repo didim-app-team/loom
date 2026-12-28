@@ -14,7 +14,10 @@ async fn main() -> anyhow::Result<()> {
     if let Ok(key) = std::env::var("LOOM_SECRET_KEY") {
         store = store.with_secret_key(&key)?;
     }
-    let app = api::router(store);
+    let mut app = api::router(store);
+    if let Ok(dir) = std::env::var("LOOM_STATIC_DIR") {
+        app = api::with_static_dir(app, dir.into());
+    }
     let addr = std::env::var("LOOM_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("listening on {addr}");

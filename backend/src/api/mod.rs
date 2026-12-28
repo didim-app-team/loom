@@ -16,10 +16,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::routing::{get, post, put};
+use axum::routing::{any, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -84,6 +85,12 @@ pub fn router_with(state: AppState) -> Router {
         .route_service("/mcp", mcp_service(state.clone()))
         .layer(CorsLayer::permissive())
         .with_state(state)
+}
+
+pub fn with_static_dir(app: Router, dir: PathBuf) -> Router {
+    let index = ServeFile::new(dir.join("index.html"));
+    app.route("/api/{*rest}", any(|| async { StatusCode::NOT_FOUND }))
+        .fallback_service(ServeDir::new(dir).fallback(index))
 }
 
 fn mcp_service(state: AppState) -> StreamableHttpService<LoomMcp, LocalSessionManager> {

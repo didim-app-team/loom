@@ -85,6 +85,9 @@ loom/
   instance-extract/
     DESIGN.md
     scripts/
+  deploy/
+    Dockerfile           backend + SPA 단일 이미지
+    SETUP.md
 ```
 
 ## 4. 메타데이터 형태
@@ -308,6 +311,8 @@ SPA와 승인된 정본 반영이 사용한다. JSON. 오류는 `{ "error": "<co
 HTTP 오류 코드: `not_found`, `validation_failed`, `conflict`, `ontology_version_mismatch`, `precondition_failed`, `store_unavailable`. 검증 실패는 400, 없음은 404, 핀·매핑·ingest 충돌은 409, revision 불일치는 412, 스토어 DB 접속·실행 실패는 502.
 
 MCP 질의는 HTTP API에 두지 않는다. `/mcp`를 쓴다.
+
+컨테이너 배포에서는 백엔드가 SPA 정적 파일을 같은 origin에서 서빙한다. `/api`와 `/mcp` 밖의 경로가 SPA다.
 
 ## 6. MCP
 

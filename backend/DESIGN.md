@@ -10,7 +10,7 @@ cargo test
 cargo run
 ```
 
-기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. 스토어 비밀을 저장하려면 `LOOM_SECRET_KEY`에 64자리 hex(32바이트)를 준다. MCP는 `/mcp`.
+기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. 스토어 비밀을 저장하려면 `LOOM_SECRET_KEY`에 64자리 hex(32바이트)를 준다. MCP는 `/mcp`. `LOOM_STATIC_DIR`을 주면 그 디렉터리의 SPA 빌드를 서빙한다.
 
 Neo4j·Memgraph·PuppyGraph·HydraDB 통합 테스트는 아래처럼 띄운 DB가 있을 때만 돈다. Neo4j·Memgraph·HydraDB 테스트는 그 DB의 데이터를 지운다.
 
@@ -65,6 +65,8 @@ backend/
 `api`와 `mcp`는 `domain`·`persist`·`query`만 호출한다. SQL과 그래프 방언은 `persist`·`graph` 안에 둔다.
 
 HTTP 프레임워크는 axum, MCP는 rmcp `StreamableHttpService`를 `/mcp`에 붙인다. 공유 상태(풀, 어댑터, 이벤트)는 `Clone` 핸들로 넘긴다.
+
+`LOOM_STATIC_DIR`이 있으면 `api::with_static_dir`가 라우터에 정적 서빙을 붙인다. 없는 경로는 `index.html`로 돌려 SPA 라우팅을 살리고, 없는 `/api/*`는 404로 둔다.
 
 ## persist
 

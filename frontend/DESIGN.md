@@ -32,7 +32,7 @@ Vite는 `127.0.0.1:5173`에서 `/api`와 `/mcp`를 `127.0.0.1:8080`으로 프록
 - sonner 토스트
 - 온톨로지 편집 캔버스는 `@xyflow/react` lazy chunk. 초기 배치는 `@dagrejs/dagre`. 노드 위치는 세션 UI 상태이고 온톨로지 문서에 넣지 않는다
 
-로컬 개발은 Vite `server.proxy`가 `/api`와 `/mcp`를 백엔드 listen 주소로 넘긴다. 프로덕션 정적 파일 서빙 위치는 배포 때 정한다.
+로컬 개발은 Vite `server.proxy`가 `/api`와 `/mcp`를 백엔드 listen 주소로 넘긴다. 프로덕션 정적 파일은 백엔드가 같은 origin에서 서빙한다([deploy/SETUP.md](../deploy/SETUP.md)).
 
 ## 폴더
 
