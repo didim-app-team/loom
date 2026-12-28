@@ -53,6 +53,7 @@ pub async fn run_cypher(
     reject_cross_store(ctx, &usable, &parsed)?;
 
     let mut limit = None;
+    let mut order = None;
     if let [Clause::Match { optional: false, patterns, filter }] = parsed.clauses.as_slice() {
         if let [pattern] = patterns.as_slice() {
             let types = pattern_types(pattern);
@@ -71,13 +72,13 @@ pub async fn run_cypher(
                             let rows = if parsed.ret.skip.unwrap_or(0) > 0 { vec![] } else { vec![row] };
                             return Ok(QueryResult { columns, rows });
                         }
-                    } else if !parsed.ret.distinct
-                        && parsed.ret.order.is_none()
-                        && !parsed.ret.items.iter().any(|i| matches!(i, ReturnItem::Count { .. }))
-                    {
-                        let skip = parsed.ret.skip.unwrap_or(0).max(0) as usize;
-                        let take = parsed.ret.limit.unwrap_or(50).clamp(1, 100) as usize;
-                        limit = Some(skip.saturating_add(take));
+                    } else if !parsed.ret.distinct && !parsed.ret.items.iter().any(ReturnItem::is_aggregate) {
+                        order = order_prop(&parsed.ret);
+                        if parsed.ret.order.is_none() || order.is_some() {
+                            let skip = parsed.ret.skip.unwrap_or(0).max(0) as usize;
+                            let take = parsed.ret.limit.unwrap_or(50).clamp(1, 100) as usize;
+                            limit = Some(skip.saturating_add(take));
+                        }
                     }
                 }
             }
@@ -88,12 +89,25 @@ pub async fn run_cypher(
         vars: HashMap::new(),
     }];
     for clause in &parsed.clauses {
-        rows = apply_clause(ctx, &usable, clause, rows, params, limit).await?;
+        rows = apply_clause(ctx, &usable, clause, rows, params, Push { filter: None, limit, order }).await?;
         if rows.len() > 10_000 {
             return Err(qerr("intermediate_limit_exceeded", "too many intermediate rows"));
         }
     }
     project(ctx, &parsed, rows, params)
+}
+
+/// `ORDER BY`가 가리키는 속성. 별칭이면 그 항목의 속성을 쓴다.
+fn order_prop(ret: &ReturnClause) -> Option<(&str, &str, bool)> {
+    let (item, desc) = ret.order.as_ref()?;
+    let item = match item {
+        ReturnItem::Var(v) => ret.aliases.iter().position(|a| a.as_ref() == Some(v)).map_or(item, |i| &ret.items[i]),
+        other => other,
+    };
+    match item {
+        ReturnItem::Prop { var, prop } => Some((var, prop, *desc)),
+        _ => None,
+    }
 }
 
 pub async fn search_entities(
@@ -321,7 +335,7 @@ fn collect_return(item: &ReturnItem, add: &mut impl FnMut(&str, Option<&str>)) {
     match item {
         ReturnItem::Var(v) => add(v, None),
         ReturnItem::Prop { var, prop } => add(var, Some(prop)),
-        ReturnItem::Count { arg } => match arg {
+        ReturnItem::Count { arg } | ReturnItem::Agg { arg, .. } => match arg {
             CountArg::Star => {}
             CountArg::Var(v) => add(v, None),
             CountArg::Prop { var, prop } => add(var, Some(prop)),
@@ -584,7 +598,7 @@ async fn apply_clause(
     clause: &Clause,
     rows: Vec<BoundRow>,
     params: &Map<String, Value>,
-    limit: Option<usize>,
+    push: Push<'_>,
 ) -> Result<Vec<BoundRow>, QueryError> {
     match clause {
         Clause::Unwind { list, alias } => unwind_rows(list, alias, rows, params),
@@ -593,7 +607,7 @@ async fn apply_clause(
             patterns,
             filter,
         } => {
-            let push = Push { filter: filter.as_ref(), limit };
+            let push = Push { filter: filter.as_ref(), ..push };
             if *optional {
                 const SRC: &str = "__loom_src";
                 let mut matched: Vec<BoundRow> = rows
@@ -682,7 +696,7 @@ fn project_with(items: &[WithItem], row: &BoundRow) -> Result<BoundRow, QueryErr
         let name = item.alias.clone().unwrap_or_else(|| match &item.item {
             ReturnItem::Var(v) => v.clone(),
             ReturnItem::Prop { var, prop } => format!("{var}.{prop}"),
-            ReturnItem::Count { .. } => "count".into(),
+            ReturnItem::Count { .. } | ReturnItem::Agg { .. } => "count".into(),
         });
         let bound = match &item.item {
             ReturnItem::Var(v) => row
@@ -693,6 +707,9 @@ fn project_with(items: &[WithItem], row: &BoundRow) -> Result<BoundRow, QueryErr
             ReturnItem::Prop { var, prop } => Bound::Scalar(prop_value(row, var, prop)),
             ReturnItem::Count { .. } => {
                 return Err(qerr("unsupported_cypher", "count in WITH is outside M7b"));
+            }
+            ReturnItem::Agg { func, .. } => {
+                return Err(qerr("unsupported_cypher", format!("{} in WITH is not supported", func.name())));
             }
         };
         next.vars.insert(name, bound);
@@ -728,7 +745,7 @@ async fn match_pattern_all(
         }
         return Ok(merged);
     }
-    split_pattern(ctx, usable, pattern, start, params, Push { filter: push.filter, limit: None }).await
+    split_pattern(ctx, usable, pattern, start, params, Push { filter: push.filter, ..Push::default() }).await
 }
 
 async fn split_pattern(
@@ -1229,13 +1246,18 @@ fn columns_of(ret: &ReturnClause) -> Vec<String> {
             (None, ReturnItem::Var(v)) => v.clone(),
             (None, ReturnItem::Prop { var, prop }) => format!("{var}.{prop}"),
             (None, ReturnItem::Count { .. }) if counts == 1 => "count".into(),
-            (None, ReturnItem::Count { arg }) => match arg {
-                CountArg::Star => "count(*)".into(),
-                CountArg::Var(v) => format!("count({v})"),
-                CountArg::Prop { var, prop } => format!("count({var}.{prop})"),
-            },
+            (None, ReturnItem::Count { arg }) => call_name("count", arg),
+            (None, ReturnItem::Agg { func, arg }) => call_name(func.name(), arg),
         })
         .collect()
+}
+
+fn call_name(func: &str, arg: &CountArg) -> String {
+    match arg {
+        CountArg::Star => format!("{func}(*)"),
+        CountArg::Var(v) => format!("{func}({v})"),
+        CountArg::Prop { var, prop } => format!("{func}({var}.{prop})"),
+    }
 }
 
 fn item_value(ctx: &QueryContext<'_>, item: &ReturnItem, bound: &BoundRow) -> Value {
@@ -1256,7 +1278,7 @@ fn item_value(ctx: &QueryContext<'_>, item: &ReturnItem, bound: &BoundRow) -> Va
             None => Value::Null,
         },
         ReturnItem::Prop { var, prop } => prop_value(bound, var, prop),
-        ReturnItem::Count { .. } => Value::Null,
+        ReturnItem::Count { .. } | ReturnItem::Agg { .. } => Value::Null,
     }
 }
 
@@ -1271,6 +1293,33 @@ fn count_of(arg: &CountArg, rows: &[&BoundRow]) -> i64 {
     }
 }
 
+fn aggregate(ctx: &QueryContext<'_>, func: AggFn, arg: &CountArg, rows: &[&BoundRow]) -> Result<Value, QueryError> {
+    let item = match arg {
+        CountArg::Var(v) => ReturnItem::Var(v.clone()),
+        CountArg::Prop { var, prop } => ReturnItem::Prop { var: var.clone(), prop: prop.clone() },
+        CountArg::Star => return Err(qerr("unsupported_cypher", format!("{} needs a value", func.name()))),
+    };
+    let values: Vec<Value> = rows.iter().map(|r| item_value(ctx, &item, r)).filter(|v| !v.is_null()).collect();
+    Ok(match func {
+        AggFn::Min => values.into_iter().min_by(order_values).unwrap_or(Value::Null),
+        AggFn::Max => values.into_iter().max_by(order_values).unwrap_or(Value::Null),
+        AggFn::Collect => Value::Array(values),
+        AggFn::Sum | AggFn::Avg => {
+            if values.iter().any(|v| !v.is_number()) {
+                return Err(qerr("invalid_argument", format!("{} expects numbers", func.name())));
+            }
+            let total: f64 = values.iter().filter_map(as_f64).sum();
+            if func == AggFn::Avg {
+                if values.is_empty() { Value::Null } else { json!(total / values.len() as f64) }
+            } else if values.iter().all(Value::is_i64) {
+                json!(values.iter().filter_map(Value::as_i64).fold(0i64, i64::saturating_add))
+            } else {
+                json!(total)
+            }
+        }
+    })
+}
+
 fn project(
     ctx: &QueryContext<'_>,
     query: &Query,
@@ -1280,8 +1329,8 @@ fn project(
     let columns = columns_of(&query.ret);
     let items = &query.ret.items;
     let mut out = Vec::new();
-    if items.iter().any(|i| matches!(i, ReturnItem::Count { .. })) {
-        let keys: Vec<usize> = (0..items.len()).filter(|&i| !matches!(items[i], ReturnItem::Count { .. })).collect();
+    if items.iter().any(ReturnItem::is_aggregate) {
+        let keys: Vec<usize> = (0..items.len()).filter(|&i| !items[i].is_aggregate()).collect();
         let mut groups: Vec<(Map<String, Value>, Vec<&BoundRow>)> = Vec::new();
         if keys.is_empty() {
             groups.push((Map::new(), rows.iter().collect()));
@@ -1302,6 +1351,8 @@ fn project(
             for (i, item) in items.iter().enumerate() {
                 if let ReturnItem::Count { arg } = item {
                     row.insert(columns[i].clone(), json!(count_of(arg, &members)));
+                } else if let ReturnItem::Agg { func, arg } = item {
+                    row.insert(columns[i].clone(), aggregate(ctx, *func, arg, &members)?);
                 }
             }
             let sort_key = match &query.ret.order {

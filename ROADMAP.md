@@ -44,6 +44,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-28 | 첫 벡터 어댑터는 Qdrant. 임베딩 설정은 벡터 스토어마다 둔다 | 사용자 |
 | 2026-12-28 | Qdrant 임베딩은 스토어별 OpenAI 호환 API. 엔티티 타입당 벡터 스토어 하나. 타입 구분 payload 필드는 매핑에서 지정 | 사용자 |
 | 2026-12-28 | pgvector는 엔티티마다 테이블 하나. 벡터 컬럼은 매핑의 `vector_name` 하나이고, 거리 방식은 인덱스를 따른다 | 사용자 |
+| 2026-12-28 | DART 인물 키와 보고자 구분은 `backup/pre-reboot`의 문서 매핑 규칙을 따른다 | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -140,6 +141,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [x] Qdrant 어댑터와 `search_entities` 벡터 후보 검색 ([ARCHITECTURE.md](ARCHITECTURE.md) §6.6)
 - [x] pgvector 어댑터 — introspect, `search_entities` 벡터 후보 검색
 - [x] DART E2E 점검에서 나온 MCP 질의 오류 수정과 조회 편의 문법
+- [x] DART 파일럿 점검에서 나온 중간 행 잘림 수정, 조건·정렬 pushdown, 집계 함수, DART 규칙 추출 보강
 
 ---
 

@@ -13,6 +13,8 @@ impl From<StoreUnavailable> for QueryError {
 pub(super) struct Push<'a> {
     pub filter: Option<&'a Expr>,
     pub limit: Option<usize>,
+    /// (변수, 속성, 내림차순)
+    pub order: Option<(&'a str, &'a str, bool)>,
 }
 
 struct Built {
@@ -40,11 +42,23 @@ pub(super) async fn match_live(
         if fragment.rows.is_empty() {
             continue;
         }
+        let order = match push.order {
+            Some(order) => push_order(ctx.ontology, mapping, pattern, &built.node_ids, order, &store.kind),
+            None => None,
+        };
+        let ordered = push.order.is_none() || order.is_some();
         fragment.limit = match push.limit {
-            Some(limit) if built.all_pushed => limit.min(10_001),
+            Some(limit) if built.all_pushed && ordered => {
+                fragment.order = order;
+                limit.min(10_001)
+            }
             _ => 10_001,
         };
-        for hit in adapter.query(&fragment).await? {
+        let hits = adapter.query(&fragment).await?;
+        if hits.len() > 10_000 {
+            return Err(qerr("intermediate_limit_exceeded", "too many intermediate rows"));
+        }
+        for hit in hits {
             let mut row = rows[hit.input].clone();
             let nodes: HashMap<usize, Map<String, Value>> = hit.nodes.into_iter().collect();
             for (i, node) in pattern.nodes.iter().enumerate() {
@@ -119,6 +133,22 @@ pub(super) async fn count_live(
     fragment.count = Some(count);
     let adapter = ctx.graphs.live(ctx.tenant_id, &store.id)?;
     Ok(Some(adapter.count(&fragment).await?))
+}
+
+fn push_order(
+    ontology: &Ontology,
+    mapping: &Mapping,
+    pattern: &Pattern,
+    ids: &[usize],
+    (var, prop, desc): (&str, &str, bool),
+    kind: &str,
+) -> Option<FragOrder> {
+    let (target, pmap) = target_props(mapping, pattern, ids, var)?;
+    let sp = pmap.get(prop)?;
+    if prop_type(ontology, pattern, var, prop)? == "datetime" || (kind == "puppygraph" && sp == NODE_ID) {
+        return None;
+    }
+    Some(FragOrder { target, prop: sp.clone(), desc })
 }
 
 fn coerce_node_id(ontology: &Ontology, mapping: &Mapping, value: &mut Bound) {
@@ -368,6 +398,45 @@ fn push_cmp(
     binds: &mut Vec<(String, String, Option<String>)>,
 ) -> Option<FragFilter> {
     let Expr::Cmp { left, op, right } = expr else { return None };
+    let extra = match op {
+        CmpOp::In => Some(FragOp::In),
+        CmpOp::Contains => Some(FragOp::Contains),
+        CmpOp::StartsWith => Some(FragOp::StartsWith),
+        CmpOp::EndsWith => Some(FragOp::EndsWith),
+        CmpOp::IsNull => Some(FragOp::IsNull),
+        CmpOp::IsNotNull => Some(FragOp::IsNotNull),
+        _ => None,
+    };
+    if let Some(op) = extra {
+        let ValueExpr::Prop { var, prop } = left else { return None };
+        let (target, pmap) = target_props(mapping, pattern, ids, var)?;
+        if matches!(target, FragTarget::Node(id) if bound.contains(&id)) {
+            return None;
+        }
+        let sp = pmap.get(prop)?.clone();
+        let ty = prop_type(ctx.ontology, pattern, var, prop)?;
+        let value = match op {
+            FragOp::IsNull | FragOp::IsNotNull => Value::Null,
+            FragOp::In => {
+                let items = match right {
+                    ValueExpr::List(items) => items.iter().map(|i| constant(i, params)).collect::<Option<Vec<_>>>()?,
+                    other => constant(other, params)?.as_array()?.clone(),
+                };
+                if !items.iter().all(|v| pushable(ty, FragOp::Eq, v)) {
+                    return None;
+                }
+                Value::Array(items)
+            }
+            _ => {
+                let v = constant(right, params)?;
+                if ty != "string" || !v.is_string() {
+                    return None;
+                }
+                v
+            }
+        };
+        return Some(FragFilter { target, prop: sp, op, value: FragValue::Const(value) });
+    }
     let op = match op {
         CmpOp::Eq => FragOp::Eq,
         CmpOp::Lt => FragOp::Lt,
@@ -385,6 +454,7 @@ fn push_cmp(
                 FragOp::Le => FragOp::Ge,
                 FragOp::Gt => FragOp::Lt,
                 FragOp::Ge => FragOp::Le,
+                other => other,
             };
             (var, prop, other, flipped)
         }

@@ -94,7 +94,7 @@ pub async fn search_similar(
     if rows.is_empty() {
         return project(ctx, &parsed, rows, filters);
     }
-    let mut found = apply_clause(ctx, &usable, &parsed.clauses[0], rows, filters, None).await?;
+    let mut found = apply_clause(ctx, &usable, &parsed.clauses[0], rows, filters, Push::default()).await?;
     let rank = |r: &BoundRow| match r.vars.get("__loom_rank") {
         Some(Bound::Scalar(v)) => v.as_u64().unwrap_or(u64::MAX),
         _ => u64::MAX,

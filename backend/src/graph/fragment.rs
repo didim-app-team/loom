@@ -13,6 +13,14 @@ pub struct StoreFragment {
     pub rows: Vec<Map<String, Value>>,
     pub limit: usize,
     pub count: Option<FragCount>,
+    pub order: Option<FragOrder>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FragOrder {
+    pub target: FragTarget,
+    pub prop: String,
+    pub desc: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +58,12 @@ pub enum FragOp {
     Le,
     Gt,
     Ge,
+    In,
+    Contains,
+    StartsWith,
+    EndsWith,
+    IsNull,
+    IsNotNull,
 }
 
 #[derive(Debug, Clone)]

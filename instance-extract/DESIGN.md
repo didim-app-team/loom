@@ -43,6 +43,7 @@ instance-extract/
 ## 파이프라인
 
 1. `load_source(tenant_id, path)`가 원문을 텍스트로 만든다. 기본 로더는 파일을 그대로 읽는다. `dart` 로더는 XML/ZIP을 관대하게 파싱해 제목·문단·표 행(` | `)을 남기고, `COMPANY-NAME@AREGCIK`·`TE@ACODE`·`TU@AUNITVALUE`처럼 코드가 있는 칸은 현재 온톨로지에 있는 타입만 규칙으로 인스턴스를 만든다. 파일명 14자리가 있으면 `접수번호` 줄에 넣는다.
+   `dart` 규칙 추출은 문서 코드 `00634`(임원·주요주주 소유보고)와 `12020`(독립이사 선임·해임)에서 인물을 만든다. `Person.ext_id`는 `{corp_code}:{name}:{birth_ym}`이고 `birth_ym`은 `YYYYMM`이다. `00634`는 보고자 구분 `IFR_TP`가 개인(`D`·`F`)일 때만 `Person`을 만들고, 등기·비등기 임원이면 `OFFICER_OF`, 주요주주면 `PERSON_HOLDS_STAKE`를 잇는다. 법인·단체 주요주주는 `{IFR_TP}:{IFR_ID2}`인 `Organization`으로 만들어 `HOLDS_STAKE`로 잇는다. `12020`은 선임(`ELC_*`)과 해임·퇴임(`DSM_*`) 행마다 인물과 `OFFICER_OF`를 만든다. 온톨로지에 있는 타입과 속성만 내고 `date`·`bool`은 그 타입으로 바꾼다.
 2. 그 텍스트를 빈 줄로 나눈 뒤, 짧은 단락은 길이 상한까지 이어 붙인다. 상한을 넘는 단락만 자른다.
 3. 청크마다 chat completions를 호출한다. 프롬프트는 온톨로지를 타입·`id_keys`·속성·관계 끝점 목록으로 평평하게 적고, 출력 JSON 예시를 붙인다. 중첩 온톨로지 JSON은 작은 모델이 출력 스키마와 섞으므로 넣지 않는다.
 4. 규칙 추출과 청크 결과를 합친다. 같은 타입·`id_keys` 엔티티는 규칙 추출을 남긴다.

@@ -107,6 +107,34 @@ pub enum ReturnItem {
     Var(String),
     Prop { var: String, prop: String },
     Count { arg: CountArg },
+    Agg { func: AggFn, arg: CountArg },
+}
+
+impl ReturnItem {
+    pub fn is_aggregate(&self) -> bool {
+        matches!(self, ReturnItem::Count { .. } | ReturnItem::Agg { .. })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AggFn {
+    Min,
+    Max,
+    Sum,
+    Avg,
+    Collect,
+}
+
+impl AggFn {
+    pub fn name(self) -> &'static str {
+        match self {
+            AggFn::Min => "min",
+            AggFn::Max => "max",
+            AggFn::Sum => "sum",
+            AggFn::Avg => "avg",
+            AggFn::Collect => "collect",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -653,6 +681,22 @@ impl<'a> Parser<'a> {
                 return Err(err("unsupported_cypher", "expected )"));
             }
             return Ok(ReturnItem::Count { arg });
+        }
+        for func in [AggFn::Min, AggFn::Max, AggFn::Sum, AggFn::Avg, AggFn::Collect] {
+            let start = self.pos;
+            if !self.eat_kw(func.name()) {
+                continue;
+            }
+            if !self.eat("(") {
+                self.pos = start;
+                break;
+            }
+            let var = self.ident()?;
+            let arg = if self.eat(".") { CountArg::Prop { var, prop: self.ident()? } } else { CountArg::Var(var) };
+            if !self.eat(")") {
+                return Err(err("unsupported_cypher", "expected )"));
+            }
+            return Ok(ReturnItem::Agg { func, arg });
         }
         let var = self.ident()?;
         if self.eat(".") {

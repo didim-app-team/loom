@@ -321,6 +321,23 @@ async fn live_case(kind: &str) {
     let rows = cypher(&app, "MATCH (p:Person) RETURN count(p.born)", json!({})).await;
     assert_eq!(rows, vec![json!({"count":1})]);
 
+    for (query, want) in [
+        ("MATCH (p:Person) WHERE p.name CONTAINS 'ra' RETURN p.name", json!([{"p.name":"Grace"}])),
+        ("MATCH (p:Person) WHERE p.name STARTS WITH 'A' RETURN p.name", json!([{"p.name":"Ada"}])),
+        ("MATCH (p:Person) WHERE p.name ENDS WITH 'us' RETURN p.name", json!([{"p.name":"Linus"}])),
+        ("MATCH (p:Person) WHERE p.age IN [9, 45] RETURN p.name ORDER BY p.age", json!([{"p.name":"Linus"},{"p.name":"Grace"}])),
+        ("MATCH (p:Person) WHERE p.name IN $names RETURN p.name", json!([{"p.name":"Ada"}])),
+        ("MATCH (p:Person) WHERE p.born IS NULL RETURN count(p)", json!([{"count":2}])),
+        ("MATCH (p:Person) WHERE p.born IS NOT NULL RETURN p.name", json!([{"p.name":"Ada"}])),
+        ("MATCH (p:Person) RETURN p.name AS who ORDER BY who DESC LIMIT 2", json!([{"who":"Linus"},{"who":"Grace"}])),
+        ("MATCH (p:Person) RETURN p.name ORDER BY p.born LIMIT 1", json!([{"p.name":"Ada"}])),
+        ("MATCH (p:Person)-[r:WORKS_AT]->(o:Organization) RETURN p.name ORDER BY r.since DESC", json!([{"p.name":"Ada"}])),
+        ("MATCH (p:Person) RETURN max(p.born) AS b, sum(p.age) AS s", json!([{"b":"1815-12-10","s":90}])),
+    ] {
+        let rows = cypher(&app, query, json!({"names":["Ada"]})).await;
+        assert_eq!(json!(rows), want, "{query}");
+    }
+
     let rows = cypher(&app, "MATCH (p:Person) RETURN p.name SKIP 1 LIMIT 1", json!({})).await;
     assert_eq!(rows.len(), 1);
 
@@ -365,6 +382,24 @@ async fn live_case(kind: &str) {
         let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (o:Organization) RETURN DISTINCT o.name"})).await;
         assert!(err);
         assert_eq!(body["error"], "intermediate_limit_exceeded");
+        for query in [
+            "MATCH (o:Organization) WHERE o.name <> 'bulk' RETURN o.name",
+            "MATCH (o:Organization) WHERE o.name = 'Acme' OR o.name = 'none' RETURN count(o)",
+        ] {
+            let (err, body) = tool(&app, "run_cypher", json!({"query": query})).await;
+            assert!(err, "{query}: {body}");
+            assert_eq!(body["error"], "intermediate_limit_exceeded");
+        }
+        for (query, want) in [
+            ("MATCH (o:Organization) WHERE o.name CONTAINS 'ul' RETURN count(o)", json!([{"count":10001}])),
+            ("MATCH (o:Organization) WHERE o.name IN ['Acme'] RETURN o.name", json!([{"o.name":"Acme"}])),
+            ("MATCH (o:Organization) WHERE o.name IS NOT NULL RETURN count(o)", json!([{"count":10002}])),
+            ("MATCH (o:Organization) RETURN o.name ORDER BY o.name LIMIT 1", json!([{"o.name":"Acme"}])),
+            ("MATCH (o:Organization) RETURN o.name AS n ORDER BY n DESC LIMIT 1", json!([{"n":"bulk"}])),
+        ] {
+            let rows = cypher(&app, query, json!({})).await;
+            assert_eq!(json!(rows), want, "{query}");
+        }
         if kind == "hydradb" {
             hydra_bulk(&url, &secret, "UNWIND $rows AS row MATCH (n {id: row.id}) DETACH DELETE n");
         } else {

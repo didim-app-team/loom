@@ -254,6 +254,8 @@ List       := '[' (Value (',' Value)*)? ']'
 
 조회 편의 문법의 `IN`·`CONTAINS`·`STARTS WITH`·`ENDS WITH`·`IS [NOT] NULL`은 `Cmp` 연산으로 두고 실행기가 평가한다. 라벨을 생략한 변수는 파서가 앞선 라벨로 채우고, `WITH` 뒤에는 넘긴 변수만 이어진다. 쓰기 키워드 검사는 문자열 리터럴을 빼고 한다. `RETURN` 별칭은 결과 컬럼 이름이 되고 `ORDER BY`에서 쓸 수 있다. `count`가 여럿이면 컬럼 이름은 `count(p)`처럼 인자를 붙인다.
 
+`min`·`max`·`sum`·`avg`·`collect`는 `count`와 같은 그룹에서 실행기가 계산한다. 컬럼 이름은 `max(p.age)`처럼 함수와 인자를 쓴다. `min`·`max`는 `ORDER BY`와 같은 순서로 비교한다. `WITH` 안의 집계는 `unsupported_cypher`다.
+
 가변 길이 `*` 또는 상한 생략은 최대 3으로 본다. 상한이 3을 넘으면 `unsupported_cypher`. `OPTIONAL MATCH`의 `WHERE`는 그 패턴의 일부다. `UNWIND` 입력이 null이거나 빈 목록이면 그 행을 버린다.
 
 실행:
@@ -279,15 +281,15 @@ List       := '[' (Value (',' Value)*)? ']'
 
 `list_entity_types` / `list_relationship_types`: 핀 일치·매핑된 스토어에 한 번이라도 나온 타입만, 온톨로지 스키마를 반환한다. `vector_search`는 그 타입을 매핑한 핀 일치 벡터 스토어에 `embedding`이 있을 때 `true`다. Tool 설명에는 입력 뜻과 지원 Cypher 문법을 적는다.
 
-중간 행 상한 기본 10_000. 초과 시 `intermediate_limit_exceeded`.
+중간 행 상한 기본 10_000. 초과 시 `intermediate_limit_exceeded`. 라이브 fragment가 상한을 넘겨 돌려주면 실행기에서 거르기 전에 실패한다.
 
 실행기는 비동기다. 절 순서, `OPTIONAL MATCH`, `WITH`, `UNWIND`, 최종 `WHERE`와 투영은 실행기가 맡고, 패턴 매칭만 스토어별로 나눈다.
 
 - `memory`는 fixture를 직접 훑는다
 - `neo4j`·`memgraph`·`puppygraph`는 패턴 하나를 Cypher fragment 하나로 보낸다. 입력 행은 `UNWIND $__loom_rows`로 넘기고, 이미 바인드된 노드는 `id_keys`로 맞춘다. fragment는 매핑된 속성만 돌려준다
 - `hydradb`도 같은 fragment를 쓰지만 입력 행 값과의 비교는 동등 비교만 내린다
-- 인라인 속성과 `AND`로 묶인 `속성 비교 상수` 조건은 fragment의 `WHERE`로 내린다. `<>`·`NOT`·`OR`와 date·datetime 조건은 실행기가 평가한다
-- 절 하나·패턴 하나·스토어 하나이고 `WHERE`를 모두 내렸으면 `SKIP`+`LIMIT`를 fragment에 내린다. `ORDER BY`·`DISTINCT`가 있으면 내리지 않는다. 같은 조건에서 `count`만 반환하면 `count`를 내린다
+- 인라인 속성과 `AND`로 묶인 `속성 비교 상수` 조건은 fragment의 `WHERE`로 내린다. `IN`은 상수 목록, `CONTAINS`·`STARTS WITH`·`ENDS WITH`는 문자열 상수, `IS [NOT] NULL`은 모든 속성 타입에서 내린다. `<>`·`NOT`·`OR`와 date·datetime 비교는 실행기가 평가한다
+- 절 하나·패턴 하나·스토어 하나이고 `WHERE`를 모두 내렸으면 `SKIP`+`LIMIT`를 fragment에 내린다. `ORDER BY`가 datetime이 아닌 속성이면 정렬도 함께 내린다. `DISTINCT`나 집계가 있으면 내리지 않는다. 같은 조건에서 `count`만 반환하면 `count`를 내린다
 - date·datetime `id_keys`로 이미 바인드된 노드를 잇는 질의는 `unsupported_cypher`
 - 문자열끼리의 대소 비교는 사전순이고, RFC 3339 시각끼리는 시각으로 비교한다. `ORDER BY`는 값을 타입대로 정렬하며 `RETURN`에 없는 속성으로도 정렬한다
 
@@ -358,4 +360,6 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - qdrant: 임베딩 설정·벡터 매핑 검증. `LOOM_TEST_QDRANT_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - pgvector: 매핑 검증. `LOOM_TEST_PGVECTOR_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - query 편의 문법: 그룹 `count`, 별칭, `IN`·문자열·`IS NULL` 조건, 빠진 `$param`, 잘못된 입력에서 패닉 없음
+- query 집계: `min`·`max`·`sum`·`avg`·`collect`의 그룹·빈 결과·타입 오류
+- 라이브 상한: 실행기가 거르는 조건도 상한 초과면 실패하고, `IN`·문자열·`IS NULL`·`ORDER BY`는 상한보다 큰 그래프에서 내려간다
 - mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함. 잘못된 Tool 인자와 `vector_search` 표시

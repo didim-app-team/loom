@@ -13,6 +13,10 @@ XML_ENCODING = re.compile(rb"""<\?xml[^>]*encoding=["']([A-Za-z0-9_\-]+)["']""",
 TITLE_TAG = re.compile(r"<(/?)TITLE(?=[\s>/])", re.IGNORECASE)
 SPACE = re.compile(r"\s+")
 RCEPT = re.compile(r"^(\d{14})$")
+YYYYMM = re.compile(r"^(?:19|20)\d{2}(?:0[1-9]|1[0-2])$")
+YYMMDD = re.compile(r"^(\d{2})(0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$")
+YMD = re.compile(r"^(\d{4})(\d{2})(\d{2})$")
+NULLS = ("", "-")
 CELL_TAGS = {"td", "th", "te", "tu"}
 SKIP_TAGS = {"colgroup", "col", "image", "img", "pgbrk", "summary"}
 TEXT_TAGS = {"p", "cover-title", "document-name", "company-name", "dart-title"}
@@ -37,7 +41,7 @@ def load_dart_source(path: Path) -> str:
 def seed_dart_instances(ontology: dict, path: Path, text: str) -> dict:
     parsed = parse_dart(path)
     entity_types = {item["name"]: item for item in ontology.get("entities") or []}
-    rel_types = {item["name"] for item in ontology.get("relationships") or []}
+    rel_types = {item["name"]: item for item in ontology.get("relationships") or []}
     entities: list[dict] = []
     relationships: list[dict] = []
     source = path.name
@@ -58,45 +62,69 @@ def seed_dart_instances(ontology: dict, path: Path, text: str) -> dict:
             props["form"] = parsed["document_name"]
         entities.append(entity("Filing", props, source, quote_line(text, rcept, parsed["document_name"])))
 
-    if "Person" in entity_types:
-        officer_name = first_code(parsed, "IFR_NM")
-        officer_id = first_code(parsed, "IFR_ID2")
-        if officer_name and officer_id:
-            props = {"ext_id": officer_id, "name": officer_name}
-            entities.append(entity("Person", props, source, quote_line(text, officer_name, officer_id)))
-            if "OFFICER_OF" in rel_types and corp:
-                rel_props = {}
-                position = first_code(parsed, "STF_PSM")
-                if position:
-                    rel_props["position"] = position
-                relationships.append(
-                    relationship(
-                        "OFFICER_OF",
-                        ("Person", officer_id),
-                        ("Organization", corp),
-                        rel_props,
-                        source,
-                        quote_line(text, officer_name, position or officer_id),
-                    )
-                )
-        director_name = first_code(parsed, "DSM_NM")
-        director_id = first_unit(parsed, "DSM_BTH")
-        if director_name and director_id:
-            props = {"ext_id": director_id, "name": director_name}
-            if "birth_ym" in prop_names(entity_types["Person"]):
-                props["birth_ym"] = director_id
-            entities.append(entity("Person", props, source, quote_line(text, director_name, director_id)))
-            if "OFFICER_OF" in rel_types and corp:
-                relationships.append(
-                    relationship(
-                        "OFFICER_OF",
-                        ("Person", director_id),
-                        ("Organization", corp),
-                        {},
-                        source,
-                        quote_line(text, director_name),
-                    )
-                )
+    cells = cell_map(parsed["codes"])
+
+    def val(code: str, row: dict | None = None) -> str:
+        return (row or cells).get(code, ("", ""))[0]
+
+    def txt(code: str, row: dict | None = None) -> str:
+        return (row or cells).get(code, ("", ""))[1]
+
+    def link(rel: str, src: tuple[str, str], props: dict, quote: str) -> None:
+        if rel in rel_types:
+            relationships.append(relationship(rel, src, ("Organization", corp), typed(rel_types[rel], props), source, quote))
+
+    def person(name: str, birth: str, quote: str) -> tuple[str, str] | None:
+        birth_ym = to_birth_ym(birth)
+        if "Person" not in entity_types or not name or not birth_ym:
+            return None
+        ext_id = f"{corp}:{name}:{birth_ym}"
+        props = typed(entity_types["Person"], {"ext_id": ext_id, "name": name, "birth_ym": birth_ym})
+        entities.append(entity("Person", {"ext_id": ext_id, **props}, source, quote))
+        return ("Person", ext_id)
+
+    if corp and parsed["document_code"] == "00634":
+        kind, name, ident = val("IFR_TP"), val("IFR_NM"), val("IFR_ID2")
+        quote = quote_line(text, name, ident)
+        stake = {"holder_role": txt("MAIN_SH"), "as_of": val("RPT_REF_DT")}
+        holder = val("MAIN_SH") in ("1", "2")
+        if kind in ("D", "F"):
+            who = person(name, ident, quote)
+            if who and val("STF_RYN") in ("Y", "N"):
+                officer = {
+                    "position": val("STF_PSM"),
+                    "registered": val("STF_RYN"),
+                    "appointed_at": val("STF_APT_DT"),
+                    "resigned_at": val("STF_RET_DT"),
+                }
+                link("OFFICER_OF", who, officer, quote)
+            if who and holder:
+                link("PERSON_HOLDS_STAKE", who, stake, quote)
+        elif kind in ("I", "K", "Y", "N", "O") and holder and name and ident:
+            if "Organization" in entity_types and "HOLDS_STAKE" in rel_types:
+                ext_id = f"{kind}:{ident}"
+                props = typed(entity_types["Organization"], {"ext_id": ext_id, "name": name})
+                entities.append(entity("Organization", {"ext_id": ext_id, **props}, source, quote))
+                link("HOLDS_STAKE", ("Organization", ext_id), stake, quote)
+
+    if corp and parsed["document_code"] == "12020":
+        rows: dict[int, list[dict]] = {}
+        for item in parsed["codes"]:
+            rows.setdefault(item["row"], []).append(item)
+        for items in rows.values():
+            row = cell_map(items)
+            for prefix in ("DSM", "ELC"):
+                name = val(f"{prefix}_NM", row)
+                quote = quote_line(text, name, txt(f"{prefix}_BTH", row))
+                who = person(name, val(f"{prefix}_BTH", row), quote)
+                if not who:
+                    continue
+                officer = {"position": "독립이사", "appointed_at": val("TRM_BGN_DT", row)}
+                if prefix == "DSM":
+                    officer |= {"resigned_at": val("TRM_END_DT", row), "reason": txt("DSM_RSN", row), "status": "전직"}
+                else:
+                    officer |= {"reason": txt("ELC_GBN", row), "status": "현직"}
+                link("OFFICER_OF", who, officer, quote)
 
     if "FILED_BY" in rel_types and rcept and corp:
         relationships.append(
@@ -156,11 +184,42 @@ def first_code(parsed: dict, code: str) -> str:
     return ""
 
 
-def first_unit(parsed: dict, unit: str) -> str:
-    for item in parsed["codes"]:
-        if item["unit"] == unit and item["unitvalue"] and item["unitvalue"] != "-":
-            return item["unitvalue"]
-    return ""
+def cell_map(codes: list[dict]) -> dict[str, tuple[str, str]]:
+    """코드마다 처음 나온 칸의 (값, 표시 글). 빈 칸과 `-`는 빈 문자열이다."""
+    cells: dict[str, tuple[str, str]] = {}
+    for item in codes:
+        value = item["unitvalue"] or item["text"]
+        pair = tuple("" if part in NULLS else part for part in (value, item["text"]))
+        cells.setdefault(item["code"] or item["unit"], pair)
+    return cells
+
+
+def to_birth_ym(value: str) -> str:
+    if YYYYMM.match(value):
+        return value
+    match = YYMMDD.match(value)
+    if not match:
+        return ""
+    yy, mm = match.groups()
+    return f"{'20' if int(yy) < 20 else '19'}{yy}{mm}"
+
+
+def typed(spec: dict, props: dict) -> dict:
+    types = {item["name"]: item.get("type") for item in spec.get("properties") or []}
+    out: dict = {}
+    for name, value in props.items():
+        if name not in types or not value:
+            continue
+        if types[name] == "bool":
+            if value in ("Y", "N"):
+                out[name] = value == "Y"
+        elif types[name] == "date":
+            match = YMD.match(value)
+            if match:
+                out[name] = "-".join(match.groups())
+        else:
+            out[name] = value
+    return out
 
 
 def prop_names(spec: dict) -> set[str]:
@@ -207,6 +266,8 @@ class DartReader(HTMLParser):
         self.blocks: list[str] = []
         self.codes: list[dict] = []
         self.document_name = ""
+        self.document_code = ""
+        self._row_no = 0
         self.company_name = ""
         self.corp_code = ""
         self._skip = 0
@@ -227,9 +288,12 @@ class DartReader(HTMLParser):
         attr = {key.lower(): value or "" for key, value in attrs}
         if name == "company-name":
             self.corp_code = attr.get("aregcik", "")
+        if name == "document-name":
+            self.document_code = attr.get("acode", "")
         if name == "tr":
             self._flush_text()
             self._row = []
+            self._row_no += 1
             return
         if name in CELL_TAGS:
             self._cell_tag = name
@@ -261,6 +325,7 @@ class DartReader(HTMLParser):
                         "unit": unit,
                         "unitvalue": self._cell_attrs.get("aunitvalue", ""),
                         "text": value,
+                        "row": self._row_no,
                     }
                 )
             self._cell_tag = ""
@@ -308,6 +373,7 @@ class DartReader(HTMLParser):
         self._flush_text()
         return {
             "document_name": self.document_name,
+            "document_code": self.document_code,
             "company_name": self.company_name,
             "corp_code": self.corp_code,
             "blocks": self.blocks,

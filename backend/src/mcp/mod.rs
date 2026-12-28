@@ -466,7 +466,7 @@ fn tools() -> Vec<Tool> {
         ),
         Tool::new(
             "run_cypher",
-            "Run read-only Cypher over ontology names. Supported: MATCH, OPTIONAL MATCH, WITH, UNWIND, WHERE, RETURN [DISTINCT] item [AS alias], count(), ORDER BY, SKIP, LIMIT. Conditions: =, <>, <, <=, >, >=, IN, CONTAINS, STARTS WITH, ENDS WITH, IS [NOT] NULL, AND, OR, NOT, parentheses, $params. Every node needs a label on first use and every relationship needs a type, e.g. MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name, o.name. Variable length is at most 3 hops. Default 50 rows, max 100.",
+            "Run read-only Cypher over ontology names. Supported: MATCH, OPTIONAL MATCH, WITH, UNWIND, WHERE, RETURN [DISTINCT] item [AS alias], count(), min(), max(), sum(), avg(), collect(), ORDER BY, SKIP, LIMIT. Conditions: =, <>, <, <=, >, >=, IN, CONTAINS, STARTS WITH, ENDS WITH, IS [NOT] NULL, AND, OR, NOT, parentheses, $params. Every node needs a label on first use and every relationship needs a type, e.g. MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name, o.name. Variable length is at most 3 hops. Default 50 rows, max 100.",
             schema(json!({"type":"object","properties":{
                 "tenant_id":tenant,
                 "query":{"type":"string","description":"Read-only Cypher query"},

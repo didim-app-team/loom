@@ -365,12 +365,13 @@ def test_dart_extract_seeds_coded_cells(tmp_path: Path):
     people = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Person"}
     orgs = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Organization"}
     filings = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Filing"}
-    assert people["720507"]["properties"]["name"] == "윤정식"
+    assert people["01211889:윤정식:197205"]["properties"]["name"] == "윤정식"
+    assert people["01211889:윤정식:197205"]["properties"]["birth_ym"] == "197205"
     assert orgs["01211889"]["properties"]["name"] == "(주)이지스"
     assert orgs["01211889"]["properties"]["stock_code"] == "261520"
     assert filings["20261217000588"]["properties"]["form"] == "임원ㆍ주요주주 특정증권등 소유상황보고서"
     rels = {(row["type"], row["from"]["id_keys"]["ext_id"], row["to"]["id_keys"]["ext_id"]) for row in instances["relationships"]}
-    assert ("OFFICER_OF", "720507", "01211889") in rels
+    assert ("OFFICER_OF", "01211889:윤정식:197205", "01211889") in rels
     assert ("FILED_BY", "20261217000588", "01211889") in rels
     officer = next(row for row in instances["relationships"] if row["type"] == "OFFICER_OF")
     assert officer["properties"]["position"] == "이사"
@@ -393,11 +394,11 @@ def test_dart_extract_seeds_independent_director(tmp_path: Path):
     assert result.returncode == 0, result.stderr + result.stdout
     instances = load_json(tmp_path / "instances.json")
     people = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Person"}
-    assert people["196108"]["properties"]["name"] == "최현만"
-    assert people["196108"]["properties"]["birth_ym"] == "196108"
+    assert people["00161426:최현만:196108"]["properties"]["name"] == "최현만"
+    assert people["00161426:최현만:196108"]["properties"]["birth_ym"] == "196108"
     assert "김재교" not in {row["properties"].get("name") for row in instances["entities"]}
     rels = {(row["type"], row["from"]["id_keys"]["ext_id"], row["to"]["id_keys"]["ext_id"]) for row in instances["relationships"]}
-    assert ("OFFICER_OF", "196108", "00161426") in rels
+    assert ("OFFICER_OF", "00161426:최현만:196108", "00161426") in rels
     assert ("FILED_BY", "20261217000585", "00161426") in rels
 
 
@@ -431,3 +432,95 @@ def test_dart_validate_uses_loaded_text(tmp_path: Path):
     payload = json.loads(result.stdout)
     assert payload["ok"] is True
     assert not any(issue["code"] == "quote_not_in_source" for issue in payload["issues"])
+
+
+def dart_seed(tmp_path: Path, xml: str, ontology: dict) -> tuple[dict, dict]:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from sources import load_source, seed_instances
+
+    path = tmp_path / "20261217000588.xml"
+    path.write_text(xml)
+    text = load_source("dart", path)
+    seed = seed_instances("dart", ontology, path, text)
+    for row in seed["entities"] + seed["relationships"]:
+        assert row["evidence"][0]["quote"] in text
+    entities = {(row["type"], row["id_keys"]["ext_id"]): row["properties"] for row in seed["entities"]}
+    rels = {(row["type"], row["from"]["id_keys"]["ext_id"]): row["properties"] for row in seed["relationships"]}
+    return entities, rels
+
+
+def dart_ontology() -> dict:
+    ontology = load_json(DART / "ontology.json")
+    officer = ontology["relationships"][0]["properties"]
+    officer += [
+        {"name": "registered", "type": "bool"},
+        {"name": "appointed_at", "type": "date"},
+        {"name": "resigned_at", "type": "date"},
+        {"name": "reason", "type": "string"},
+        {"name": "status", "type": "string"},
+    ]
+    stake = [{"name": "holder_role", "type": "string"}, {"name": "as_of", "type": "date"}]
+    ontology["relationships"] += [
+        {"name": "HOLDS_STAKE", "from": "Organization", "to": "Organization", "properties": stake},
+        {"name": "PERSON_HOLDS_STAKE", "from": "Person", "to": "Organization", "properties": stake},
+    ]
+    return ontology
+
+
+def test_dart_seed_reads_officer_details(tmp_path: Path):
+    _, rels = dart_seed(tmp_path, DART_XML.read_text(), dart_ontology())
+    assert rels[("OFFICER_OF", "01211889:윤정식:197205")] == {
+        "position": "이사",
+        "registered": False,
+        "appointed_at": "2021-02-26",
+    }
+
+
+def test_dart_seed_treats_corporate_reporter_as_organization(tmp_path: Path):
+    stake = (
+        '<TR><TU AUNIT="MAIN_SH" AUNITVALUE="1">10%이상주주</TU>'
+        '<TU AUNIT="RPT_REF_DT" AUNITVALUE="20261217">2026년 12월 17일</TU></TR></TABLE>'
+    )
+    xml = DART_XML.read_text().replace("</TABLE>", stake)
+    _, rels = dart_seed(tmp_path, xml, dart_ontology())
+    assert rels[("PERSON_HOLDS_STAKE", "01211889:윤정식:197205")] == {"holder_role": "10%이상주주", "as_of": "2026-12-17"}
+
+    corporate = (
+        xml.replace('AUNITVALUE="D">개인(국내)', 'AUNITVALUE="I">국내법인')
+        .replace("윤정식", "에코볼트(주)")
+        .replace("720507", "124-86-26275")
+    )
+    entities, rels = dart_seed(tmp_path, corporate, dart_ontology())
+    assert not any(kind == "Person" for kind, _ in entities)
+    assert entities[("Organization", "I:124-86-26275")]["name"] == "에코볼트(주)"
+    assert rels[("HOLDS_STAKE", "I:124-86-26275")]["holder_role"] == "10%이상주주"
+
+    entities, rels = dart_seed(tmp_path, corporate, load_json(DART / "ontology.json"))
+    assert ("Organization", "I:124-86-26275") not in entities
+    assert not any(kind == "OFFICER_OF" for kind, _ in rels)
+
+
+def test_dart_seed_reads_every_elected_and_dismissed_director(tmp_path: Path):
+    rows = (
+        '<TR><TE ACODE="DSM_NM">한지수</TE><TU AUNIT="DSM_BTH" AUNITVALUE="196108">1961년 08월</TU>'
+        '<TU AUNIT="TRM_END_DT" AUNITVALUE="20261217">2026년 12월 17일</TU><TE ACODE="DSM_RSN">일신상의 사유</TE></TR>'
+        '<TR><TE ACODE="ELC_NM">송준호</TE><TU AUNIT="ELC_BTH" AUNITVALUE="197309">1973년 09월</TU>'
+        '<TU AUNIT="TRM_BGN_DT" AUNITVALUE="20261218">2026년 12월 18일</TU><TU AUNIT="ELC_GBN" AUNITVALUE="1">신규선임</TU></TR>'
+        "</TABLE>\n</SECTION-1>"
+    )
+    xml = DART_E005.read_text().replace("</TABLE>\n</SECTION-1>", rows)
+    entities, rels = dart_seed(tmp_path, xml, dart_ontology())
+    people = {key for kind, key in entities if kind == "Person"}
+    assert people == {"00161426:최현만:196108", "00161426:한지수:196108", "00161426:송준호:197309"}
+    assert rels[("OFFICER_OF", "00161426:한지수:196108")] == {
+        "position": "독립이사",
+        "resigned_at": "2026-12-17",
+        "reason": "일신상의 사유",
+        "status": "전직",
+    }
+    assert rels[("OFFICER_OF", "00161426:송준호:197309")] == {
+        "position": "독립이사",
+        "appointed_at": "2026-12-18",
+        "reason": "신규선임",
+        "status": "현직",
+    }

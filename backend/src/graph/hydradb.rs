@@ -353,6 +353,7 @@ mod tests {
             rows: vec![row(0, "p1"), row(1, "p2"), row(2, "p1")],
             limit: 50,
             count: None,
+            order: None,
         }
     }
 

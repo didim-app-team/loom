@@ -411,3 +411,33 @@ async fn convenience_syntax_and_grouped_count() {
         assert_eq!(err.code, code, "{query}");
     }
 }
+
+#[tokio::test]
+async fn aggregate_functions() {
+    let (db, graphs, ont) = single_store().await;
+    let params = json!({"xs": [2, 4, null, 9]}).as_object().unwrap().clone();
+    let cases = [
+        ("MATCH (p:Person) RETURN min(p.name), max(p.name)", json!([{"min(p.name)": "Ada", "max(p.name)": "Grace"}])),
+        ("MATCH (p:Person) OPTIONAL MATCH (p)-[:WORKS_AT]->(o:Organization) RETURN o.name AS org, count(*) AS n, max(p.name) AS last ORDER BY last",
+         json!([{"org": "Acme", "n": 1, "last": "Ada"}, {"org": null, "n": 1, "last": "Grace"}])),
+        ("MATCH (p:Person) OPTIONAL MATCH (p)-[:WORKS_AT]->(o:Organization) RETURN collect(o.name) AS orgs", json!([{"orgs": ["Acme"]}])),
+        ("MATCH (p:Person {ext_id: 'p1'}) RETURN collect(p) AS ps", json!([{"ps": [{"ext_id": "p1", "name": "Ada"}]}])),
+        ("UNWIND $xs AS x RETURN sum(x) AS s, avg(x) AS a, min(x) AS lo, max(x) AS hi", json!([{"s": 15, "a": 5.0, "lo": 2, "hi": 9}])),
+        ("MATCH (p:Person {ext_id: 'none'}) RETURN max(p.name) AS m, sum(p.name) AS s, avg(p.name) AS a, collect(p.name) AS c",
+         json!([{"m": null, "s": 0, "a": null, "c": []}])),
+        ("MATCH (max:Person) RETURN max.name ORDER BY max.name LIMIT 1", json!([{"max.name": "Ada"}])),
+    ];
+    for (query, want) in cases {
+        let result = run(&db, &graphs, &ont, query, &params).await.unwrap_or_else(|e| panic!("{query}: {e:?}"));
+        assert_eq!(json!(result.rows), want, "{query}");
+    }
+    for (query, code) in [
+        ("MATCH (p:Person) RETURN sum(p.name)", "invalid_argument"),
+        ("MATCH (p:Person) RETURN max(*)", "unsupported_cypher"),
+        ("MATCH (p:Person) RETURN max(p.nope)", "ontology_guard_rejected"),
+        ("MATCH (p:Person) WITH max(p.name) AS m RETURN m", "unsupported_cypher"),
+    ] {
+        let err = run(&db, &graphs, &ont, query, &params).await.unwrap_err();
+        assert_eq!(err.code, code, "{query}");
+    }
+}

@@ -15,14 +15,24 @@
 <TE ACODE="CRP_CD"><SPAN>261520</SPAN></TE>
 </TR>
 <TR>
+<TD>보고자 구분</TD>
+<TU AUNIT="IFR_TP" AUNITVALUE="D">개인(국내)</TU>
+</TR>
+<TR>
 <TD>성명(명칭)</TD>
 <TE ACODE="IFR_NM"><SPAN>윤정식</SPAN></TE>
 <TD>생년월일 또는 사업자등록번호 등</TD>
 <TE ACODE="IFR_ID2"><SPAN>720507</SPAN></TE>
 </TR>
 <TR>
+<TD>임원(등기여부)</TD>
+<TU AUNIT="STF_RYN" AUNITVALUE="N">비등기임원</TU>
 <TD>직위명</TD>
 <TE ACODE="STF_PSM">이사</TE>
+<TD>선임일</TD>
+<TU AUNIT="STF_APT_DT" AUNITVALUE="20210226">2021년 02월 26일</TU>
+<TD>퇴임일</TD>
+<TU AUNIT="STF_RET_DT" AUNITVALUE="-">-</TU>
 </TR>
 </TABLE>
 </SECTION-1>

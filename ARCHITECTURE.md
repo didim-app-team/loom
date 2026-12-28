@@ -365,6 +365,8 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 조회 편의 문법: `RETURN`의 `AS` 별칭, 괄호 조건, `IN`, `CONTAINS`, `STARTS WITH`, `ENDS WITH`, `IS [NOT] NULL`, 끝의 `;`. 이미 라벨을 준 변수는 다시 쓸 때 라벨을 생략할 수 있다. `count`와 다른 항목을 함께 반환하면 그 항목으로 묶어 센다. 질의에 쓴 `$param`이 `params`에 없으면 `invalid_argument`다.
 
+집계 함수: `RETURN`에서 `min`, `max`, `sum`, `avg`, `collect`를 쓴다. 인자는 속성이나 변수이고 null은 빼고 계산하며, `count`와 같은 방식으로 묶는다. 값이 없으면 `sum`은 0, `collect`는 빈 목록, 나머지는 null이다. `sum`·`avg`에 숫자가 아닌 값이 오면 `invalid_argument`다.
+
 거부: `CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`, `CALL`, `UNION`, 파스 실패, 라벨 없는 노드, 타입 없는 관계, 온톨로지 밖 이름. 현재 공개 범위는 M7b다.
 
 교차 스토어 규칙 (M7a·M7b 공통):
@@ -393,7 +395,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 | `intermediate_limit_exceeded` | 중간 행 상한 초과 |
 | `reserved_param` | `$__loom_` 로 시작하는 파라미터 |
 | `store_unavailable` | 스토어 DB나 임베딩 API 접속·실행 실패 또는 시간 초과 |
-| `invalid_argument` | 모르는 Tool 인자, 타입이 다른 인자·필터 값, 빠진 `$param` |
+| `invalid_argument` | 모르는 Tool 인자, 타입이 다른 인자·필터 값, 빠진 `$param`, 숫자가 아닌 `sum`·`avg` 값 |
 | `vector_search_unavailable` | `query` 검색에 쓸 벡터 스토어·어댑터·`embedding` 설정이 없음 |
 
 MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`message`/`issues`를 담는다.

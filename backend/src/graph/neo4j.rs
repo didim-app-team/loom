@@ -497,6 +497,22 @@ fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map
             }
             _ => None,
         };
+        let op = match filter.op {
+            FragOp::Eq => "=",
+            FragOp::Lt => "<",
+            FragOp::Le => "<=",
+            FragOp::Gt => ">",
+            FragOp::Ge => ">=",
+            FragOp::In => "IN",
+            FragOp::Contains => "CONTAINS",
+            FragOp::StartsWith => "STARTS WITH",
+            FragOp::EndsWith => "ENDS WITH",
+            FragOp::IsNull | FragOp::IsNotNull => {
+                let check = if filter.op == FragOp::IsNull { "IS NULL" } else { "IS NOT NULL" };
+                conds.push(format!("{} {check}", prop_expr(&target_var(filter.target), &filter.prop, puppy)?));
+                continue;
+            }
+        };
         let rhs = match &filter.value {
             FragValue::Const(v) => {
                 let key = format!("__loom_p{i}");
@@ -515,13 +531,6 @@ fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map
                 }
                 None => format!("__loom_in.{}", ident(key)?),
             },
-        };
-        let op = match filter.op {
-            FragOp::Eq => "=",
-            FragOp::Lt => "<",
-            FragOp::Le => "<=",
-            FragOp::Gt => ">",
-            FragOp::Ge => ">=",
         };
         conds.push(format!("{} {op} {rhs}", prop_expr(&target_var(filter.target), &filter.prop, puppy)?));
     }
@@ -556,7 +565,12 @@ fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map
         }
     }
     cols.extend(binds);
-    cypher.push_str(&format!(" RETURN {} LIMIT {}", cols.join(", "), f.limit));
+    let mut order = String::new();
+    if let Some(o) = &f.order {
+        cols.push(format!("{} AS o", prop_expr(&target_var(o.target), &o.prop, puppy)?));
+        order = if o.desc { " ORDER BY o DESC" } else { " ORDER BY o" }.into();
+    }
+    cypher.push_str(&format!(" RETURN {}{order} LIMIT {}", cols.join(", "), f.limit));
     Ok((cypher, params))
 }
 
@@ -625,6 +639,7 @@ mod tests {
             rows: vec![row],
             limit: 50,
             count: None,
+            order: None,
         }
     }
 
@@ -647,6 +662,18 @@ mod tests {
         assert!(render(&f, false).unwrap().0.contains("<-[r0:`AT`*1..2]-"));
         f.count = Some(FragCount::Star);
         assert!(render(&f, false).unwrap().0.ends_with("RETURN count(*) AS c"));
+    }
+
+    #[test]
+    fn renders_string_null_and_order() {
+        let mut f = fragment();
+        let filter = |op, v| FragFilter { target: FragTarget::Node(1), prop: "title".into(), op, value: FragValue::Const(v) };
+        f.filters = vec![filter(FragOp::Contains, json!("A")), filter(FragOp::In, json!(["A"])), filter(FragOp::IsNull, Value::Null)];
+        f.order = Some(FragOrder { target: FragTarget::Rel(0), prop: "y".into(), desc: true });
+        let (cypher, params) = render(&f, false).unwrap();
+        assert!(cypher.contains("WHERE n1.`title` CONTAINS $__loom_p0 AND n1.`title` IN $__loom_p1 AND n1.`title` IS NULL RETURN"));
+        assert!(cypher.ends_with(", r0.`y` AS o ORDER BY o DESC LIMIT 50"));
+        assert!(!params.contains_key("__loom_p2"));
     }
 
     #[test]
