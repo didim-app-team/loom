@@ -50,6 +50,10 @@ fn neo_mapping(store: &str) -> Mapping {
 }
 
 async fn setup(url: &str, secret: &str) -> (axum::Router, SqliteStore, MemoryHub) {
+    setup_kind("neo4j", url, secret).await
+}
+
+async fn setup_kind(kind: &str, url: &str, secret: &str) -> (axum::Router, SqliteStore, MemoryHub) {
     let db = SqliteStore::connect("sqlite::memory:")
         .await
         .unwrap()
@@ -66,10 +70,10 @@ async fn setup(url: &str, secret: &str) -> (axum::Router, SqliteStore, MemoryHub
         &Store {
             id: "neo".into(),
             tenant_id: "demo".into(),
-            kind: "neo4j".into(),
+            kind: kind.into(),
             ontology_version: "0.2.0".into(),
-            connection: Some(StoreConnection { url: url.into(), user: Some("neo4j".into()), secret_set: true }),
-            namespace: Some("neo4j".into()),
+            connection: Some(StoreConnection { url: url.into(), user: Some(kind.into()), secret_set: true }),
+            namespace: None,
             revision: 1,
         },
         Some(secret),
@@ -162,15 +166,37 @@ async fn unreachable_neo4j_is_store_unavailable() {
 
 #[tokio::test]
 async fn neo4j_introspect_and_query() {
-    let Ok(url) = std::env::var("LOOM_TEST_NEO4J_URL") else {
-        eprintln!("LOOM_TEST_NEO4J_URL not set; skipping");
+    live_case("neo4j").await;
+}
+
+#[tokio::test]
+async fn memgraph_introspect_and_query() {
+    live_case("memgraph").await;
+}
+
+async fn live_case(kind: &str) {
+    let prefix = format!("LOOM_TEST_{}", kind.to_uppercase());
+    let Ok(url) = std::env::var(format!("{prefix}_URL")) else {
+        eprintln!("{prefix}_URL not set; skipping");
         return;
     };
-    let secret = std::env::var("LOOM_TEST_NEO4J_SECRET").unwrap_or_else(|_| "loomtest123".into());
-    let graph = neo4rs::Graph::new(url.as_str(), "neo4j", secret.as_str()).await.unwrap();
+    let secret = std::env::var(format!("{prefix}_SECRET")).unwrap_or_else(|_| "loomtest123".into());
+    let config = neo4rs::ConfigBuilder::default()
+        .uri(url.as_str())
+        .user(kind)
+        .password(secret.as_str())
+        .db(kind)
+        .build()
+        .unwrap();
+    let graph = neo4rs::Graph::connect(config).await.unwrap();
+    let constraint = if kind == "memgraph" {
+        "CREATE CONSTRAINT ON (e:Employee) ASSERT e.emp_id IS UNIQUE"
+    } else {
+        "CREATE CONSTRAINT emp_id IF NOT EXISTS FOR (e:Employee) REQUIRE e.emp_id IS UNIQUE"
+    };
     for q in [
         "MATCH (n) DETACH DELETE n",
-        "CREATE CONSTRAINT emp_id IF NOT EXISTS FOR (e:Employee) REQUIRE e.emp_id IS UNIQUE",
+        constraint,
         "CREATE (a:Employee {emp_id:'p1', `full name`:'Ada', age:36, born:date('1815-12-10'), seen:datetime('2024-01-02T03:04:05Z'), hidden:'x'}),
                 (g:Employee {emp_id:'p2', `full name`:'Grace', age:45}),
                 (l:Employee {emp_id:'p3', `full name`:'Linus', age:9}),
@@ -181,7 +207,7 @@ async fn neo4j_introspect_and_query() {
         graph.run(neo4rs::query(q)).await.unwrap();
     }
 
-    let (app, db, graphs) = setup(&url, &secret).await;
+    let (app, db, graphs) = setup_kind(kind, &url, &secret).await;
 
     let (status, schema) = introspect(&app).await;
     assert_eq!(status, StatusCode::OK, "{schema}");
@@ -285,7 +311,7 @@ async fn neo4j_introspect_and_query() {
     assert!(rows.iter().any(|r| r["p.ext_id"] == "p9" && r["o.name"].is_null()));
     assert!(rows.iter().any(|r| r["p.ext_id"] == "p1" && r["o.name"] == "Acme"));
 
-    let (bad, _, _) = setup(&url, "wrong").await;
+    let (bad, _, _) = setup_kind(kind, &url, "wrong").await;
     let (status, body) = introspect(&bad).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
 }

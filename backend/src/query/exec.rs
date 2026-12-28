@@ -58,7 +58,7 @@ pub async fn run_cypher(
                 .filter(|s| types.iter().all(|t| hosts(ctx, s, t)))
                 .collect();
             if let [store] = hosts.as_slice() {
-                if store.kind == "neo4j" {
+                if crate::graph::has_live_adapter(&store.kind) {
                     if let [ReturnItem::Count { arg }] = parsed.ret.items.as_slice() {
                         if let Some(n) = live::count_live(ctx, store, pattern, filter.as_ref(), arg, params).await? {
                             let mut row = Map::new();
@@ -307,7 +307,7 @@ fn reject_unconnected_live(
 ) -> Result<(), QueryError> {
     if let Some(store) = usable.iter().find(|store| {
         crate::domain::is_live_store_kind(&store.kind)
-            && store.kind != "neo4j"
+            && !crate::graph::has_live_adapter(&store.kind)
             && types.iter().any(|t| hosts(ctx, store, t))
     }) {
         return Err(qerr(
@@ -648,7 +648,7 @@ async fn match_pattern_all(
     if !hosts.is_empty() {
         let mut merged = Vec::new();
         for store in hosts {
-            let rows = if store.kind == "neo4j" {
+            let rows = if crate::graph::has_live_adapter(&store.kind) {
                 live::match_live(ctx, store, pattern, start.clone(), params, push).await?
             } else {
                 let mapping = mapping_of(ctx, store);
@@ -689,7 +689,7 @@ async fn split_pattern(
             {
                 continue;
             }
-            let part = if store.kind == "neo4j" {
+            let part = if crate::graph::has_live_adapter(&store.kind) {
                 let hop = Pattern { nodes: vec![left.clone(), right.clone()], rels: vec![rel.clone()] };
                 live::match_live(ctx, store, &hop, rows.clone(), params, push).await?
             } else {
@@ -719,7 +719,7 @@ async fn expand_node_all(
             continue;
         }
         any = true;
-        let part = if store.kind == "neo4j" {
+        let part = if crate::graph::has_live_adapter(&store.kind) {
             let (bound, free): (Vec<_>, Vec<_>) = rows
                 .iter()
                 .cloned()

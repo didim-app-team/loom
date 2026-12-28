@@ -363,7 +363,7 @@ impl LoomMcp {
     }
 
     async fn attach_live(&self, stores: &[crate::domain::Store]) {
-        for store in stores.iter().filter(|s| s.kind == "neo4j") {
+        for store in stores.iter().filter(|s| crate::graph::has_live_adapter(&s.kind)) {
             // 실패한 스토어는 질의가 그 스토어를 쓸 때 store_unavailable이 된다.
             let _ = crate::api::attach_live(&self.state, store).await;
         }

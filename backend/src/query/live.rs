@@ -246,7 +246,7 @@ fn build(
                 };
                 let ty = ent.properties.iter().find(|p| p.name == *key).map(|p| p.ty.as_str());
                 if matches!(ty, Some("date" | "datetime")) {
-                    return Err(qerr("unsupported_cypher", "temporal id_keys cannot be bound on neo4j"));
+                    return Err(qerr("unsupported_cypher", "temporal id_keys cannot be bound on a live store"));
                 }
                 let slot = format!("b{}", binds.len());
                 binds.push((slot.clone(), node.var.clone(), Some(key.clone())));

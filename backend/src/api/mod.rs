@@ -583,7 +583,7 @@ async fn introspect_store(
         .get_store(&tid, &sid)
         .await?
         .ok_or_else(|| AppError::not_found("store not found"))?;
-    let schema = if store.kind == "neo4j" {
+    let schema = if crate::graph::has_live_adapter(&store.kind) {
         let unavailable = |e: crate::graph::StoreUnavailable| AppError::store_unavailable(e.to_string());
         let adapter = attach_live(&state, &store).await.map_err(unavailable)?;
         adapter.introspect().await.map_err(unavailable)?

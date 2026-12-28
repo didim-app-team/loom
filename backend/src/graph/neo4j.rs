@@ -14,6 +14,7 @@ pub struct StoreUnavailable(pub String);
 
 #[derive(Clone, PartialEq, Eq)]
 struct Target {
+    kind: String,
     url: String,
     user: String,
     secret: String,
@@ -32,10 +33,11 @@ impl Neo4jAdapter {
         Some(Self {
             store_id: store.id.clone(),
             target: Target {
+                kind: store.kind.clone(),
                 url: conn.url.clone(),
                 user: conn.user.clone().unwrap_or_default(),
                 secret: secret.unwrap_or_default(),
-                db: store.namespace.clone().unwrap_or_else(|| "neo4j".into()),
+                db: store.namespace.clone().unwrap_or_else(|| store.kind.clone()),
             },
             graph: tokio::sync::OnceCell::new(),
         })
@@ -46,7 +48,7 @@ impl Neo4jAdapter {
     }
 
     fn fail(&self, err: impl std::fmt::Display) -> StoreUnavailable {
-        tracing::warn!(store = %self.store_id, "neo4j: {err}");
+        tracing::warn!(store = %self.store_id, "{}: {err}", self.target.kind);
         StoreUnavailable(self.store_id.clone())
     }
 
@@ -79,6 +81,22 @@ impl Neo4jAdapter {
                 rows.push(row);
             }
             txn.rollback().await.map_err(|e| self.fail(e))?;
+            Ok(rows)
+        };
+        tokio::time::timeout(TIMEOUT, work)
+            .await
+            .map_err(|_| self.fail("timed out"))?
+    }
+
+    /// 명시적 트랜잭션에서 막힌 메타데이터 조회용.
+    async fn run_autocommit(&self, cypher: &str) -> Result<Vec<Row>, StoreUnavailable> {
+        let graph = self.graph.get().ok_or_else(|| self.fail("not connected"))?;
+        let work = async {
+            let mut stream = graph.execute(neo4rs::query(cypher)).await.map_err(|e| self.fail(e))?;
+            let mut rows = Vec::new();
+            while let Some(row) = stream.next().await.map_err(|e| self.fail(e))? {
+                rows.push(row);
+            }
             Ok(rows)
         };
         tokio::time::timeout(TIMEOUT, work)
@@ -125,32 +143,51 @@ impl Neo4jAdapter {
         let names = |rows: Vec<Row>| -> Vec<String> {
             rows.iter().filter_map(|r| r.get::<String>("name").ok()).collect()
         };
-        let labels = names(self.run("CALL db.labels() YIELD label RETURN label AS name", Map::new()).await?);
-        let rel_types = names(
-            self.run(
-                "CALL db.relationshipTypes() YIELD relationshipType RETURN relationshipType AS name",
-                Map::new(),
-            )
-            .await?,
-        );
-
         let mut keys: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        let constraints = self
-            .run(
-                "SHOW CONSTRAINTS YIELD type, labelsOrTypes, properties \
-                 WHERE type IN ['UNIQUENESS', 'NODE_KEY', 'NODE_PROPERTY_UNIQUENESS'] \
-                 RETURN labelsOrTypes AS l, properties AS p",
-                Map::new(),
-            )
-            .await
-            .unwrap_or_default();
-        for row in constraints {
-            let ls: Vec<String> = row.get("l").unwrap_or_default();
-            let ps: Vec<String> = row.get("p").unwrap_or_default();
-            for l in ls {
-                keys.entry(l).or_default().extend(ps.iter().cloned());
+        let (labels, rel_types) = if self.target.kind == "memgraph" {
+            let labels = names(
+                self.run("MATCH (n) UNWIND labels(n) AS name RETURN DISTINCT name ORDER BY name", Map::new())
+                    .await?,
+            );
+            let rel_types = names(
+                self.run("MATCH ()-[r]->() RETURN DISTINCT type(r) AS name ORDER BY name", Map::new())
+                    .await?,
+            );
+            for row in self.run_autocommit("SHOW CONSTRAINT INFO").await.unwrap_or_default() {
+                if row.get::<String>("constraint type").ok().as_deref() == Some("unique") {
+                    if let (Ok(l), Ok(ps)) = (row.get::<String>("label"), row.get::<Vec<String>>("properties")) {
+                        keys.entry(l).or_default().extend(ps);
+                    }
+                }
             }
-        }
+            (labels, rel_types)
+        } else {
+            let labels = names(self.run("CALL db.labels() YIELD label RETURN label AS name", Map::new()).await?);
+            let rel_types = names(
+                self.run(
+                    "CALL db.relationshipTypes() YIELD relationshipType RETURN relationshipType AS name",
+                    Map::new(),
+                )
+                .await?,
+            );
+            let constraints = self
+                .run(
+                    "SHOW CONSTRAINTS YIELD type, labelsOrTypes, properties \
+                     WHERE type IN ['UNIQUENESS', 'NODE_KEY', 'NODE_PROPERTY_UNIQUENESS'] \
+                     RETURN labelsOrTypes AS l, properties AS p",
+                    Map::new(),
+                )
+                .await
+                .unwrap_or_default();
+            for row in constraints {
+                let ls: Vec<String> = row.get("l").unwrap_or_default();
+                let ps: Vec<String> = row.get("p").unwrap_or_default();
+                for l in ls {
+                    keys.entry(l).or_default().extend(ps.iter().cloned());
+                }
+            }
+            (labels, rel_types)
+        };
 
         let mut schema_labels = Vec::new();
         for label in labels {

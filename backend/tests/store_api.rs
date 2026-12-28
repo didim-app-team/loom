@@ -203,7 +203,7 @@ async fn register_live_store_kinds_and_require_connection() {
         assert_eq!(body["issues"][0]["path"], path, "{body}");
     }
 
-    let (status, body) = call(&app, "POST", "/api/tenants/demo/stores/memg/introspect", Value::Null).await;
+    let (status, body) = call(&app, "POST", "/api/tenants/demo/stores/puppy/introspect", Value::Null).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["issues"][0]["path"], "kind");
 }

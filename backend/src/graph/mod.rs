@@ -73,6 +73,10 @@ pub struct MemoryGraph {
     pub rels: Vec<MemoryRel>,
 }
 
+pub fn has_live_adapter(kind: &str) -> bool {
+    matches!(kind, "neo4j" | "memgraph")
+}
+
 type LiveAdapters = HashMap<(String, String), Arc<Neo4jAdapter>>;
 
 #[derive(Clone, Default)]
