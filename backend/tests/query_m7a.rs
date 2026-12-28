@@ -154,6 +154,7 @@ async fn works_at_and_params() {
             m
         },
     )
+    .await
     .unwrap();
     assert_eq!(result.rows[0]["p.name"], "Ada");
     assert_eq!(result.rows[0]["o.name"], "Acme");
@@ -163,6 +164,7 @@ async fn works_at_and_params() {
         m.insert("__loom_x".into(), json!(1));
         m
     })
+    .await
     .unwrap_err();
     assert_eq!(err.code, "reserved_param");
 }
@@ -201,7 +203,7 @@ async fn coverage_mismatch_and_unrelated_stale_store() {
         mappings: &mappings,
         graphs: &graphs,
     };
-    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).unwrap_err();
+    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).await.unwrap_err();
     assert_eq!(err.code, "ontology_version_mismatch");
 }
 
@@ -235,7 +237,7 @@ async fn unrelated_stale_store_is_ignored() {
         mappings: &mappings,
         graphs: &graphs,
     };
-    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).unwrap();
+    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).await.unwrap();
     assert_eq!(result.rows[0]["p.name"], "Ada");
 }
 
@@ -255,7 +257,7 @@ async fn unmapped_property_is_coverage_miss() {
         mappings: &mappings,
         graphs: &graphs,
     };
-    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).unwrap_err();
+    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).await.unwrap_err();
     assert_eq!(err.code, "coverage_miss");
 }
 
@@ -295,6 +297,7 @@ async fn two_store_merge() {
         "MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name, o.name",
         &Map::new(),
     )
+    .await
     .unwrap();
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0]["o.name"], "Acme");
@@ -306,7 +309,7 @@ async fn live_store_kind_without_adapter_is_unsupported() {
     db.insert_store(&Store {
         id: "store_a".into(),
         tenant_id: "demo".into(),
-        kind: "neo4j".into(),
+        kind: "memgraph".into(),
         ontology_version: "0.2.0".into(),
         connection: None,
         namespace: None,
@@ -326,7 +329,7 @@ async fn live_store_kind_without_adapter_is_unsupported() {
         mappings: &mappings,
         graphs: &graphs,
     };
-    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).unwrap_err();
+    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).await.unwrap_err();
     assert_eq!(err.code, "unsupported_cypher");
 }
 
@@ -368,10 +371,81 @@ async fn vector_store_is_excluded_from_cypher_and_coverage() {
         mappings: &mappings,
         graphs: &graphs,
     };
-    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p", &Map::new()).unwrap();
+    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p", &Map::new()).await.unwrap();
     assert_eq!(result.rows[0]["p"]["name"], "Ada");
-    let err = run_cypher(&ctx, "MATCH (o:Organization) RETURN o.name", &Map::new()).unwrap_err();
+    let err = run_cypher(&ctx, "MATCH (o:Organization) RETURN o.name", &Map::new()).await.unwrap_err();
     assert_eq!(err.code, "coverage_miss");
     let issues = loom_backend::domain::validate_coverage(&ont, &stores, &mappings);
     assert!(issues.iter().any(|i| i.path == "entities.Organization"));
+}
+
+#[tokio::test]
+async fn return_node_requires_only_mapped_properties() {
+    let (db, graphs, ont) = setup().await;
+    add_store(&db, "store_a", "0.2.0").await;
+    db.put_mapping("demo", &mapping("store_a", false, true), None)
+        .await
+        .unwrap();
+    graphs.seed(
+        "demo",
+        "store_a",
+        MemoryGraph {
+            nodes: vec![node("Person", "p1", "Ada")],
+            rels: vec![],
+        },
+    );
+    let stores = db.list_stores("demo").await.unwrap();
+    let mappings = db.list_mappings("demo").await.unwrap();
+    let ctx = QueryContext {
+        tenant_id: "demo",
+        ontology: &ont,
+        stores: &stores,
+        mappings: &mappings,
+        graphs: &graphs,
+    };
+    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p", &Map::new()).await.unwrap();
+    assert_eq!(result.rows[0]["p"], json!({"ext_id": "p1"}));
+    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN count(p)", &Map::new()).await.unwrap();
+    assert_eq!(result.rows[0]["count"], 1);
+
+    let err = run_cypher(&ctx, "MATCH (p:Person) WHERE p.nope = 1 RETURN p", &Map::new())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "ontology_guard_rejected");
+    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.nope", &Map::new())
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "ontology_guard_rejected");
+}
+
+#[tokio::test]
+async fn string_order_comparison_and_numeric_sort() {
+    let (db, graphs, ont) = setup().await;
+    add_store(&db, "store_a", "0.2.0").await;
+    db.put_mapping("demo", &mapping("store_a", true, true), None)
+        .await
+        .unwrap();
+    let mut a = node("Person", "p1", "Ada");
+    a.props.insert("ext_id".into(), json!(9));
+    let mut b = node("Person", "p2", "Grace");
+    b.props.insert("ext_id".into(), json!(10));
+    graphs.seed("demo", "store_a", MemoryGraph { nodes: vec![b, a], rels: vec![] });
+    let stores = db.list_stores("demo").await.unwrap();
+    let mappings = db.list_mappings("demo").await.unwrap();
+    let ctx = QueryContext {
+        tenant_id: "demo",
+        ontology: &ont,
+        stores: &stores,
+        mappings: &mappings,
+        graphs: &graphs,
+    };
+    let result = run_cypher(&ctx, "MATCH (p:Person) WHERE p.name > 'B' RETURN p.name", &Map::new())
+        .await
+        .unwrap();
+    assert_eq!(result.rows.len(), 1);
+    assert_eq!(result.rows[0]["p.name"], "Grace");
+    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p.ext_id ORDER BY p.ext_id", &Map::new())
+        .await
+        .unwrap();
+    assert_eq!(result.rows[0]["p.ext_id"], 9);
 }

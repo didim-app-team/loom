@@ -39,4 +39,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 
 ## 3. Status
 
-M7b까지 완료. 그래프 DB 적재는 범위 밖이다. 스토어 kind는 그래프 Neo4j·Memgraph·PuppyGraph·HydraDB와 벡터 검색 pgvector·Qdrant다. 인스턴스 추출 CLI는 `instance-extract/`에 둔다. 라이브 어댑터와 나머지 후속은 [ROADMAP.md](ROADMAP.md)에 남아 있다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.
+M7b까지 완료. 그래프 DB 적재는 범위 밖이다. 스토어 kind는 그래프 Neo4j·Memgraph·PuppyGraph·HydraDB와 벡터 검색 pgvector·Qdrant다. 인스턴스 추출 CLI는 `instance-extract/`에 둔다. Neo4j 라이브 어댑터는 동작하고, 나머지 후속은 [ROADMAP.md](ROADMAP.md)에 남아 있다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.

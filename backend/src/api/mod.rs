@@ -583,26 +583,45 @@ async fn introspect_store(
         .get_store(&tid, &sid)
         .await?
         .ok_or_else(|| AppError::not_found("store not found"))?;
-    if is_live_store_kind(&store.kind) {
-        return Err(AppError::validation(vec![crate::domain::Issue::error(
-            "invalid_name",
-            "kind",
-            "live store adapter is not connected",
-        )]));
-    }
-    if store.kind != "memory" {
-        return Err(AppError::validation(vec![crate::domain::Issue::error(
-            "invalid_name",
-            "kind",
-            "unsupported store kind",
-        )]));
-    }
-    let adapter = MemoryAdapter::new(state.graphs.get(&tid, &sid));
-    let schema = adapter.introspect(&sid);
+    let schema = if store.kind == "neo4j" {
+        let unavailable = |e: crate::graph::StoreUnavailable| AppError::store_unavailable(e.to_string());
+        let adapter = attach_live(&state, &store).await.map_err(unavailable)?;
+        adapter.introspect().await.map_err(unavailable)?
+    } else {
+        if is_live_store_kind(&store.kind) {
+            return Err(AppError::validation(vec![crate::domain::Issue::error(
+                "invalid_name",
+                "kind",
+                "live store adapter is not connected",
+            )]));
+        }
+        if store.kind != "memory" {
+            return Err(AppError::validation(vec![crate::domain::Issue::error(
+                "invalid_name",
+                "kind",
+                "unsupported store kind",
+            )]));
+        }
+        MemoryAdapter::new(state.graphs.get(&tid, &sid)).introspect(&sid)
+    };
     if state.store.put_snapshot(&tid, &sid, &schema).await? {
         state.events.list_changed();
     }
     Ok(Json(schema))
+}
+
+pub async fn attach_live(
+    state: &AppState,
+    store: &crate::domain::Store,
+) -> Result<std::sync::Arc<crate::graph::Neo4jAdapter>, crate::graph::StoreUnavailable> {
+    let secret = state.store.store_secret(&store.tenant_id, &store.id).await.map_err(|e| {
+        tracing::warn!(store = %store.id, "store secret: {e}");
+        state.graphs.detach_live(&store.tenant_id, &store.id);
+        crate::graph::StoreUnavailable(store.id.clone())
+    })?;
+    state.graphs.attach_live(store, secret).inspect_err(|_| {
+        state.graphs.detach_live(&store.tenant_id, &store.id);
+    })
 }
 
 async fn get_schema(

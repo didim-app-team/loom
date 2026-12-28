@@ -362,6 +362,13 @@ impl LoomMcp {
         Ok((ontology, stores, mappings))
     }
 
+    async fn attach_live(&self, stores: &[crate::domain::Store]) {
+        for store in stores.iter().filter(|s| s.kind == "neo4j") {
+            // 실패한 스토어는 질의가 그 스토어를 쓸 때 store_unavailable이 된다.
+            let _ = crate::api::attach_live(&self.state, store).await;
+        }
+    }
+
     async fn tool_list_entities(&self, tenant_id: &str) -> Result<CallToolResponse, McpError> {
         let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
         let items: Vec<_> = ontology
@@ -392,6 +399,7 @@ impl LoomMcp {
         limit: Option<i64>,
     ) -> Result<CallToolResponse, McpError> {
         let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
+        self.attach_live(&stores).await;
         let ctx = QueryContext {
             tenant_id,
             ontology: &ontology,
@@ -399,7 +407,7 @@ impl LoomMcp {
             mappings: &mappings,
             graphs: &self.state.graphs,
         };
-        match search_entities(&ctx, ty, &filters, limit) {
+        match search_entities(&ctx, ty, &filters, limit).await {
             Ok(result) => Ok(tool_ok(json!({"columns": result.columns, "rows": result.rows}))),
             Err(err) => Ok(tool_err(&err.code, &err.message)),
         }
@@ -412,6 +420,7 @@ impl LoomMcp {
         params: JsonObject,
     ) -> Result<CallToolResponse, McpError> {
         let (ontology, stores, mappings) = self.load_ctx(tenant_id).await?;
+        self.attach_live(&stores).await;
         let ctx = QueryContext {
             tenant_id,
             ontology: &ontology,
@@ -419,7 +428,7 @@ impl LoomMcp {
             mappings: &mappings,
             graphs: &self.state.graphs,
         };
-        match run_cypher(&ctx, query, &params) {
+        match run_cypher(&ctx, query, &params).await {
             Ok(result) => Ok(tool_ok(json!({"columns": result.columns, "rows": result.rows}))),
             Err(err) => Ok(tool_err(&err.code, &err.message)),
         }

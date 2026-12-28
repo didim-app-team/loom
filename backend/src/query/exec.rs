@@ -4,6 +4,10 @@ use crate::graph::{MemoryGraph, MemoryHub};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+#[path = "live.rs"]
+mod live;
+use live::Push;
+
 #[derive(Debug, Clone)]
 pub struct QueryError {
     pub code: String,
@@ -24,7 +28,7 @@ pub struct QueryContext<'a> {
     pub graphs: &'a MemoryHub,
 }
 
-pub fn run_cypher(
+pub async fn run_cypher(
     ctx: &QueryContext<'_>,
     query: &str,
     params: &Map<String, Value>,
@@ -38,16 +42,47 @@ pub fn run_cypher(
     guard(ctx.ontology, &parsed)?;
     let types = query_types(&parsed);
     let requested = requested_props(ctx, &parsed);
+    guard_props(ctx.ontology, &requested)?;
     let usable = select_stores(ctx, &types)?;
-    reject_unconnected_live(usable.as_slice())?;
+    reject_unconnected_live(ctx, usable.as_slice(), &types)?;
     coverage(ctx, &usable, &types, &requested)?;
     reject_cross_store(ctx, &usable, &parsed)?;
+
+    let mut limit = None;
+    if let [Clause::Match { optional: false, patterns, filter }] = parsed.clauses.as_slice() {
+        if let [pattern] = patterns.as_slice() {
+            let types = pattern_types(pattern);
+            let hosts: Vec<&Store> = usable
+                .iter()
+                .copied()
+                .filter(|s| types.iter().all(|t| hosts(ctx, s, t)))
+                .collect();
+            if let [store] = hosts.as_slice() {
+                if store.kind == "neo4j" {
+                    if let [ReturnItem::Count { arg }] = parsed.ret.items.as_slice() {
+                        if let Some(n) = live::count_live(ctx, store, pattern, filter.as_ref(), arg, params).await? {
+                            let mut row = Map::new();
+                            row.insert("count".into(), json!(n));
+                            return Ok(QueryResult { columns: vec!["count".into()], rows: vec![row] });
+                        }
+                    } else if !parsed.ret.distinct
+                        && parsed.ret.order.is_none()
+                        && !parsed.ret.items.iter().any(|i| matches!(i, ReturnItem::Count { .. }))
+                    {
+                        let skip = parsed.ret.skip.unwrap_or(0).max(0) as usize;
+                        let take = parsed.ret.limit.unwrap_or(50).clamp(1, 100) as usize;
+                        limit = Some(skip.saturating_add(take));
+                    }
+                }
+            }
+        }
+    }
 
     let mut rows = vec![BoundRow {
         vars: HashMap::new(),
     }];
     for clause in &parsed.clauses {
-        rows = apply_clause(ctx, &usable, clause, rows, params)?;
+        rows = apply_clause(ctx, &usable, clause, rows, params, limit).await?;
         if rows.len() > 10_000 {
             return Err(qerr("intermediate_limit_exceeded", "too many intermediate rows"));
         }
@@ -55,7 +90,7 @@ pub fn run_cypher(
     project(ctx, &parsed, rows, params)
 }
 
-pub fn search_entities(
+pub async fn search_entities(
     ctx: &QueryContext<'_>,
     type_name: &str,
     filters: &Map<String, Value>,
@@ -78,7 +113,7 @@ pub fn search_entities(
     query.push_str(" RETURN n");
     let lim = limit.unwrap_or(50).clamp(1, 100);
     query.push_str(&format!(" LIMIT {lim}"));
-    run_cypher(ctx, &query, filters)
+    run_cypher(ctx, &query, filters).await
 }
 
 fn qerr(code: &str, message: impl Into<String>) -> QueryError {
@@ -122,6 +157,22 @@ fn guard(ontology: &Ontology, query: &Query) -> Result<(), QueryError> {
     Ok(())
 }
 
+fn guard_props(ontology: &Ontology, requested: &BTreeMap<String, BTreeSet<String>>) -> Result<(), QueryError> {
+    for (ty, props) in requested {
+        let known = ontology
+            .entity(ty)
+            .map(|e| &e.properties)
+            .or_else(|| ontology.relationship(ty).map(|r| &r.properties));
+        let Some(known) = known else { continue };
+        for prop in props {
+            if !known.iter().any(|p| p.name == *prop) {
+                return Err(qerr("ontology_guard_rejected", format!("unknown property {ty}.{prop}")));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn query_types(query: &Query) -> BTreeSet<String> {
     let mut types = BTreeSet::new();
     for pattern in patterns_of(query) {
@@ -158,14 +209,8 @@ fn requested_props(ctx: &QueryContext<'_>, query: &Query) -> BTreeMap<String, BT
             let set = req.entry(ty.clone()).or_default();
             if let Some(prop) = prop {
                 set.insert(prop.to_string());
-            } else if let Some(ent) = ctx.ontology.entity(ty) {
-                for p in &ent.properties {
-                    set.insert(p.name.clone());
-                }
-            } else if let Some(rel) = ctx.ontology.relationship(ty) {
-                for p in &rel.properties {
-                    set.insert(p.name.clone());
-                }
+            } else {
+                set.extend(mapped_props(ctx, ty));
             }
         }
     };
@@ -255,11 +300,16 @@ fn hosts(ctx: &QueryContext<'_>, store: &Store, ty: &str) -> bool {
         .any(|(id, m)| id == &store.id && m.hosts_type(ty))
 }
 
-fn reject_unconnected_live(usable: &[&Store]) -> Result<(), QueryError> {
-    if let Some(store) = usable
-        .iter()
-        .find(|store| crate::domain::is_live_store_kind(&store.kind))
-    {
+fn reject_unconnected_live(
+    ctx: &QueryContext<'_>,
+    usable: &[&Store],
+    types: &BTreeSet<String>,
+) -> Result<(), QueryError> {
+    if let Some(store) = usable.iter().find(|store| {
+        crate::domain::is_live_store_kind(&store.kind)
+            && store.kind != "neo4j"
+            && types.iter().any(|t| hosts(ctx, store, t))
+    }) {
         return Err(qerr(
             "unsupported_cypher",
             format!("store {} kind {} adapter is not connected", store.id, store.kind),
@@ -459,12 +509,13 @@ enum Bound {
     Scalar(Value),
 }
 
-fn apply_clause(
+async fn apply_clause(
     ctx: &QueryContext<'_>,
     usable: &[&Store],
     clause: &Clause,
     rows: Vec<BoundRow>,
     params: &Map<String, Value>,
+    limit: Option<usize>,
 ) -> Result<Vec<BoundRow>, QueryError> {
     match clause {
         Clause::Unwind { list, alias } => unwind_rows(list, alias, rows, params),
@@ -473,27 +524,43 @@ fn apply_clause(
             patterns,
             filter,
         } => {
+            let push = Push { filter: filter.as_ref(), limit };
             if *optional {
+                const SRC: &str = "__loom_src";
+                let mut matched: Vec<BoundRow> = rows
+                    .iter()
+                    .enumerate()
+                    .map(|(i, row)| {
+                        let mut row = row.clone();
+                        row.vars.insert(SRC.into(), Bound::Scalar(json!(i)));
+                        row
+                    })
+                    .collect();
+                for pattern in patterns {
+                    matched = match_pattern_all(ctx, usable, pattern, matched, params, push).await?;
+                }
+                if let Some(filter) = filter {
+                    matched.retain(|r| eval_expr(filter, r, params).unwrap_or(false));
+                }
+                let mut by_src: Vec<Vec<BoundRow>> = vec![Vec::new(); rows.len()];
+                for mut row in matched {
+                    if let Some(Bound::Scalar(src)) = row.vars.remove(SRC) {
+                        by_src[src.as_u64().unwrap() as usize].push(row);
+                    }
+                }
                 let mut out = Vec::new();
-                for row in rows {
-                    let mut matched = vec![row.clone()];
-                    for pattern in patterns {
-                        matched = match_pattern_all(ctx, usable, pattern, matched, params)?;
-                    }
-                    if let Some(filter) = filter {
-                        matched.retain(|r| eval_expr(filter, r, params).unwrap_or(false));
-                    }
-                    if matched.is_empty() {
+                for (row, hits) in rows.into_iter().zip(by_src) {
+                    if hits.is_empty() {
                         out.push(row);
                     } else {
-                        out.extend(matched);
+                        out.extend(hits);
                     }
                 }
                 Ok(out)
             } else {
                 let mut next = rows;
                 for pattern in patterns {
-                    next = match_pattern_all(ctx, usable, pattern, next, params)?;
+                    next = match_pattern_all(ctx, usable, pattern, next, params, push).await?;
                 }
                 if let Some(filter) = filter {
                     next.retain(|r| eval_expr(filter, r, params).unwrap_or(false));
@@ -564,12 +631,13 @@ fn project_with(items: &[WithItem], row: &BoundRow) -> Result<BoundRow, QueryErr
     Ok(next)
 }
 
-fn match_pattern_all(
+async fn match_pattern_all(
     ctx: &QueryContext<'_>,
     usable: &[&Store],
     pattern: &Pattern,
     start: Vec<BoundRow>,
     params: &Map<String, Value>,
+    push: Push<'_>,
 ) -> Result<Vec<BoundRow>, QueryError> {
     let types = pattern_types(pattern);
     let hosts: Vec<&Store> = usable
@@ -580,22 +648,27 @@ fn match_pattern_all(
     if !hosts.is_empty() {
         let mut merged = Vec::new();
         for store in hosts {
-            let mapping = mapping_of(ctx, store);
-            let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
-            let rows = match_pattern(&graph, mapping, pattern, start.clone(), params)?;
+            let rows = if store.kind == "neo4j" {
+                live::match_live(ctx, store, pattern, start.clone(), params, push).await?
+            } else {
+                let mapping = mapping_of(ctx, store);
+                let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
+                match_pattern(&graph, mapping, pattern, start.clone(), params)?
+            };
             merged = merge_rows(merged, rows, ctx.ontology)?;
         }
         return Ok(merged);
     }
-    split_pattern(ctx, usable, pattern, start, params)
+    split_pattern(ctx, usable, pattern, start, params, Push { filter: push.filter, limit: None }).await
 }
 
-fn split_pattern(
+async fn split_pattern(
     ctx: &QueryContext<'_>,
     usable: &[&Store],
     pattern: &Pattern,
     start: Vec<BoundRow>,
     params: &Map<String, Value>,
+    push: Push<'_>,
 ) -> Result<Vec<BoundRow>, QueryError> {
     if pattern.rels.iter().any(|r| r.hops.is_some()) {
         return Err(qerr(
@@ -604,7 +677,7 @@ fn split_pattern(
         ));
     }
     let mut rows = start;
-    rows = expand_node_all(ctx, usable, &pattern.nodes[0], rows, params)?;
+    rows = expand_node_all(ctx, usable, &pattern.nodes[0], rows, params, push).await?;
     for (i, rel) in pattern.rels.iter().enumerate() {
         let left = &pattern.nodes[i];
         let right = &pattern.nodes[i + 1];
@@ -616,9 +689,14 @@ fn split_pattern(
             {
                 continue;
             }
-            let mapping = mapping_of(ctx, store);
-            let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
-            let part = expand_rel(&graph, mapping, left, rel, right, rows.clone(), params)?;
+            let part = if store.kind == "neo4j" {
+                let hop = Pattern { nodes: vec![left.clone(), right.clone()], rels: vec![rel.clone()] };
+                live::match_live(ctx, store, &hop, rows.clone(), params, push).await?
+            } else {
+                let mapping = mapping_of(ctx, store);
+                let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
+                expand_rel(&graph, mapping, left, rel, right, rows.clone(), params)?
+            };
             next = merge_rows(next, part, ctx.ontology)?;
         }
         rows = next;
@@ -626,12 +704,13 @@ fn split_pattern(
     Ok(rows)
 }
 
-fn expand_node_all(
+async fn expand_node_all(
     ctx: &QueryContext<'_>,
     usable: &[&Store],
     node: &NodePat,
     rows: Vec<BoundRow>,
     params: &Map<String, Value>,
+    push: Push<'_>,
 ) -> Result<Vec<BoundRow>, QueryError> {
     let mut merged = Vec::new();
     let mut any = false;
@@ -640,9 +719,20 @@ fn expand_node_all(
             continue;
         }
         any = true;
-        let mapping = mapping_of(ctx, store);
-        let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
-        let part = expand_node(&graph, mapping, node, rows.clone(), params)?;
+        let part = if store.kind == "neo4j" {
+            let (bound, free): (Vec<_>, Vec<_>) = rows
+                .iter()
+                .cloned()
+                .partition(|r| matches!(r.vars.get(&node.var), Some(Bound::Node { .. })));
+            let single = Pattern { nodes: vec![node.clone()], rels: vec![] };
+            let mut part = live::match_live(ctx, store, &single, free, params, push).await?;
+            part.extend(bound);
+            part
+        } else {
+            let mapping = mapping_of(ctx, store);
+            let graph = ctx.graphs.get(ctx.tenant_id, &store.id);
+            expand_node(&graph, mapping, node, rows.clone(), params)?
+        };
         merged = merge_rows(merged, part, ctx.ontology)?;
     }
     if !any {
@@ -894,7 +984,7 @@ fn node_props_match(node: &NodePat, bound: &Bound, params: &Map<String, Value>) 
     };
     for (k, expr) in &node.props {
         let want = eval_value(expr, &BoundRow { vars: HashMap::new() }, params)?;
-        if props.get(k) != Some(&want) {
+        if !props.get(k).is_some_and(|got| cmp(got, CmpOp::Eq, &want)) {
             return Ok(false);
         }
     }
@@ -950,21 +1040,46 @@ fn prop_value(row: &BoundRow, var: &str, prop: &str) -> Value {
 }
 
 fn cmp(left: &Value, op: CmpOp, right: &Value) -> bool {
+    use std::cmp::Ordering;
+    let ord = match (left, right) {
+        (Value::Number(_), Value::Number(_)) => as_f64(left).zip(as_f64(right)).and_then(|(l, r)| l.partial_cmp(&r)),
+        (Value::String(l), Value::String(r)) => Some(cmp_str(l, r)),
+        _ => None,
+    };
     match op {
-        CmpOp::Eq => left == right,
-        CmpOp::Ne => left != right,
-        CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => {
-            let (Some(l), Some(r)) = (as_f64(left), as_f64(right)) else {
-                return false;
-            };
-            match op {
-                CmpOp::Lt => l < r,
-                CmpOp::Le => l <= r,
-                CmpOp::Gt => l > r,
-                CmpOp::Ge => l >= r,
-                _ => false,
-            }
+        CmpOp::Eq => ord.map_or(left == right, |o| o == Ordering::Equal),
+        CmpOp::Ne => !ord.map_or(left == right, |o| o == Ordering::Equal),
+        CmpOp::Lt => ord == Some(Ordering::Less),
+        CmpOp::Le => matches!(ord, Some(Ordering::Less | Ordering::Equal)),
+        CmpOp::Gt => ord == Some(Ordering::Greater),
+        CmpOp::Ge => matches!(ord, Some(Ordering::Greater | Ordering::Equal)),
+    }
+}
+
+fn cmp_str(l: &str, r: &str) -> std::cmp::Ordering {
+    if l.len() >= 20 && r.len() >= 20 {
+        if let (Ok(a), Ok(b)) = (
+            chrono::DateTime::parse_from_rfc3339(l),
+            chrono::DateTime::parse_from_rfc3339(r),
+        ) {
+            return a.cmp(&b);
         }
+    }
+    l.cmp(r)
+}
+
+fn order_values(a: &Value, b: &Value) -> std::cmp::Ordering {
+    match (a, b) {
+        (Value::Null, Value::Null) => std::cmp::Ordering::Equal,
+        (Value::Null, _) => std::cmp::Ordering::Greater,
+        (_, Value::Null) => std::cmp::Ordering::Less,
+        (Value::Number(_), Value::Number(_)) => as_f64(a)
+            .zip(as_f64(b))
+            .and_then(|(l, r)| l.partial_cmp(&r))
+            .unwrap_or(std::cmp::Ordering::Equal),
+        (Value::String(l), Value::String(r)) => cmp_str(l, r),
+        (Value::Bool(l), Value::Bool(r)) => l.cmp(r),
+        _ => a.to_string().cmp(&b.to_string()),
     }
 }
 
@@ -1035,7 +1150,6 @@ fn project(
     rows: Vec<BoundRow>,
     params: &Map<String, Value>,
 ) -> Result<QueryResult, QueryError> {
-    let _ = params;
     let columns: Vec<String> = query
         .ret
         .items
@@ -1093,23 +1207,23 @@ fn project(
             };
             row.insert(columns[i].clone(), value);
         }
-        out.push(row);
+        let sort_key = match &query.ret.order {
+            Some((ReturnItem::Prop { var, prop }, _)) => prop_value(&bound, var, prop),
+            Some((ReturnItem::Var(v), _)) => eval_value(&ValueExpr::Var(v.clone()), &bound, params)?,
+            _ => Value::Null,
+        };
+        out.push((sort_key, row));
     }
+    if let Some((_, desc)) = &query.ret.order {
+        out.sort_by(|a, b| {
+            let ord = order_values(&a.0, &b.0);
+            if *desc { ord.reverse() } else { ord }
+        });
+    }
+    let mut out: Vec<Map<String, Value>> = out.into_iter().map(|(_, row)| row).collect();
     if query.ret.distinct {
         let mut seen = BTreeSet::new();
         out.retain(|row| seen.insert(serde_json::to_string(row).unwrap()));
-    }
-    if let Some((item, desc)) = &query.ret.order {
-        let key = match item {
-            ReturnItem::Var(v) => v.clone(),
-            ReturnItem::Prop { var, prop } => format!("{var}.{prop}"),
-            ReturnItem::Count { .. } => "count".into(),
-        };
-        out.sort_by(|a, b| {
-            let ord = format!("{}", a.get(&key).unwrap_or(&Value::Null))
-                .cmp(&format!("{}", b.get(&key).unwrap_or(&Value::Null)));
-            if *desc { ord.reverse() } else { ord }
-        });
     }
     if let Some(skip) = query.ret.skip {
         out = out.into_iter().skip(skip as usize).collect();
@@ -1128,6 +1242,8 @@ fn mapped_props(ctx: &QueryContext<'_>, ty: &str) -> BTreeSet<String> {
         if let Some((_, m)) = ctx.mappings.iter().find(|(id, _)| id == &store.id) {
             if let Some(em) = m.entity(ty) {
                 set.extend(em.property_map.keys().cloned());
+            } else if let Some(rm) = m.relationship(ty) {
+                set.extend(rm.property_map.keys().cloned());
             }
         }
     }

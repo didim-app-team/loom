@@ -1,0 +1,291 @@
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use loom_backend::api::{self, AppState};
+use loom_backend::domain::{Mapping, Ontology, Store, StoreConnection, Tenant};
+use loom_backend::graph::{MemoryGraph, MemoryHub, MemoryNode};
+use loom_backend::persist::{MappingRepo, OntologyRepo, SqliteStore, StoreRepo, TenantRepo};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+fn ontology() -> Ontology {
+    serde_json::from_value(json!({
+        "ontology_version": "0.2.0",
+        "entities": [
+            {"name":"Person","id_keys":["ext_id"],"properties":[
+                {"name":"ext_id","type":"string","required":true},
+                {"name":"name","type":"string"},
+                {"name":"age","type":"int"},
+                {"name":"born","type":"date"},
+                {"name":"seen","type":"datetime"},
+                {"name":"email","type":"string"}
+            ]},
+            {"name":"Organization","id_keys":["ext_id"],"properties":[
+                {"name":"ext_id","type":"string","required":true},
+                {"name":"name","type":"string"}
+            ]}
+        ],
+        "relationships": [
+            {"name":"WORKS_AT","from":"Person","to":"Organization","properties":[{"name":"since","type":"int"}]},
+            {"name":"KNOWS","from":"Person","to":"Person","properties":[]}
+        ]
+    }))
+    .unwrap()
+}
+
+fn neo_mapping(store: &str) -> Mapping {
+    serde_json::from_value(json!({
+        "store_id": store,
+        "ontology_version": "0.2.0",
+        "entities": [
+            {"name":"Person","store_label":"Employee","property_map":{"ext_id":"emp_id","name":"full name","age":"age","born":"born","seen":"seen"}},
+            {"name":"Organization","store_label":"Company","property_map":{"ext_id":"cid","name":"title"}}
+        ],
+        "relationships": [
+            {"name":"WORKS_AT","store_type":"EMPLOYED_BY","property_map":{"since":"from_year"}},
+            {"name":"KNOWS","store_type":"FRIEND","property_map":{}}
+        ]
+    }))
+    .unwrap()
+}
+
+async fn setup(url: &str, secret: &str) -> (axum::Router, SqliteStore, MemoryHub) {
+    let db = SqliteStore::connect("sqlite::memory:")
+        .await
+        .unwrap()
+        .with_secret_key(&"ab".repeat(32))
+        .unwrap();
+    db.insert_tenant(
+        &Tenant { id: "demo".into(), name: "Demo".into(), ontology_version: "0.1.0".into(), revision: 1 },
+        &Ontology::empty(),
+    )
+    .await
+    .unwrap();
+    db.put_ontology("demo", &ontology(), 1).await.unwrap();
+    db.insert_store_with_secret(
+        &Store {
+            id: "neo".into(),
+            tenant_id: "demo".into(),
+            kind: "neo4j".into(),
+            ontology_version: "0.2.0".into(),
+            connection: Some(StoreConnection { url: url.into(), user: Some("neo4j".into()), secret_set: true }),
+            namespace: Some("neo4j".into()),
+            revision: 1,
+        },
+        Some(secret),
+    )
+    .await
+    .unwrap();
+    db.put_mapping("demo", &neo_mapping("neo"), None).await.unwrap();
+    let graphs = MemoryHub::default();
+    let app = api::router_with(AppState {
+        store: db.clone(),
+        graphs: graphs.clone(),
+        events: loom_backend::events::EventBus::default(),
+        skills_dir: std::path::PathBuf::from("../skills"),
+    });
+    (app, db, graphs)
+}
+
+async fn introspect(app: &axum::Router) -> (StatusCode, Value) {
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/tenants/demo/stores/neo/introspect")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn tool(app: &axum::Router, name: &str, mut args: Value) -> (bool, Value) {
+    args["tenant_id"] = json!("demo");
+    let body = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {
+            "name": name, "arguments": args,
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1.0" },
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }
+        }
+    });
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/mcp")
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .header("mcp-protocol-version", "2026-07-28")
+                .header("mcp-method", "tools/call")
+                .header("mcp-name", name)
+                .header("host", "127.0.0.1")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let text = String::from_utf8_lossy(&bytes);
+    let payload = text.lines().find_map(|l| l.strip_prefix("data: ")).unwrap_or(&text);
+    let rpc: Value = serde_json::from_str(payload).unwrap_or_else(|_| panic!("{text}"));
+    let result = &rpc["result"];
+    let content = result["content"][0]["text"].as_str().unwrap_or_else(|| panic!("{rpc}"));
+    (result["isError"].as_bool().unwrap_or(false), serde_json::from_str(content).unwrap())
+}
+
+async fn cypher(app: &axum::Router, query: &str, params: Value) -> Vec<Value> {
+    let (err, body) = tool(app, "run_cypher", json!({"query": query, "params": params})).await;
+    assert!(!err, "{query}: {body}");
+    body["rows"].as_array().unwrap().clone()
+}
+
+#[tokio::test]
+async fn unreachable_neo4j_is_store_unavailable() {
+    let (app, _, _) = setup("bolt://127.0.0.1:1", "pw").await;
+    let (status, body) = introspect(&app).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(body["error"], "store_unavailable");
+    let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (p:Person) RETURN p.name"})).await;
+    assert!(err);
+    assert_eq!(body["error"], "store_unavailable");
+}
+
+#[tokio::test]
+async fn neo4j_introspect_and_query() {
+    let Ok(url) = std::env::var("LOOM_TEST_NEO4J_URL") else {
+        eprintln!("LOOM_TEST_NEO4J_URL not set; skipping");
+        return;
+    };
+    let secret = std::env::var("LOOM_TEST_NEO4J_SECRET").unwrap_or_else(|_| "loomtest123".into());
+    let graph = neo4rs::Graph::new(url.as_str(), "neo4j", secret.as_str()).await.unwrap();
+    for q in [
+        "MATCH (n) DETACH DELETE n",
+        "CREATE CONSTRAINT emp_id IF NOT EXISTS FOR (e:Employee) REQUIRE e.emp_id IS UNIQUE",
+        "CREATE (a:Employee {emp_id:'p1', `full name`:'Ada', age:36, born:date('1815-12-10'), seen:datetime('2024-01-02T03:04:05Z'), hidden:'x'}),
+                (g:Employee {emp_id:'p2', `full name`:'Grace', age:45}),
+                (l:Employee {emp_id:'p3', `full name`:'Linus', age:9}),
+                (c:Company {cid:'o1', title:'Acme'}),
+                (a)-[:EMPLOYED_BY {from_year:1843}]->(c),
+                (a)-[:FRIEND]->(g), (g)-[:FRIEND]->(l)",
+    ] {
+        graph.run(neo4rs::query(q)).await.unwrap();
+    }
+
+    let (app, db, graphs) = setup(&url, &secret).await;
+
+    let (status, schema) = introspect(&app).await;
+    assert_eq!(status, StatusCode::OK, "{schema}");
+    let emp = schema["labels"].as_array().unwrap().iter().find(|l| l["name"] == "Employee").unwrap();
+    assert_eq!(emp["key_candidates"], json!(["emp_id"]));
+    let born = emp["properties"].as_array().unwrap().iter().find(|p| p["name"] == "born").unwrap();
+    assert_eq!(born["types"], json!(["date"]));
+    let rel = schema["relationship_types"].as_array().unwrap().iter().find(|r| r["name"] == "EMPLOYED_BY").unwrap();
+    assert_eq!(rel["from_labels"], json!(["Employee"]));
+    assert_eq!(rel["to_labels"], json!(["Company"]));
+
+    let (err, body) = tool(&app, "search_entities", json!({"type":"Person","filters":{"name":"Ada"}})).await;
+    assert!(!err, "{body}");
+    assert_eq!(body["rows"][0]["n"], json!({"ext_id":"p1","name":"Ada","age":36,"born":"1815-12-10","seen":"2024-01-02T03:04:05Z"}));
+
+    let rows = cypher(&app, "MATCH (p:Person)-[r:WORKS_AT]->(o:Organization) RETURN p.name, r.since, o.name", json!({})).await;
+    assert_eq!(rows, vec![json!({"p.name":"Ada","r.since":1843,"o.name":"Acme"})]);
+
+    let rows = cypher(&app, "MATCH (o:Organization)<-[:WORKS_AT]-(p:Person) RETURN p.name", json!({})).await;
+    assert_eq!(rows[0]["p.name"], "Ada");
+
+    let rows = cypher(&app, "MATCH (p:Person) WHERE p.age > $min RETURN p.name ORDER BY p.age DESC", json!({"min":10})).await;
+    assert_eq!(rows, vec![json!({"p.name":"Grace"}), json!({"p.name":"Ada"})]);
+
+    let rows = cypher(&app, "MATCH (p:Person) RETURN p.age ORDER BY p.age", json!({})).await;
+    assert_eq!(rows[0]["p.age"], 9);
+
+    let rows = cypher(&app, "MATCH (p:Person) WHERE p.born < '1900-01-01' RETURN p.name", json!({})).await;
+    assert_eq!(rows, vec![json!({"p.name":"Ada"})]);
+
+    let rows = cypher(&app, "MATCH (p:Person) WHERE p.seen = '2024-01-02T12:04:05+09:00' RETURN p.name", json!({})).await;
+    assert_eq!(rows, vec![json!({"p.name":"Ada"})]);
+
+    let rows = cypher(&app, "MATCH (p:Person) RETURN count(*)", json!({})).await;
+    assert_eq!(rows, vec![json!({"count":3})]);
+    let rows = cypher(&app, "MATCH (p:Person) RETURN count(p.born)", json!({})).await;
+    assert_eq!(rows, vec![json!({"count":1})]);
+
+    let rows = cypher(&app, "MATCH (p:Person) RETURN p.name SKIP 1 LIMIT 1", json!({})).await;
+    assert_eq!(rows.len(), 1);
+
+    let rows = cypher(&app, "UNWIND $ids AS id MATCH (p:Person) WHERE p.ext_id = id RETURN p.name", json!({"ids":["p1","p3"]})).await;
+    assert_eq!(rows.len(), 2);
+
+    let rows = cypher(&app, "MATCH (p:Person) OPTIONAL MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name, o.name", json!({})).await;
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().any(|r| r["p.name"] == "Grace" && r["o.name"].is_null()));
+    assert!(rows.iter().any(|r| r["p.name"] == "Ada" && r["o.name"] == "Acme"));
+
+    let rows = cypher(&app, "MATCH (p:Person {ext_id:'p1'})-[k:KNOWS*1..2]->(q:Person) RETURN q.name, k", json!({})).await;
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().any(|r| r["q.name"] == "Linus" && r["k"].as_array().unwrap().len() == 2));
+
+    // 중간 행 상한보다 큰 그래프에서도 LIMIT·count는 DB로 내려간다
+    graph
+        .run(neo4rs::query("UNWIND range(1, 10001) AS i CREATE (:Company {cid: toString(i), title: 'bulk'})"))
+        .await
+        .unwrap();
+    let rows = cypher(&app, "MATCH (o:Organization) RETURN o.name LIMIT 5", json!({})).await;
+    assert_eq!(rows.len(), 5);
+    let rows = cypher(&app, "MATCH (o:Organization) WHERE o.name = 'bulk' RETURN count(o)", json!({})).await;
+    assert_eq!(rows, vec![json!({"count":10001})]);
+    let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (o:Organization) RETURN DISTINCT o.name"})).await;
+    assert!(err);
+    assert_eq!(body["error"], "intermediate_limit_exceeded");
+    graph.run(neo4rs::query("MATCH (c:Company {title:'bulk'}) DELETE c")).await.unwrap();
+
+    // 교차 스토어: memory 스토어의 Person에서 neo4j 관계로 bind join
+    let mut split = neo_mapping("neo");
+    split.entities[0].property_map.retain(|k, _| k == "ext_id");
+    db.delete_mapping("demo", "neo").await.unwrap();
+    db.put_mapping("demo", &split, None).await.unwrap();
+    db.insert_store(&Store {
+        id: "mem".into(),
+        tenant_id: "demo".into(),
+        kind: "memory".into(),
+        ontology_version: "0.2.0".into(),
+        connection: None,
+        namespace: None,
+        revision: 1,
+    })
+    .await
+    .unwrap();
+    let mem: Mapping = serde_json::from_value(json!({
+        "store_id":"mem","ontology_version":"0.2.0",
+        "entities":[{"name":"Person","store_label":"P","property_map":{"ext_id":"id"}}],
+        "relationships":[]
+    }))
+    .unwrap();
+    db.put_mapping("demo", &mem, None).await.unwrap();
+    graphs.seed(
+        "demo",
+        "mem",
+        MemoryGraph {
+            nodes: vec![MemoryNode { label: "P".into(), props: json!({"id":"p9"}).as_object().unwrap().clone() }],
+            rels: vec![],
+        },
+    );
+    let rows = cypher(&app, "MATCH (p:Person) OPTIONAL MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.ext_id, o.name", json!({})).await;
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().any(|r| r["p.ext_id"] == "p9" && r["o.name"].is_null()));
+    assert!(rows.iter().any(|r| r["p.ext_id"] == "p1" && r["o.name"] == "Acme"));
+
+    let (bad, _, _) = setup(&url, "wrong").await;
+    let (status, body) = introspect(&bad).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+}

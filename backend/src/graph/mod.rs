@@ -1,4 +1,9 @@
-use crate::domain::{SchemaLabel, SchemaProp, SchemaRel, StoreSchema};
+pub mod fragment;
+mod neo4j;
+
+pub use neo4j::{Neo4jAdapter, StoreUnavailable};
+
+use crate::domain::{SchemaLabel, SchemaProp, SchemaRel, Store, StoreSchema};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -68,12 +73,40 @@ pub struct MemoryGraph {
     pub rels: Vec<MemoryRel>,
 }
 
+type LiveAdapters = HashMap<(String, String), Arc<Neo4jAdapter>>;
+
 #[derive(Clone, Default)]
 pub struct MemoryHub {
     inner: Arc<Mutex<HashMap<(String, String), MemoryGraph>>>,
+    live: Arc<Mutex<LiveAdapters>>,
 }
 
 impl MemoryHub {
+    pub fn attach_live(&self, store: &Store, secret: Option<String>) -> Result<Arc<Neo4jAdapter>, StoreUnavailable> {
+        let next = Neo4jAdapter::new(store, secret).ok_or_else(|| StoreUnavailable(store.id.clone()))?;
+        let mut live = self.live.lock().unwrap();
+        let key = (store.tenant_id.clone(), store.id.clone());
+        if let Some(current) = live.get(&key).filter(|c| c.same_target(&next)) {
+            return Ok(current.clone());
+        }
+        let next = Arc::new(next);
+        live.insert(key, next.clone());
+        Ok(next)
+    }
+
+    pub fn live(&self, tenant_id: &str, store_id: &str) -> Result<Arc<Neo4jAdapter>, StoreUnavailable> {
+        self.live
+            .lock()
+            .unwrap()
+            .get(&(tenant_id.into(), store_id.into()))
+            .cloned()
+            .ok_or_else(|| StoreUnavailable(store_id.into()))
+    }
+
+    pub fn detach_live(&self, tenant_id: &str, store_id: &str) {
+        self.live.lock().unwrap().remove(&(tenant_id.into(), store_id.into()));
+    }
+
     pub fn seed(&self, tenant_id: &str, store_id: &str, graph: MemoryGraph) {
         self.inner
             .lock()
@@ -95,6 +128,7 @@ impl MemoryHub {
             .lock()
             .unwrap()
             .remove(&(tenant_id.into(), store_id.into()));
+        self.detach_live(tenant_id, store_id);
     }
 }
 

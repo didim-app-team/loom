@@ -54,6 +54,15 @@ impl AppError {
         }
     }
 
+    pub fn store_unavailable(message: impl Into<String>) -> Self {
+        Self::Api {
+            status: StatusCode::BAD_GATEWAY,
+            error: "store_unavailable".into(),
+            message: message.into(),
+            issues: vec![],
+        }
+    }
+
     pub fn precondition(message: impl Into<String>) -> Self {
         Self::Api {
             status: StatusCode::PRECONDITION_FAILED,

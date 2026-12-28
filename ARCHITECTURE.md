@@ -296,7 +296,7 @@ SPA와 승인된 정본 반영이 사용한다. JSON. 오류는 `{ "error": "<co
 | `GET` | `/api/tenants/{tid}/stores/{sid}/ingest-spec` | §7 JSON. 매핑 없거나 핀 불일치면 409. 도메인 `required: true` 속성이 `property_map`에 없으면 409 |
 | `POST` | `/api/tenants/{tid}/validate` | 현재 정본 검증. body가 있으면 `{ "ontology"?, "mappings"? }` 초안을 저장 없이 검증 |
 
-HTTP 오류 코드: `not_found`, `validation_failed`, `conflict`, `ontology_version_mismatch`, `precondition_failed`. 검증 실패는 400, 없음은 404, 핀·매핑·ingest 충돌은 409, revision 불일치는 412.
+HTTP 오류 코드: `not_found`, `validation_failed`, `conflict`, `ontology_version_mismatch`, `precondition_failed`, `store_unavailable`. 검증 실패는 400, 없음은 404, 핀·매핑·ingest 충돌은 409, revision 불일치는 412, 스토어 DB 접속·실행 실패는 502.
 
 MCP 질의는 HTTP API에 두지 않는다. `/mcp`를 쓴다.
 
@@ -367,7 +367,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 ### 6.4 Cypher 레벨 2
 
-어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. 라이브 kind(`neo4j`·`memgraph`·`puppygraph`·`hydradb`) 어댑터가 아직 없으면 introspect와 MCP 질의는 같은 이유로 실패한다. 테스트 실행은 `memory` 어댑터를 쓴다.
+어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. `neo4j`는 라이브 어댑터로 introspect와 MCP 질의를 실행한다. 어댑터가 아직 없는 라이브 kind(`memgraph`·`puppygraph`·`hydradb`)는 introspect와 MCP 질의가 같은 이유로 실패한다. 테스트 실행은 `memory` 어댑터를 쓴다.
 
 ### 6.5 오류 코드
 
@@ -381,6 +381,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 | `ontology_version_mismatch` | 질의 타입을 호스팅하는 스토어의 핀 불일치 |
 | `intermediate_limit_exceeded` | 중간 행 상한 초과 |
 | `reserved_param` | `$__loom_` 로 시작하는 파라미터 |
+| `store_unavailable` | 스토어 DB 접속·실행 실패 또는 시간 초과 |
 
 MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`message`/`issues`를 담는다.
 
@@ -389,6 +390,7 @@ MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`m
 벡터 스토어 kind 등록과 Cypher·coverage 제외는 반영했다. 아래 매핑 형태와 `query` 검색은 아직 구현하지 않았고, 그때까지 `search_entities`는 §6.2를 따른다.
 
 - 벡터 스토어는 스토어 kind `pgvector`·`qdrant`로 등록하고 `connection`·`namespace`와 `ontology_version` 핀을 같이 쓴다. 어댑터가 없으면 introspect는 실패한다
+- 첫 벡터 어댑터는 `qdrant`다. 임베딩 설정은 벡터 스토어마다 둔다
 - 벡터 스토어 매핑은 엔티티 `type`과 `id_keys` 대응, 임베딩 모델 정보를 담는다. `qdrant`는 한 컬렉션 안에서 엔티티 타입을 구분하는 payload 필드가 필요하다. 관계 매핑은 두지 않는다. 외부 적재기는 `ingest-spec`으로 이 계약을 읽는다
 - `search_entities`에 선택 입력 `query`를 더한다. `query`가 없으면 기존 exact Cypher 경로를 쓴다
 - `query`가 있으면 벡터 스토어에서 후보 `id_keys`를 먼저 고르고, 그 후보와 `filters`로 그래프 스토어를 Cypher 조회한다

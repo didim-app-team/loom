@@ -166,7 +166,7 @@ async fn run(
         mappings: &mappings,
         graphs,
     };
-    run_cypher(&ctx, query, params)
+    run_cypher(&ctx, query, params).await
 }
 
 #[tokio::test]
