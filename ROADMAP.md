@@ -142,6 +142,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [x] pgvector 어댑터 — introspect, `search_entities` 벡터 후보 검색
 - [x] DART E2E 점검에서 나온 MCP 질의 오류 수정과 조회 편의 문법
 - [x] DART 파일럿 점검에서 나온 중간 행 잘림 수정, 조건·정렬 pushdown, 집계 함수, DART 규칙 추출 보강
+- [x] 대용량 질의 pushdown 보강 — date 비교, `<>`·`NOT`·`OR`, 집계 함수, `count(DISTINCT)`
 
 ---
 

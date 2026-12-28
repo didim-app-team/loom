@@ -28,7 +28,7 @@ fn bind_slots(f: &StoreFragment) -> Vec<&str> {
         .iter()
         .filter_map(|x| match &x.value {
             FragValue::Row(slot) => Some(slot.as_str()),
-            FragValue::Const(_) => None,
+            FragValue::Const(_) | FragValue::Date(_) => None,
         })
         .collect()
 }
@@ -189,14 +189,17 @@ impl Neo4jAdapter {
         Ok(hit)
     }
 
-    pub(super) async fn count_hydra(&self, f: &StoreFragment) -> Result<i64, StoreUnavailable> {
+    pub(super) async fn aggregate_hydra(&self, f: &StoreFragment) -> Result<Vec<Vec<Value>>, StoreUnavailable> {
         let (cypher, params) = render_hydra(f).map_err(|e| self.fail(e))?;
-        let mut rows = self.run_hydra(cypher, params).await?;
-        let row = rows.first_mut().ok_or_else(|| self.fail("empty count"))?;
-        match self.take(row, "c")? {
-            ValueReceive::Integer(n) => Ok(n),
-            _ => Err(self.fail("invalid count")),
+        let mut out = Vec::new();
+        for mut row in self.run_hydra(cypher, params).await? {
+            let mut values = Vec::with_capacity(f.aggregates.len());
+            for i in 0..f.aggregates.len() {
+                values.push(from_receive(self.take(&mut row, &format!("a{i}"))?));
+            }
+            out.push(values);
         }
+        Ok(out)
     }
 
     pub(super) async fn introspect_hydra(&self) -> Result<StoreSchema, StoreUnavailable> {
@@ -352,7 +355,8 @@ mod tests {
             ],
             rows: vec![row(0, "p1"), row(1, "p2"), row(2, "p1")],
             limit: 50,
-            count: None,
+            conditions: vec![],
+            aggregates: vec![],
             order: None,
         }
     }
@@ -383,7 +387,7 @@ mod tests {
         f.rels[0].hops = Some((1, 2));
         assert!(render_hydra(&f).unwrap().0.contains(", r0 AS r0,"));
         f.filters.remove(0);
-        f.count = Some(FragCount::Star);
-        assert!(render_hydra(&f).unwrap().0.ends_with("RETURN count(*) AS c"));
+        f.aggregates = vec![FragAgg::Count(None)];
+        assert!(render_hydra(&f).unwrap().0.ends_with("RETURN count(*) AS a0 LIMIT 50"));
     }
 }

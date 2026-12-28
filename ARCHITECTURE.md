@@ -365,7 +365,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 조회 편의 문법: `RETURN`의 `AS` 별칭, 괄호 조건, `IN`, `CONTAINS`, `STARTS WITH`, `ENDS WITH`, `IS [NOT] NULL`, 끝의 `;`. 이미 라벨을 준 변수는 다시 쓸 때 라벨을 생략할 수 있다. `count`와 다른 항목을 함께 반환하면 그 항목으로 묶어 센다. 질의에 쓴 `$param`이 `params`에 없으면 `invalid_argument`다.
 
-집계 함수: `RETURN`에서 `min`, `max`, `sum`, `avg`, `collect`를 쓴다. 인자는 속성이나 변수이고 null은 빼고 계산하며, `count`와 같은 방식으로 묶는다. 값이 없으면 `sum`은 0, `collect`는 빈 목록, 나머지는 null이다. `sum`·`avg`에 숫자가 아닌 값이 오면 `invalid_argument`다.
+집계 함수: `RETURN`에서 `min`, `max`, `sum`, `avg`, `collect`를 쓴다. 인자는 속성이나 변수이고 null은 빼고 계산하며, `count`와 같은 방식으로 묶는다. 값이 없으면 `sum`은 0, `collect`는 빈 목록, 나머지는 null이다. `sum`·`avg`에 숫자가 아닌 값이 오면 `invalid_argument`다. `count(DISTINCT x)`는 null을 뺀 서로 다른 값의 수이고, 노드는 `id_keys`로 구분한다. 관계 변수는 `count(DISTINCT)`에 쓸 수 없다.
 
 거부: `CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`, `CALL`, `UNION`, 파스 실패, 라벨 없는 노드, 타입 없는 관계, 온톨로지 밖 이름. 현재 공개 범위는 M7b다.
 

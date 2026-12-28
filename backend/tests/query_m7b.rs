@@ -415,8 +415,13 @@ async fn convenience_syntax_and_grouped_count() {
 #[tokio::test]
 async fn aggregate_functions() {
     let (db, graphs, ont) = single_store().await;
-    let params = json!({"xs": [2, 4, null, 9]}).as_object().unwrap().clone();
+    let params = json!({"xs": [2, 4, null, 9], "ys": [1, 1.0, 2, null]}).as_object().unwrap().clone();
     let cases = [
+        ("UNWIND $ys AS y RETURN count(DISTINCT y)", json!([{"count(DISTINCT y)": 2}])),
+        ("UNWIND $xs AS x MATCH (p:Person) RETURN count(p) AS n, count(DISTINCT p) AS d", json!([{"n": 8, "d": 2}])),
+        ("MATCH (p:Person) OPTIONAL MATCH (p)-[:WORKS_AT]->(o:Organization) RETURN count(DISTINCT o.name) AS d, count(DISTINCT o) AS e",
+         json!([{"d": 1, "e": 1}])),
+        ("MATCH (p:Person {ext_id: 'none'}) RETURN count(DISTINCT p.name) AS d", json!([{"d": 0}])),
         ("MATCH (p:Person) RETURN min(p.name), max(p.name)", json!([{"min(p.name)": "Ada", "max(p.name)": "Grace"}])),
         ("MATCH (p:Person) OPTIONAL MATCH (p)-[:WORKS_AT]->(o:Organization) RETURN o.name AS org, count(*) AS n, max(p.name) AS last ORDER BY last",
          json!([{"org": "Acme", "n": 1, "last": "Ada"}, {"org": null, "n": 1, "last": "Grace"}])),
@@ -434,6 +439,8 @@ async fn aggregate_functions() {
     for (query, code) in [
         ("MATCH (p:Person) RETURN sum(p.name)", "invalid_argument"),
         ("MATCH (p:Person) RETURN max(*)", "unsupported_cypher"),
+        ("MATCH (p:Person) RETURN count(DISTINCT *)", "unsupported_cypher"),
+        ("MATCH (p:Person)-[r:WORKS_AT]->(o:Organization) RETURN count(DISTINCT r)", "unsupported_cypher"),
         ("MATCH (p:Person) RETURN max(p.nope)", "ontology_guard_rejected"),
         ("MATCH (p:Person) WITH max(p.name) AS m RETURN m", "unsupported_cypher"),
     ] {

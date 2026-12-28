@@ -254,7 +254,7 @@ List       := '[' (Value (',' Value)*)? ']'
 
 조회 편의 문법의 `IN`·`CONTAINS`·`STARTS WITH`·`ENDS WITH`·`IS [NOT] NULL`은 `Cmp` 연산으로 두고 실행기가 평가한다. 라벨을 생략한 변수는 파서가 앞선 라벨로 채우고, `WITH` 뒤에는 넘긴 변수만 이어진다. 쓰기 키워드 검사는 문자열 리터럴을 빼고 한다. `RETURN` 별칭은 결과 컬럼 이름이 되고 `ORDER BY`에서 쓸 수 있다. `count`가 여럿이면 컬럼 이름은 `count(p)`처럼 인자를 붙인다.
 
-`min`·`max`·`sum`·`avg`·`collect`는 `count`와 같은 그룹에서 실행기가 계산한다. 컬럼 이름은 `max(p.age)`처럼 함수와 인자를 쓴다. `min`·`max`는 `ORDER BY`와 같은 순서로 비교한다. `WITH` 안의 집계는 `unsupported_cypher`다.
+`min`·`max`·`sum`·`avg`·`collect`·`count(DISTINCT)`는 `count`와 같은 그룹에서 계산한다. 컬럼 이름은 `max(p.age)`, `count(DISTINCT p)`처럼 함수와 인자를 쓴다. `min`·`max`는 `ORDER BY`와 같은 순서로 비교한다. `WITH` 안의 집계는 `unsupported_cypher`다.
 
 가변 길이 `*` 또는 상한 생략은 최대 3으로 본다. 상한이 3을 넘으면 `unsupported_cypher`. `OPTIONAL MATCH`의 `WHERE`는 그 패턴의 일부다. `UNWIND` 입력이 null이거나 빈 목록이면 그 행을 버린다.
 
@@ -288,8 +288,11 @@ List       := '[' (Value (',' Value)*)? ']'
 - `memory`는 fixture를 직접 훑는다
 - `neo4j`·`memgraph`·`puppygraph`는 패턴 하나를 Cypher fragment 하나로 보낸다. 입력 행은 `UNWIND $__loom_rows`로 넘기고, 이미 바인드된 노드는 `id_keys`로 맞춘다. fragment는 매핑된 속성만 돌려준다
 - `hydradb`도 같은 fragment를 쓰지만 입력 행 값과의 비교는 동등 비교만 내린다
-- 인라인 속성과 `AND`로 묶인 `속성 비교 상수` 조건은 fragment의 `WHERE`로 내린다. `IN`은 상수 목록, `CONTAINS`·`STARTS WITH`·`ENDS WITH`는 문자열 상수, `IS [NOT] NULL`은 모든 속성 타입에서 내린다. `<>`·`NOT`·`OR`와 date·datetime 비교는 실행기가 평가한다
-- 절 하나·패턴 하나·스토어 하나이고 `WHERE`를 모두 내렸으면 `SKIP`+`LIMIT`를 fragment에 내린다. `ORDER BY`가 datetime이 아닌 속성이면 정렬도 함께 내린다. `DISTINCT`나 집계가 있으면 내리지 않는다. 같은 조건에서 `count`만 반환하면 `count`를 내린다
+- 인라인 속성과 `AND`로 묶인 `속성 비교 상수` 조건은 fragment의 `WHERE`로 내린다. `IN`은 상수 목록, `CONTAINS`·`STARTS WITH`·`ENDS WITH`는 문자열 상수, `IS [NOT] NULL`은 모든 속성 타입에서 내린다
+- `OR`·`NOT`은 안의 조건이 모두 상수 비교일 때 통째로 내린다. `<>`와 `NOT`은 실행기와 같이 null 속성을 참으로 보도록 `IS NULL OR ...`로 바꾼다
+- date 비교는 `YYYY-MM-DD` 상수일 때 `date($p)`와 `$p` 두 형태를 `OR`로 묶어 내린다. 스토어가 날짜를 date나 문자열 어느 쪽으로 저장해도 맞는다. date `IN`은 동등 비교의 `OR`로 푼다. datetime 비교는 실행기가 평가한다
+- 절 하나·패턴 하나·스토어 하나이고 `WHERE`를 모두 내렸으면 `SKIP`+`LIMIT`를 fragment에 내린다. `ORDER BY`가 datetime이 아닌 속성이면 정렬도 함께 내린다. `DISTINCT`나 집계가 있으면 내리지 않는다
+- 같은 조건에서 집계가 있으면 그룹 집계를 fragment에 내린다. 묶는 항목은 속성, 집계는 `count`·`count(DISTINCT)`·`min`·`max`와 숫자 속성의 `sum`·`avg`다. `collect`와 datetime 속성은 실행기가 계산한다. 그룹 수가 중간 행 상한을 넘으면 실패하고, 정렬과 `SKIP`·`LIMIT`는 실행기가 적용한다
 - date·datetime `id_keys`로 이미 바인드된 노드를 잇는 질의는 `unsupported_cypher`
 - 문자열끼리의 대소 비교는 사전순이고, RFC 3339 시각끼리는 시각으로 비교한다. `ORDER BY`는 값을 타입대로 정렬하며 `RETURN`에 없는 속성으로도 정렬한다
 
@@ -360,6 +363,6 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - qdrant: 임베딩 설정·벡터 매핑 검증. `LOOM_TEST_QDRANT_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - pgvector: 매핑 검증. `LOOM_TEST_PGVECTOR_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - query 편의 문법: 그룹 `count`, 별칭, `IN`·문자열·`IS NULL` 조건, 빠진 `$param`, 잘못된 입력에서 패닉 없음
-- query 집계: `min`·`max`·`sum`·`avg`·`collect`의 그룹·빈 결과·타입 오류
-- 라이브 상한: 실행기가 거르는 조건도 상한 초과면 실패하고, `IN`·문자열·`IS NULL`·`ORDER BY`는 상한보다 큰 그래프에서 내려간다
+- query 집계: `min`·`max`·`sum`·`avg`·`collect`·`count(DISTINCT)`의 그룹·빈 결과·타입 오류
+- 라이브 상한: 실행기가 거르는 조건도 상한 초과면 실패하고, `IN`·문자열·`IS NULL`·date·`<>`·`NOT`·`OR`·`ORDER BY`·집계는 상한보다 큰 그래프에서 내려간다
 - mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함. 잘못된 Tool 인자와 `vector_search` 표시

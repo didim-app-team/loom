@@ -123,6 +123,7 @@ pub enum AggFn {
     Sum,
     Avg,
     Collect,
+    CountDistinct,
 }
 
 impl AggFn {
@@ -133,6 +134,7 @@ impl AggFn {
             AggFn::Sum => "sum",
             AggFn::Avg => "avg",
             AggFn::Collect => "collect",
+            AggFn::CountDistinct => "count",
         }
     }
 }
@@ -664,7 +666,8 @@ impl<'a> Parser<'a> {
             if !self.eat("(") {
                 return Err(err("unsupported_cypher", "expected ("));
             }
-            let arg = if self.eat("*") {
+            let distinct = self.eat_kw("DISTINCT");
+            let arg = if !distinct && self.eat("*") {
                 CountArg::Star
             } else {
                 let var = self.ident()?;
@@ -679,6 +682,9 @@ impl<'a> Parser<'a> {
             };
             if !self.eat(")") {
                 return Err(err("unsupported_cypher", "expected )"));
+            }
+            if distinct {
+                return Ok(ReturnItem::Agg { func: AggFn::CountDistinct, arg });
             }
             return Ok(ReturnItem::Count { arg });
         }

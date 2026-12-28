@@ -154,15 +154,21 @@ impl Neo4jAdapter {
         Ok(out)
     }
 
-    pub async fn count(&self, fragment: &StoreFragment) -> Result<i64, StoreUnavailable> {
+    pub async fn aggregate(&self, fragment: &StoreFragment) -> Result<Vec<Vec<Value>>, StoreUnavailable> {
         if self.target.kind == "hydradb" {
-            return self.count_hydra(fragment).await;
+            return self.aggregate_hydra(fragment).await;
         }
         let puppy = self.target.kind == "puppygraph";
         let (cypher, params) = render(fragment, puppy).map_err(|e| self.fail(e))?;
-        let rows = self.run(&cypher, params).await?;
-        let row = rows.first().ok_or_else(|| self.fail("empty count"))?;
-        row.get::<i64>("c").map_err(|e| self.fail(e))
+        let mut out = Vec::new();
+        for row in self.run(&cypher, params).await? {
+            let mut values = Vec::with_capacity(fragment.aggregates.len());
+            for i in 0..fragment.aggregates.len() {
+                values.push(to_json(self.col(&row, &format!("a{i}"))?));
+            }
+            out.push(values);
+        }
+        Ok(out)
     }
 
     pub async fn introspect(&self) -> Result<StoreSchema, StoreUnavailable> {
@@ -497,23 +503,13 @@ fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map
             }
             _ => None,
         };
-        let op = match filter.op {
-            FragOp::Eq => "=",
-            FragOp::Lt => "<",
-            FragOp::Le => "<=",
-            FragOp::Gt => ">",
-            FragOp::Ge => ">=",
-            FragOp::In => "IN",
-            FragOp::Contains => "CONTAINS",
-            FragOp::StartsWith => "STARTS WITH",
-            FragOp::EndsWith => "ENDS WITH",
-            FragOp::IsNull | FragOp::IsNotNull => {
-                let check = if filter.op == FragOp::IsNull { "IS NULL" } else { "IS NOT NULL" };
-                conds.push(format!("{} {check}", prop_expr(&target_var(filter.target), &filter.prop, puppy)?));
-                continue;
-            }
-        };
+        if matches!(filter.op, FragOp::IsNull | FragOp::IsNotNull) || matches!(filter.value, FragValue::Date(_)) {
+            conds.push(render_cmp(filter, false, &format!("__loom_p{i}"), &mut params, puppy)?);
+            continue;
+        }
+        let op = op_str(filter.op);
         let rhs = match &filter.value {
+            FragValue::Date(_) => unreachable!(),
             FragValue::Const(v) => {
                 let key = format!("__loom_p{i}");
                 let v = match node_id {
@@ -534,17 +530,29 @@ fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map
         };
         conds.push(format!("{} {op} {rhs}", prop_expr(&target_var(filter.target), &filter.prop, puppy)?));
     }
+    let mut next = f.filters.len();
+    for cond in &f.conditions {
+        conds.push(render_cond(cond, &mut next, &mut params, puppy)?);
+    }
     if !conds.is_empty() {
         cypher.push_str(" WHERE ");
         cypher.push_str(&conds.join(" AND "));
     }
 
-    if let Some(count) = &f.count {
-        let arg = match count {
-            FragCount::Star => "*".to_string(),
-            FragCount::Prop(t, p) => prop_expr(&target_var(*t), p, puppy)?,
-        };
-        cypher.push_str(&format!(" RETURN count({arg}) AS c"));
+    if !f.aggregates.is_empty() {
+        let mut cols = Vec::new();
+        for (i, agg) in f.aggregates.iter().enumerate() {
+            let expr = match agg {
+                FragAgg::Key(t, p) => prop_expr(&target_var(*t), p, puppy)?,
+                FragAgg::Count(None) => "count(*)".into(),
+                FragAgg::Count(Some((t, p))) => format!("count({})", prop_expr(&target_var(*t), p, puppy)?),
+                FragAgg::CountDistinct(t, None) => format!("count(DISTINCT {})", target_var(*t)),
+                FragAgg::CountDistinct(t, Some(p)) => format!("count(DISTINCT {})", prop_expr(&target_var(*t), p, puppy)?),
+                FragAgg::Func(func, t, p) => format!("{func}({})", prop_expr(&target_var(*t), p, puppy)?),
+            };
+            cols.push(format!("{expr} AS a{i}"));
+        }
+        cypher.push_str(&format!(" RETURN {} LIMIT {}", cols.join(", "), f.limit));
         return Ok((cypher, params));
     }
 
@@ -572,6 +580,78 @@ fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map
     }
     cypher.push_str(&format!(" RETURN {}{order} LIMIT {}", cols.join(", "), f.limit));
     Ok((cypher, params))
+}
+
+fn op_str(op: FragOp) -> &'static str {
+    match op {
+        FragOp::Eq => "=",
+        FragOp::Lt => "<",
+        FragOp::Le => "<=",
+        FragOp::Gt => ">",
+        FragOp::Ge => ">=",
+        FragOp::In => "IN",
+        FragOp::Contains => "CONTAINS",
+        FragOp::StartsWith => "STARTS WITH",
+        FragOp::EndsWith => "ENDS WITH",
+        FragOp::IsNull => "IS NULL",
+        FragOp::IsNotNull => "IS NOT NULL",
+    }
+}
+
+fn render_cond(cond: &FragCond, next: &mut usize, params: &mut Map<String, Value>, puppy: bool) -> Result<String, String> {
+    match cond {
+        FragCond::Cmp(f) | FragCond::Not(f) => {
+            let key = format!("__loom_p{next}");
+            *next += 1;
+            render_cmp(f, matches!(cond, FragCond::Not(_)), &key, params, puppy)
+        }
+        FragCond::And(items) | FragCond::Or(items) => {
+            let sep = if matches!(cond, FragCond::And(_)) { " AND " } else { " OR " };
+            let parts = items.iter().map(|c| render_cond(c, next, params, puppy)).collect::<Result<Vec<_>, _>>()?;
+            Ok(format!("({})", parts.join(sep)))
+        }
+    }
+}
+
+/// 부정은 실행기처럼 null 속성을 참으로 본다.
+fn render_cmp(f: &FragFilter, negate: bool, key: &str, params: &mut Map<String, Value>, puppy: bool) -> Result<String, String> {
+    let expr = prop_expr(&target_var(f.target), &f.prop, puppy)?;
+    let op = op_str(f.op);
+    if matches!(f.op, FragOp::IsNull | FragOp::IsNotNull) {
+        let op = match (f.op, negate) {
+            (FragOp::IsNull, true) => "IS NOT NULL",
+            (FragOp::IsNotNull, true) => "IS NULL",
+            _ => op,
+        };
+        return Ok(format!("{expr} {op}"));
+    }
+    match &f.value {
+        FragValue::Const(v) => {
+            params.insert(key.into(), v.clone());
+            Ok(if negate {
+                format!("({expr} IS NULL OR NOT ({expr} {op} ${key}))")
+            } else {
+                format!("{expr} {op} ${key}")
+            })
+        }
+        FragValue::Date(d) => {
+            params.insert(key.into(), json!(d));
+            let either = |op: &str| format!("{expr} {op} date(${key}) OR {expr} {op} ${key}");
+            if !negate {
+                return Ok(format!("({})", either(op)));
+            }
+            let inner = match f.op {
+                FragOp::Eq => format!("(NOT ({expr} = date(${key})) AND NOT ({expr} = ${key}))"),
+                FragOp::Lt => either(">="),
+                FragOp::Le => either(">"),
+                FragOp::Gt => either("<="),
+                FragOp::Ge => either("<"),
+                _ => return Err("unsupported date comparison".into()),
+            };
+            Ok(format!("({expr} IS NULL OR {inner})"))
+        }
+        FragValue::Row(_) => Err("nested conditions need constants".into()),
+    }
 }
 
 fn plain(v: &Value) -> String {
@@ -638,7 +718,8 @@ mod tests {
             ],
             rows: vec![row],
             limit: 50,
-            count: None,
+            conditions: vec![],
+            aggregates: vec![],
             order: None,
         }
     }
@@ -660,8 +741,33 @@ mod tests {
         let mut f = fragment();
         f.rels[0].hops = Some((1, 2));
         assert!(render(&f, false).unwrap().0.contains("<-[r0:`AT`*1..2]-"));
-        f.count = Some(FragCount::Star);
-        assert!(render(&f, false).unwrap().0.ends_with("RETURN count(*) AS c"));
+        f.aggregates = vec![FragAgg::Count(None)];
+        assert!(render(&f, false).unwrap().0.ends_with("RETURN count(*) AS a0 LIMIT 50"));
+    }
+
+    #[test]
+    fn renders_conditions_dates_and_aggregates() {
+        let mut f = fragment();
+        f.filters.clear();
+        let cmp = |op, value| FragFilter { target: FragTarget::Node(0), prop: "d".into(), op, value };
+        f.conditions = vec![
+            FragCond::Or(vec![
+                FragCond::Cmp(cmp(FragOp::Lt, FragValue::Date("2020-01-01".into()))),
+                FragCond::Not(cmp(FragOp::Eq, FragValue::Const(json!(1)))),
+            ]),
+            FragCond::Not(cmp(FragOp::Ge, FragValue::Date("2021-01-01".into()))),
+        ];
+        f.aggregates = vec![
+            FragAgg::Key(FragTarget::Node(0), "emp_id".into()),
+            FragAgg::CountDistinct(FragTarget::Node(1), None),
+            FragAgg::Func("max", FragTarget::Rel(0), "y".into()),
+        ];
+        let (cypher, params) = render(&f, false).unwrap();
+        assert!(cypher.contains(
+            "WHERE ((n0.`d` < date($__loom_p0) OR n0.`d` < $__loom_p0) OR (n0.`d` IS NULL OR NOT (n0.`d` = $__loom_p1))) AND (n0.`d` IS NULL OR n0.`d` < date($__loom_p2) OR n0.`d` < $__loom_p2)"
+        ));
+        assert!(cypher.ends_with("RETURN n0.`emp_id` AS a0, count(DISTINCT n1) AS a1, max(r0.`y`) AS a2 LIMIT 50"));
+        assert_eq!(params["__loom_p2"], "2021-01-01");
     }
 
     #[test]

@@ -333,6 +333,27 @@ async fn live_case(kind: &str) {
         ("MATCH (p:Person) RETURN p.name ORDER BY p.born LIMIT 1", json!([{"p.name":"Ada"}])),
         ("MATCH (p:Person)-[r:WORKS_AT]->(o:Organization) RETURN p.name ORDER BY r.since DESC", json!([{"p.name":"Ada"}])),
         ("MATCH (p:Person) RETURN max(p.born) AS b, sum(p.age) AS s", json!([{"b":"1815-12-10","s":90}])),
+        ("MATCH (p:Person) WHERE p.born = '1815-12-10' RETURN count(p)", json!([{"count":1}])),
+        ("MATCH (p:Person) WHERE '1900-01-01' > p.born RETURN count(p)", json!([{"count":1}])),
+        ("MATCH (p:Person {born: '1815-12-10'}) RETURN count(p)", json!([{"count":1}])),
+        ("MATCH (p:Person) WHERE p.born IN ['1815-12-10', '1900-01-01'] RETURN count(p)", json!([{"count":1}])),
+        ("MATCH (p:Person) WHERE p.born <> '1815-12-10' RETURN count(p)", json!([{"count":2}])),
+        ("MATCH (p:Person) WHERE p.born <> '1900-01-01' RETURN count(p)", json!([{"count":3}])),
+        ("MATCH (p:Person) WHERE NOT p.born > '1900-01-01' RETURN count(p)", json!([{"count":3}])),
+        ("MATCH (p:Person) WHERE NOT p.born IN ['1815-12-10'] RETURN count(p)", json!([{"count":2}])),
+        ("MATCH (p:Person) WHERE p.age <> 9 RETURN count(p)", json!([{"count":2}])),
+        ("MATCH (p:Person) WHERE NOT p.name CONTAINS 'a' RETURN p.name", json!([{"p.name":"Linus"}])),
+        ("MATCH (p:Person) WHERE NOT (p.age > 10 AND p.born IS NULL) RETURN count(p)", json!([{"count":2}])),
+        ("MATCH (p:Person) WHERE p.age = 9 OR (p.age = 45 AND p.name = 'Grace') RETURN count(p)", json!([{"count":2}])),
+        ("MATCH (p:Person) WHERE NOT p.born IS NULL RETURN count(p)", json!([{"count":1}])),
+        ("MATCH (p:Person) RETURN avg(p.age) AS a, min(p.name) AS m, count(DISTINCT p) AS d, count(p.born) AS b",
+         json!([{"a":30.0,"m":"Ada","d":3,"b":1}])),
+        ("MATCH (p:Person) WHERE p.age > 100 RETURN sum(p.age) AS s, avg(p.age) AS a, max(p.age) AS m, count(*) AS n",
+         json!([{"s":0,"a":null,"m":null,"n":0}])),
+        ("MATCH (p:Person) RETURN p.born AS b, count(*) AS n, max(p.age) AS m ORDER BY n DESC",
+         json!([{"b":null,"n":2,"m":45},{"b":"1815-12-10","n":1,"m":36}])),
+        ("MATCH (p:Person)-[:KNOWS*1..2]->(q:Person) RETURN count(q) AS n, count(DISTINCT q) AS d", json!([{"n":3,"d":2}])),
+        ("MATCH (p:Person)-[r:WORKS_AT]->(o:Organization) RETURN o.name, sum(r.since) AS s", json!([{"o.name":"Acme","s":1843}])),
     ] {
         let rows = cypher(&app, query, json!({"names":["Ada"]})).await;
         assert_eq!(json!(rows), want, "{query}");
@@ -383,8 +404,9 @@ async fn live_case(kind: &str) {
         assert!(err);
         assert_eq!(body["error"], "intermediate_limit_exceeded");
         for query in [
-            "MATCH (o:Organization) WHERE o.name <> 'bulk' RETURN o.name",
-            "MATCH (o:Organization) WHERE o.name = 'Acme' OR o.name = 'none' RETURN count(o)",
+            "MATCH (o:Organization) WHERE o.name <> o.ext_id RETURN o.name",
+            "MATCH (o:Organization) WHERE o.name = 'Acme' OR o.name = o.ext_id RETURN count(o)",
+            "MATCH (o:Organization) RETURN o.ext_id, count(o)",
         ] {
             let (err, body) = tool(&app, "run_cypher", json!({"query": query})).await;
             assert!(err, "{query}: {body}");
@@ -396,6 +418,25 @@ async fn live_case(kind: &str) {
             ("MATCH (o:Organization) WHERE o.name IS NOT NULL RETURN count(o)", json!([{"count":10002}])),
             ("MATCH (o:Organization) RETURN o.name ORDER BY o.name LIMIT 1", json!([{"o.name":"Acme"}])),
             ("MATCH (o:Organization) RETURN o.name AS n ORDER BY n DESC LIMIT 1", json!([{"n":"bulk"}])),
+            ("MATCH (o:Organization) WHERE o.name <> 'bulk' RETURN o.name", json!([{"o.name":"Acme"}])),
+            ("MATCH (o:Organization) WHERE NOT o.name = 'bulk' RETURN count(o)", json!([{"count":1}])),
+            ("MATCH (o:Organization) WHERE o.name = 'Acme' OR o.name = 'none' RETURN count(o)", json!([{"count":1}])),
+            ("MATCH (o:Organization) RETURN o.name, count(o) AS n ORDER BY n DESC",
+             json!([{"o.name":"bulk","n":10001},{"o.name":"Acme","n":1}])),
+            ("MATCH (o:Organization) RETURN count(DISTINCT o.name) AS d, max(o.name) AS m", json!([{"d":2,"m":"bulk"}])),
+        ] {
+            let rows = cypher(&app, query, json!({})).await;
+            assert_eq!(json!(rows), want, "{query}");
+        }
+        if kind == "hydradb" {
+            hydra_run(&url, &secret, vec![("MATCH (n:Company {title:'bulk'}) SET n:Employee, n.born = date('2000-01-01'), n.age = 1", vec![])]);
+        } else {
+            graph.run(neo4rs::query("MATCH (n:Company {title:'bulk'}) SET n:Employee, n.born = date('2000-01-01'), n.age = 1")).await.unwrap();
+        }
+        for (query, want) in [
+            ("MATCH (p:Person) WHERE p.born < '1900-01-01' RETURN p.name", json!([{"p.name":"Ada"}])),
+            ("MATCH (p:Person) WHERE p.born >= '2000-01-01' RETURN count(p)", json!([{"count":10001}])),
+            ("MATCH (p:Person) RETURN sum(p.age) AS s, max(p.born) AS b", json!([{"s":10091,"b":"2000-01-01"}])),
         ] {
             let rows = cypher(&app, query, json!({})).await;
             assert_eq!(json!(rows), want, "{query}");

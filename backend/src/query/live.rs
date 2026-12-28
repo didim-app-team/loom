@@ -103,36 +103,101 @@ pub(super) async fn match_live(
     Ok(out)
 }
 
-pub(super) async fn count_live(
+pub(super) async fn aggregate_live(
     ctx: &QueryContext<'_>,
     store: &Store,
     pattern: &Pattern,
     filter: Option<&Expr>,
-    arg: &CountArg,
+    items: &[ReturnItem],
     params: &Map<String, Value>,
-) -> Result<Option<i64>, QueryError> {
+) -> Result<Option<Vec<Vec<Value>>>, QueryError> {
     let mapping = mapping_of(ctx, store);
     let rows = vec![BoundRow { vars: HashMap::new() }];
     let built = build(ctx, mapping, pattern, &BTreeSet::new(), &rows, params, filter, &store.kind)?;
     if !built.all_pushed {
         return Ok(None);
     }
-    let count = match arg {
-        CountArg::Star => FragCount::Star,
-        CountArg::Var(v) if target_of(pattern, &built.node_ids, v).is_some() => FragCount::Star,
-        CountArg::Var(_) => return Ok(None),
-        CountArg::Prop { var, prop } => {
-            let Some((target, pmap)) = target_props(mapping, pattern, &built.node_ids, var) else {
-                return Ok(None);
-            };
-            let Some(sp) = pmap.get(prop) else { return Ok(None) };
-            FragCount::Prop(target, sp.clone())
+    let ids = &built.node_ids;
+    let prop_of = |var: &str, prop: &str| {
+        let (target, pmap) = target_props(mapping, pattern, ids, var)?;
+        let sp = pmap.get(prop)?;
+        let ty = prop_type(ctx.ontology, pattern, var, prop)?;
+        if store.kind == "puppygraph" && sp == NODE_ID {
+            return None;
         }
+        Some((target, sp.clone(), ty))
+    };
+    let plan = |item: &ReturnItem| -> Option<FragAgg> {
+        Some(match item {
+            ReturnItem::Var(_) => return None,
+            ReturnItem::Prop { var, prop } => {
+                let (t, sp, ty) = prop_of(var, prop)?;
+                if ty == "datetime" {
+                    return None;
+                }
+                FragAgg::Key(t, sp)
+            }
+            ReturnItem::Count { arg } => match arg {
+                CountArg::Star => FragAgg::Count(None),
+                CountArg::Var(v) => {
+                    target_of(pattern, ids, v)?;
+                    FragAgg::Count(None)
+                }
+                CountArg::Prop { var, prop } => {
+                    let (t, sp, _) = prop_of(var, prop)?;
+                    FragAgg::Count(Some((t, sp)))
+                }
+            },
+            ReturnItem::Agg { func: AggFn::CountDistinct, arg } => match arg {
+                CountArg::Var(v) => match target_of(pattern, ids, v)? {
+                    t @ FragTarget::Node(_) => FragAgg::CountDistinct(t, None),
+                    FragTarget::Rel(_) => return None,
+                },
+                CountArg::Prop { var, prop } => {
+                    let (t, sp, ty) = prop_of(var, prop)?;
+                    if ty == "datetime" {
+                        return None;
+                    }
+                    FragAgg::CountDistinct(t, Some(sp))
+                }
+                CountArg::Star => return None,
+            },
+            ReturnItem::Agg { func, arg: CountArg::Prop { var, prop } } => {
+                let (t, sp, ty) = prop_of(var, prop)?;
+                let ok = match func {
+                    AggFn::Min | AggFn::Max => ty != "datetime",
+                    AggFn::Sum | AggFn::Avg => matches!(ty, "int" | "float"),
+                    _ => false,
+                };
+                if !ok {
+                    return None;
+                }
+                FragAgg::Func(func.name(), t, sp)
+            }
+            ReturnItem::Agg { .. } => return None,
+        })
+    };
+    let Some(aggregates) = items.iter().map(plan).collect::<Option<Vec<_>>>() else {
+        return Ok(None);
     };
     let mut fragment = built.fragment;
-    fragment.count = Some(count);
+    fragment.aggregates = aggregates;
+    fragment.limit = 10_001;
     let adapter = ctx.graphs.live(ctx.tenant_id, &store.id)?;
-    Ok(Some(adapter.count(&fragment).await?))
+    let mut groups = adapter.aggregate(&fragment).await?;
+    if groups.len() > 10_000 {
+        return Err(qerr("intermediate_limit_exceeded", "too many intermediate rows"));
+    }
+    for group in &mut groups {
+        for (item, value) in items.iter().zip(group.iter_mut()) {
+            match item {
+                ReturnItem::Agg { func: AggFn::Sum, .. } if value.is_null() => *value = json!(0),
+                ReturnItem::Agg { func: AggFn::Avg, .. } if value.is_number() => *value = json!(as_f64(value)),
+                _ => {}
+            }
+        }
+    }
+    Ok(Some(groups))
 }
 
 fn push_order(
@@ -249,6 +314,12 @@ fn pushable(ty: &str, op: FragOp, value: &Value) -> bool {
     }
 }
 
+fn date_const(ty: &str, value: &Value) -> Option<String> {
+    let s = value.as_str().filter(|_| ty == "date")?;
+    let date = chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()?;
+    (date.format("%Y-%m-%d").to_string() == s).then(|| s.to_string())
+}
+
 fn constant(expr: &ValueExpr, params: &Map<String, Value>) -> Option<Value> {
     match expr {
         ValueExpr::Literal(v) => Some(v.clone()),
@@ -326,6 +397,14 @@ fn build(
                         value: FragValue::Const(want),
                     });
                 }
+                Some(sp) if !bound.contains(&id) && sp != NODE_ID && date_const(ty, &want).is_some() => {
+                    fragment.filters.push(FragFilter {
+                        target: FragTarget::Node(id),
+                        prop: sp.clone(),
+                        op: FragOp::Eq,
+                        value: FragValue::Date(date_const(ty, &want).unwrap()),
+                    });
+                }
                 _ => {
                     all_pushed = false;
                     if !residual_inline.contains(&i) {
@@ -357,11 +436,24 @@ fn build(
         conjuncts(filter, &mut parts);
     }
     for part in parts {
-        let pushed = push_cmp(ctx, mapping, pattern, &ids, bound, rows, params, part, &mut binds)
-            .filter(|f| !(kind == "puppygraph" && f.prop == NODE_ID && f.op != FragOp::Eq))
-            .filter(|f| !(kind == "hydradb" && matches!(f.value, FragValue::Row(_)) && f.op != FragOp::Eq));
-        match pushed {
-            Some(f) => fragment.filters.push(f),
+        if let Expr::Cmp { op, .. } = part {
+            if !matches!(op, CmpOp::Ne) {
+                let pushed = push_cmp(ctx, mapping, pattern, &ids, bound, rows, params, part, &mut binds)
+                    .filter(|f| store_accepts(kind, f));
+                if let Some(f) = pushed {
+                    fragment.filters.push(f);
+                    continue;
+                }
+            }
+        }
+        let mut leaf = |expr: &Expr| {
+            let mut unused = Vec::new();
+            push_cmp(ctx, mapping, pattern, &ids, bound, rows, params, expr, &mut unused)
+                .filter(|f| !matches!(f.value, FragValue::Row(_)))
+                .filter(|f| !(kind == "puppygraph" && f.prop == NODE_ID))
+        };
+        match push_cond(part, false, params, &mut leaf) {
+            Some(cond) => fragment.conditions.push(cond),
             None => all_pushed = false,
         }
     }
@@ -383,6 +475,51 @@ fn build(
     }
 
     Ok(Built { fragment, node_ids: ids, all_pushed, residual_inline })
+}
+
+fn store_accepts(kind: &str, f: &FragFilter) -> bool {
+    if kind == "puppygraph" && f.prop == NODE_ID {
+        return f.op == FragOp::Eq && !matches!(f.value, FragValue::Date(_));
+    }
+    !(kind == "hydradb" && matches!(f.value, FragValue::Row(_)) && f.op != FragOp::Eq)
+}
+
+/// 부정을 잎까지 내려 조건 트리를 만든다.
+fn push_cond(
+    expr: &Expr,
+    negate: bool,
+    params: &Map<String, Value>,
+    leaf: &mut impl FnMut(&Expr) -> Option<FragFilter>,
+) -> Option<FragCond> {
+    match expr {
+        Expr::Not(inner) => push_cond(inner, !negate, params, leaf),
+        Expr::And(a, b) | Expr::Or(a, b) => {
+            let items = vec![push_cond(a, negate, params, leaf)?, push_cond(b, negate, params, leaf)?];
+            Some(if matches!(expr, Expr::And(..)) != negate { FragCond::And(items) } else { FragCond::Or(items) })
+        }
+        Expr::Cmp { left, op: CmpOp::Ne, right } => {
+            let eq = Expr::Cmp { left: left.clone(), op: CmpOp::Eq, right: right.clone() };
+            push_cond(&eq, !negate, params, leaf)
+        }
+        Expr::Cmp { left, op: CmpOp::In, right } if leaf(expr).is_none() => {
+            let items = match right {
+                ValueExpr::List(items) => items.clone(),
+                other => constant(other, params)?.as_array()?.iter().cloned().map(ValueExpr::Literal).collect(),
+            };
+            if items.is_empty() {
+                return None;
+            }
+            let parts = items
+                .into_iter()
+                .map(|right| push_cond(&Expr::Cmp { left: left.clone(), op: CmpOp::Eq, right }, negate, params, leaf))
+                .collect::<Option<Vec<_>>>()?;
+            Some(if negate { FragCond::And(parts) } else { FragCond::Or(parts) })
+        }
+        Expr::Cmp { .. } => {
+            let f = leaf(expr)?;
+            Some(if negate { FragCond::Not(f) } else { FragCond::Cmp(f) })
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -467,10 +604,13 @@ fn push_cmp(
     let sp = pmap.get(prop)?.clone();
     let ty = prop_type(ctx.ontology, pattern, var, prop)?;
     let value = if let Some(v) = constant(other, params) {
-        if !pushable(ty, op, &v) {
+        if let Some(date) = date_const(ty, &v) {
+            FragValue::Date(date)
+        } else if pushable(ty, op, &v) {
+            FragValue::Const(v)
+        } else {
             return None;
         }
-        FragValue::Const(v)
     } else if let ValueExpr::Var(src) = other {
         let scalar = rows.iter().all(|r| match r.vars.get(src) {
             Some(Bound::Scalar(v)) => v.is_null() || pushable(ty, op, v),

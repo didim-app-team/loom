@@ -43,6 +43,7 @@ pub async fn run_cypher(
     }
     let parsed = parse_query(query).map_err(|e| qerr(e.code, e.message))?;
     guard(ctx.ontology, &parsed)?;
+    reject_distinct_rels(&parsed)?;
     check_params(&parsed, params)?;
     let types = query_types(&parsed);
     let requested = requested_props(ctx, &parsed);
@@ -64,15 +65,18 @@ pub async fn run_cypher(
                 .collect();
             if let [store] = hosts.as_slice() {
                 if crate::graph::has_live_adapter(&store.kind) {
-                    if let [ReturnItem::Count { arg }] = parsed.ret.items.as_slice() {
-                        if let Some(n) = live::count_live(ctx, store, pattern, filter.as_ref(), arg, params).await? {
+                    if !parsed.ret.distinct && parsed.ret.items.iter().any(ReturnItem::is_aggregate) {
+                        let groups = live::aggregate_live(ctx, store, pattern, filter.as_ref(), &parsed.ret.items, params).await?;
+                        if let Some(groups) = groups {
                             let columns = columns_of(&parsed.ret);
-                            let mut row = Map::new();
-                            row.insert(columns[0].clone(), json!(n));
-                            let rows = if parsed.ret.skip.unwrap_or(0) > 0 { vec![] } else { vec![row] };
-                            return Ok(QueryResult { columns, rows });
+                            let mut out = Vec::with_capacity(groups.len());
+                            for group in groups {
+                                let row: Map<String, Value> = columns.iter().cloned().zip(group).collect();
+                                out.push((group_sort_key(&parsed.ret, &columns, &row)?, row));
+                            }
+                            return Ok(finish(&parsed.ret, columns, out));
                         }
-                    } else if !parsed.ret.distinct && !parsed.ret.items.iter().any(ReturnItem::is_aggregate) {
+                    } else if !parsed.ret.distinct {
                         order = order_prop(&parsed.ret);
                         if parsed.ret.order.is_none() || order.is_some() {
                             let skip = parsed.ret.skip.unwrap_or(0).max(0) as usize;
@@ -1247,6 +1251,9 @@ fn columns_of(ret: &ReturnClause) -> Vec<String> {
             (None, ReturnItem::Prop { var, prop }) => format!("{var}.{prop}"),
             (None, ReturnItem::Count { .. }) if counts == 1 => "count".into(),
             (None, ReturnItem::Count { arg }) => call_name("count", arg),
+            (None, ReturnItem::Agg { func: AggFn::CountDistinct, arg }) => {
+                call_name("count", arg).replacen('(', "(DISTINCT ", 1)
+            }
             (None, ReturnItem::Agg { func, arg }) => call_name(func.name(), arg),
         })
         .collect()
@@ -1293,14 +1300,62 @@ fn count_of(arg: &CountArg, rows: &[&BoundRow]) -> i64 {
     }
 }
 
+fn reject_distinct_rels(query: &Query) -> Result<(), QueryError> {
+    let mut rels: BTreeSet<String> = BTreeSet::new();
+    for clause in &query.clauses {
+        match clause {
+            Clause::Match { patterns, .. } => {
+                rels.extend(patterns.iter().flat_map(|p| &p.rels).filter_map(|r| r.var.clone()));
+            }
+            Clause::With { items, .. } => {
+                rels = items
+                    .iter()
+                    .filter_map(|i| match &i.item {
+                        ReturnItem::Var(v) if rels.contains(v) => Some(i.alias.clone().unwrap_or_else(|| v.clone())),
+                        _ => None,
+                    })
+                    .collect();
+            }
+            Clause::Unwind { .. } => {}
+        }
+    }
+    let found = query.ret.items.iter().any(|i| {
+        matches!(i, ReturnItem::Agg { func: AggFn::CountDistinct, arg: CountArg::Var(v) } if rels.contains(v))
+    });
+    if found {
+        return Err(qerr("unsupported_cypher", "count(DISTINCT) does not support relationships"));
+    }
+    Ok(())
+}
+
 fn aggregate(ctx: &QueryContext<'_>, func: AggFn, arg: &CountArg, rows: &[&BoundRow]) -> Result<Value, QueryError> {
     let item = match arg {
         CountArg::Var(v) => ReturnItem::Var(v.clone()),
         CountArg::Prop { var, prop } => ReturnItem::Prop { var: var.clone(), prop: prop.clone() },
         CountArg::Star => return Err(qerr("unsupported_cypher", format!("{} needs a value", func.name()))),
     };
+    if func == AggFn::CountDistinct {
+        let mut seen = BTreeSet::new();
+        for row in rows {
+            let value = match arg {
+                CountArg::Var(v) => match row.vars.get(v) {
+                    Some(Bound::Node { ty, props, .. }) => {
+                        let keys = ctx.ontology.entity(ty).map(|e| e.id_keys.as_slice()).unwrap_or_default();
+                        Value::Array(keys.iter().map(|k| props.get(k).cloned().unwrap_or(Value::Null)).collect())
+                    }
+                    _ => item_value(ctx, &item, row),
+                },
+                _ => item_value(ctx, &item, row),
+            };
+            if !value.is_null() {
+                seen.insert(distinct_key(&value));
+            }
+        }
+        return Ok(json!(seen.len()));
+    }
     let values: Vec<Value> = rows.iter().map(|r| item_value(ctx, &item, r)).filter(|v| !v.is_null()).collect();
     Ok(match func {
+        AggFn::CountDistinct => unreachable!(),
         AggFn::Min => values.into_iter().min_by(order_values).unwrap_or(Value::Null),
         AggFn::Max => values.into_iter().max_by(order_values).unwrap_or(Value::Null),
         AggFn::Collect => Value::Array(values),
@@ -1318,6 +1373,22 @@ fn aggregate(ctx: &QueryContext<'_>, func: AggFn, arg: &CountArg, rows: &[&Bound
             }
         }
     })
+}
+
+/// 같은 값의 정수·실수와 같은 시각을 하나로 보는 키.
+fn distinct_key(value: &Value) -> String {
+    match value {
+        Value::Number(n) => match n.as_f64() {
+            Some(x) if x.fract() == 0.0 && x.abs() < 9.0e15 => (x as i64).to_string(),
+            _ => n.to_string(),
+        },
+        Value::String(s) if s.len() >= 20 => match chrono::DateTime::parse_from_rfc3339(s) {
+            Ok(t) => format!("t{}", t.to_utc()),
+            Err(_) => value.to_string(),
+        },
+        Value::Array(items) => format!("[{}]", items.iter().map(distinct_key).collect::<Vec<_>>().join(",")),
+        other => other.to_string(),
+    }
 }
 
 fn project(
@@ -1355,20 +1426,7 @@ fn project(
                     row.insert(columns[i].clone(), aggregate(ctx, *func, arg, &members)?);
                 }
             }
-            let sort_key = match &query.ret.order {
-                Some((item, _)) => {
-                    let at = match item {
-                        ReturnItem::Var(v) if query.ret.aliases.iter().flatten().any(|a| a == v) => {
-                            query.ret.aliases.iter().position(|a| a.as_ref() == Some(v))
-                        }
-                        _ => items.iter().position(|i| i == item),
-                    };
-                    let at = at.ok_or_else(|| qerr("unsupported_cypher", "ORDER BY with count must use a returned column"))?;
-                    row[&columns[at]].clone()
-                }
-                None => Value::Null,
-            };
-            out.push((sort_key, row));
+            out.push((group_sort_key(&query.ret, &columns, &row)?, row));
         }
     } else {
         for bound in rows {
@@ -1385,23 +1443,39 @@ fn project(
             out.push((sort_key, row));
         }
     }
-    if let Some((_, desc)) = &query.ret.order {
+    Ok(finish(&query.ret, columns, out))
+}
+
+fn group_sort_key(ret: &ReturnClause, columns: &[String], row: &Map<String, Value>) -> Result<Value, QueryError> {
+    let Some((item, _)) = &ret.order else { return Ok(Value::Null) };
+    let at = match item {
+        ReturnItem::Var(v) if ret.aliases.iter().flatten().any(|a| a == v) => {
+            ret.aliases.iter().position(|a| a.as_ref() == Some(v))
+        }
+        _ => ret.items.iter().position(|i| i == item),
+    };
+    let at = at.ok_or_else(|| qerr("unsupported_cypher", "ORDER BY with count must use a returned column"))?;
+    Ok(row[&columns[at]].clone())
+}
+
+fn finish(ret: &ReturnClause, columns: Vec<String>, mut out: Vec<(Value, Map<String, Value>)>) -> QueryResult {
+    if let Some((_, desc)) = &ret.order {
         out.sort_by(|a, b| {
             let ord = order_values(&a.0, &b.0);
             if *desc { ord.reverse() } else { ord }
         });
     }
     let mut out: Vec<Map<String, Value>> = out.into_iter().map(|(_, row)| row).collect();
-    if query.ret.distinct {
+    if ret.distinct {
         let mut seen = BTreeSet::new();
         out.retain(|row| seen.insert(serde_json::to_string(row).unwrap()));
     }
-    if let Some(skip) = query.ret.skip {
+    if let Some(skip) = ret.skip {
         out = out.into_iter().skip(skip as usize).collect();
     }
-    let limit = query.ret.limit.unwrap_or(50).clamp(1, 100) as usize;
+    let limit = ret.limit.unwrap_or(50).clamp(1, 100) as usize;
     out.truncate(limit);
-    Ok(QueryResult { columns, rows: out })
+    QueryResult { columns, rows: out }
 }
 
 fn mapped_props(ctx: &QueryContext<'_>, ty: &str) -> BTreeSet<String> {

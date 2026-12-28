@@ -9,10 +9,13 @@ pub struct StoreFragment {
     pub nodes: Vec<FragNode>,
     pub rels: Vec<FragRel>,
     pub filters: Vec<FragFilter>,
+    /// `filters`와 `AND`로 묶이는 조건 트리.
+    pub conditions: Vec<FragCond>,
     /// 입력 행. `i`는 입력 행 번호이고 나머지 키는 `FragValue::Row`가 가리킨다.
     pub rows: Vec<Map<String, Value>>,
     pub limit: usize,
-    pub count: Option<FragCount>,
+    /// 비어 있지 않으면 행 대신 그룹 집계 결과를 돌려준다.
+    pub aggregates: Vec<FragAgg>,
     pub order: Option<FragOrder>,
 }
 
@@ -69,7 +72,17 @@ pub enum FragOp {
 #[derive(Debug, Clone)]
 pub enum FragValue {
     Const(Value),
+    /// `YYYY-MM-DD` 문자열.
+    Date(String),
     Row(String),
+}
+
+#[derive(Debug, Clone)]
+pub enum FragCond {
+    Cmp(FragFilter),
+    Not(FragFilter),
+    And(Vec<FragCond>),
+    Or(Vec<FragCond>),
 }
 
 #[derive(Debug, Clone)]
@@ -81,9 +94,12 @@ pub struct FragFilter {
 }
 
 #[derive(Debug, Clone)]
-pub enum FragCount {
-    Star,
-    Prop(FragTarget, String),
+pub enum FragAgg {
+    /// 묶는 속성.
+    Key(FragTarget, String),
+    Count(Option<(FragTarget, String)>),
+    CountDistinct(FragTarget, Option<String>),
+    Func(&'static str, FragTarget, String),
 }
 
 #[derive(Debug, Clone, Default)]
