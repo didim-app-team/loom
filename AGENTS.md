@@ -38,4 +38,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 
 ## 3. Status
 
-M7b까지 완료. 첫 슬라이스 밖 항목과 라이브 DB 선택은 [ROADMAP.md](ROADMAP.md)에 남아 있다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.
+M7b까지 완료. 그래프 DB 적재는 범위 밖이다. 인스턴스 추출 CLI, 라이브 DB 선택, 나머지 후속은 [ROADMAP.md](ROADMAP.md)에 남아 있다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.

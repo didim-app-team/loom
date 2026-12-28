@@ -6,7 +6,7 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 
 ## 1. 계약사항
 
-1. **온톨로지가 중심이다.** SPA·스킬·MCP·수집은 같은 테넌트 공통 온톨로지에 정렬된다.
+1. **온톨로지가 중심이다.** SPA·스킬·MCP·인스턴스 추출은 같은 테넌트 공통 온톨로지에 정렬된다.
 2. **테넌트 1 = 도메인 1 = 공통 온톨로지 1.** 온톨로지 런타임 정본은 메타데이터 DB다. YAML은 import/export용이다.
 3. **온톨로지는 두 레벨이다.** 하향 도메인 온톨로지와 상향 스토어 스키마를 분리하고, 그 사이를 스토어별 매핑으로 잇는다. 논리 온톨로지에 라벨·테이블·DB 방언을 넣지 않는다.
 4. **테넌트 아래 스토어는 복수다.** 스토어마다 그래프 DB 종류가 달라도 된다. 같은 도메인 타입이 여러 스토어에 있어도 된다.
@@ -16,11 +16,11 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 8. **MCP는 Tool과 Resource를 같이 준다.** Resource는 읽기 전용 메타데이터·스킬 본문이다. 인스턴스 조회는 Tool이다. 그래프 전체를 Resource로 덤프하지 않는다.
 9. **질의는 OpenCypher 읽기 코어다.** 레벨 1은 MCP 공개 계약, 레벨 2는 스토어 실행 능력이다. 쓰기·프로시저·무가드 raw Cypher는 거부한다. 1차 공개 범위는 M7a 다음 M7b다.
 10. **질의 실행은 검증 → 매핑 rewrite → 동일 스토어 pushdown → 경계 bind join → 식별 키 merge → 도메인 투영이다.** UNION만으로 교차 스토어를 끝내지 않는다. 중간 행 상한, 핀 불일치, 요청 속성 미매핑이면 부분 결과 없이 실패한다.
-11. **수집기는 DB 중립 ingest-spec만 본다.** loom 쓰기 게이트가 계약을 검사하고, 스토어 emitter가 DB별 제약·매핑 산출물을 만든다. 첫 슬라이스는 계약 JSON과 게이트 규칙만 고정한다.
+11. **그래프 DB 적재는 loom 범위 밖이다.** 비정형 원천의 인스턴스 추출은 `skills/` CLI가 도메인 JSON을 정본으로 내고 CSV로보기도 한다. CLI가 현재 온톨로지와 맞춰 저장 없이 검사한다. ingest-spec은 외부 적재기가 읽는 매핑 계약이다.
 12. **메타데이터와 그래프 인스턴스를 섞지 않는다.** 테넌트·온톨로지·스키마 스냅샷·매핑·버전 핀은 메타데이터 DB(1차 SQLite)에 둔다. 그래프 인스턴스는 각 그래프 DB에 둔다.
 13. **메타데이터 접근은 저장소 trait다.** API·검증·MCP는 SQLite/PG 드라이버를 직접 보지 않는다. 이후 PostgreSQL은 같은 trait의 두 번째 백엔드다.
 14. **정본 변경은 검증을 통과해야 한다.** 온톨로지 내용이 바뀌면 `ontology_version`을 올린다. 매핑 PUT은 테넌트 버전을 검증하고 같은 트랜잭션에서 스토어 핀을 갱신한다. 매핑 없는 스토어는 MCP 조회에서 제외한다. 핀이 불일치한 스토어가 질의에 등장한 타입을 저장된 매핑으로 호스팅하면 그 질의는 `ontology_version_mismatch`로 실패한다. 질의와 무관한 타입만 가진 불일치 스토어는 무시한다. 미매핑 스토어 타입은 에이전트 표면에 올리지 않는다. 다른 테넌트 때문에 프로세스 전체를 내리지 않는다.
-15. **스킬은 정본을 직접 바꾸지 않는다.** MCP Resource로 현재 정본을 읽고 제안을 만든다. 반영은 사용자 승인 뒤 HTTP API로만 한다.
+15. **스킬은 정본을 직접 바꾸지 않는다.** MCP Resource로 현재 정본을 읽고 제안을 만든다. 반영은 사용자 승인 뒤 HTTP API로만 한다. 인스턴스 추출 CLI는 그래프 DB에 쓰지 않는다.
 
 ```mermaid
 flowchart TB
@@ -47,9 +47,9 @@ flowchart TB
 
 | 컴포넌트 | 책임 | 비책임 |
 |----------|------|--------|
-| `backend/` | 메타데이터 CRUD·검증, HTTP API, MCP Tool/Resource, Cypher 가드·플래너, 그래프 어댑터, ingest-spec 생성 | SPA 렌더, 스킬 추론, 그래프 인스턴스 정본 보관 |
-| `frontend/` | 테넌트·온톨로지·스토어·매핑 편집 UI | 질의 계획, 그래프 직접 접속 |
-| `skills/` | 정형·비정형 원천에서 상향 후보·하향 제안·매핑 초안 | 정본 무단 반영, DB 방언 수집 |
+| `backend/` | 메타데이터 CRUD·검증, HTTP API, MCP Tool/Resource, Cypher 가드·플래너, 그래프 어댑터, ingest-spec 생성 | SPA 렌더, 스킬 추론, 인스턴스 추출, 그래프 인스턴스 정본 보관·적재 |
+| `frontend/` | 테넌트·온톨로지·스토어·매핑 편집 UI | 질의 계획, 그래프 직접 접속, 인스턴스 추출 UI |
+| `skills/` | 정형·비정형 원천에서 상향 후보·하향 제안·매핑 초안. 비정형에서 온톨로지 기반 인스턴스 JSON/CSV 추출과 CLI 검증 | 정본 무단 반영, 그래프 DB 적재, DB 방언 산출 |
 | 메타데이터 DB | 테넌트·온톨로지·스키마·매핑·핀 | 그래프 인스턴스 |
 | 그래프 DB | 스토어 인스턴스 | 도메인 온톨로지 정본 |
 
@@ -292,7 +292,7 @@ capability: `tools`, `resources.listChanged`. `notifications/resources/list_chan
 | `loom://tenants/{tid}/stores` | 스토어 목록·핀 | `application/json` |
 | `loom://tenants/{tid}/stores/{sid}/schema` | 상향 스키마 | `application/json` |
 | `loom://tenants/{tid}/stores/{sid}/mapping` | 매핑 | `application/json` |
-| `loom://tenants/{tid}/stores/{sid}/ingest-spec` | 수집 계약 | `application/json` |
+| `loom://tenants/{tid}/stores/{sid}/ingest-spec` | 외부 적재용 매핑 계약 | `application/json` |
 | `loom://skills/{skill_id}` | `SKILL.md` 본문 | `text/markdown` |
 
 `resources/list`, `resources/read`. URI 템플릿을 쓴다. 그래프 인스턴스 URI는 두지 않는다. 없는 테넌트·스토어·스킬은 리소스 없음 오류.
@@ -364,7 +364,7 @@ MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`m
 
 ## 7. ingest-spec
 
-수집기·스킬이 보는 유일한 수집 입력. 온톨로지와 해당 스토어 매핑을 합친 JSON. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 수집 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다.
+외부 적재기가 보는 매핑 계약. 온톨로지와 해당 스토어 매핑을 합친 JSON. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 이 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다. loom은 이 문서로 그래프 DB에 쓰지 않는다.
 
 ```json
 {
@@ -396,10 +396,44 @@ MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`m
 }
 ```
 
-쓰기 게이트 거부: 스펙 밖 타입, `id_keys` 누락, 관계 끝점 타입 불일치, 필수 속성 누락.
+## 8. 인스턴스 추출
 
-emitter는 같은 JSON을 스토어 `kind`별 산출물로 바꾼다. 엔진이 강제하지 못하는 규칙은 생략하고 게이트가 검사한다. 이미 데이터가 있는 스토어에 네이티브 제약을 강제로 다시 깔지 않는다.
+비정형 원천에서 현재 온톨로지에 맞는 인스턴스를 뽑는다. 구현 위치는 `skills/instance-extract/` CLI다. 백엔드 HTTP·MCP와 SPA는 추출을 실행하지 않는다. Argo Workflows와 파일 선택 UI는 1차에 두지 않는다.
 
-## 8. 파일럿 온톨로지
+온톨로지는 로컬 YAML/JSON이거나, 실행 시 `GET /api/tenants/{tid}/ontology` 또는 MCP Resource로 받은 스냅샷이다. 산출 이름은 도메인 이름이다. 스토어 라벨·Cypher·DB 방언은 넣지 않는다.
+
+JSON이 정본이다. CSV는 같은 내용의 내보내기다. 엔티티와 관계를 파일로 나눈다.
+
+```json
+{
+  "tenant_id": "demo",
+  "ontology_version": "0.1.0",
+  "entities": [
+    {
+      "type": "Person",
+      "id_keys": { "ext_id": "p1" },
+      "properties": { "ext_id": "p1", "name": "Ada" },
+      "evidence": [{ "source": "note.txt", "quote": "Ada works at Acme" }]
+    }
+  ],
+  "relationships": [
+    {
+      "type": "WORKS_AT",
+      "from": { "type": "Person", "id_keys": { "ext_id": "p1" } },
+      "to": { "type": "Organization", "id_keys": { "ext_id": "o1" } },
+      "properties": {},
+      "evidence": [{ "source": "note.txt", "quote": "Ada works at Acme" }]
+    }
+  ]
+}
+```
+
+CLI dry-run 검증. 그래프·메타데이터에 쓰지 않는다. 백엔드 `/validate`는 이 문서를 받지 않는다.
+
+거부: 온톨로지에 없는 타입, `id_keys` 누락, 관계 끝점 타입 불일치, `required` 속성 누락, 산출 `ontology_version`과 검사에 쓴 온톨로지 버전 불일치. 비정형 값의 `quote`가 원문 substring이 아니면 그 행을 버린다. 식별자는 모델이 만들지 않고 원천 키 또는 규칙으로 붙인다.
+
+실패하면 종료 코드와 `issues[]`를 남긴다. `issues` 형태는 §5와 같다.
+
+## 9. 파일럿 온톨로지
 
 첫 검증 세트: entity `Person`·`Organization` (`id_keys: [ext_id]`, 속성 `ext_id`·`name`), relationship `WORKS_AT` (`Person`→`Organization`).
