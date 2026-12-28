@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from sources import load_source, seed_instances
+
 try:
     import yaml
 except ImportError:  # pragma: no cover
@@ -62,10 +64,10 @@ def load_json(path: Path) -> dict:
     return doc
 
 
-def source_map(paths: list[Path]) -> dict[str, str]:
+def source_map(paths: list[Path], tenant_id: str = "") -> dict[str, str]:
     mapping: dict[str, str] = {}
     for path in paths:
-        text = path.read_text()
+        text = load_source(tenant_id, path)
         mapping[str(path)] = text
         mapping[path.name] = text
     return mapping
@@ -450,10 +452,12 @@ def export_csv(instances: dict, out_dir: Path) -> None:
 
 def extract_from_sources(tenant_id: str, ontology: dict, source_paths: list[Path]) -> tuple[dict, dict]:
     llm_settings()
-    sources = source_map(source_paths)
+    sources = source_map(source_paths, tenant_id)
     parts: list[dict] = []
     for path in source_paths:
-        for chunk in chunk_text(path.read_text()):
+        text = sources[str(path)]
+        parts.append(seed_instances(tenant_id, ontology, path, text))
+        for chunk in chunk_text(text):
             parts.append(extract_chunk(ontology, path.name, chunk))
     merged = merge_extractions(parts)
     prepared = {

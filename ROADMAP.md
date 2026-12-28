@@ -33,6 +33,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-28 | 비정형 인스턴스 추출은 `skills/` CLI. 정본 JSON, CSV 내보내기. dry-run 검증도 CLI. 백엔드·SPA 추출 UI·Argo는 1차 밖 | 사용자 |
 | 2026-12-28 | 인스턴스 추출은 스킬이 아니다. `instance-extract/` CLI가 원문을 읽고 온톨로지로 LLM 추출한다 | 사용자 |
 | 2026-12-28 | 스토어 kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`. 테스트·로컬 fixture는 `memory` | 사용자 |
+| 2026-12-28 | 인스턴스 추출 원문 로드는 테넌트 로더. 기본은 텍스트, `dart`는 XML/ZIP 파싱과 코드 칸 규칙 추출 | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -114,6 +115,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [-] 수집 파이프라인과 쓰기 게이트 실행
 - [-] 스토어 emitter (DB별 제약·매핑 산출)
 - [x] 비정형 인스턴스 추출 CLI. JSON 정본, CSV 내보내기, 온톨로지 dry-run 검증
+- [x] 테넌트 원문 로더. `dart` XML/ZIP을 표 행 텍스트로 바꾸고 코드 칸을 규칙 추출
 - [ ] PostgreSQL 메타데이터 백엔드
 - [ ] MCP를 별도 바이너리로 분리 (질의 부하·stdio가 필요해질 때)
 - [ ] 속성 단위 수직 분할과 null 채움 merge

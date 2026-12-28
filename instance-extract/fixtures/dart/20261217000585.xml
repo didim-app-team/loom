@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+<DOCUMENT-NAME ACODE="12020">독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고</DOCUMENT-NAME>
+<COMPANY-NAME AREGCIK="00161426">한미사이언스 주식회사</COMPANY-NAME>
+<BODY>
+<COVER-TITLE ATOC="Y">독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고</COVER-TITLE>
+<TABLE>
+<TR>
+<TD>대 표 이 사 :</TD>
+<TD>김재교</TD>
+</TR>
+</TABLE>
+<SECTION-1>
+<TITLE ATOC="Y">독립이사의 선임ㆍ해임 또는 중도퇴임에 관한 신고</TITLE>
+<TABLE>
+<TR>
+<TH>성명</TH>
+<TH>출생년월</TH>
+<TH>해임ㆍ퇴임구분</TH>
+</TR>
+<TR>
+<TE ACODE="DSM_NM">최현만</TE>
+<TU AUNIT="DSM_BTH" AUNITVALUE="196108">1961년 08월</TU>
+<TU AUNIT="DSM_GBN" AUNITVALUE="2">자진사임</TU>
+</TR>
+</TABLE>
+</SECTION-1>
+</BODY>
+</DOCUMENT>

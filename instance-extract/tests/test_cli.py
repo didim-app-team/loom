@@ -300,3 +300,134 @@ def test_chunk_text_packs_short_paragraphs():
     assert chunks[0] == "접수번호 1\n\n회사명 이지스\n\n고유번호 01211889"
     assert chunks[1] == "가" * 30
     assert all(len(chunk) <= 40 for chunk in chunks)
+
+
+DART = FIXTURE / "dart"
+DART_XML = DART / "20261217000588.xml"
+DART_E005 = DART / "20261217000585.xml"
+
+
+def test_default_loader_keeps_text_and_xml_raw():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from sources import load_source
+
+    assert load_source("demo", FIXTURE / "note.txt") == (FIXTURE / "note.txt").read_text()
+    raw = DART_XML.read_text()
+    assert load_source("demo", DART_XML) == raw
+    assert "<TE" in load_source("demo", DART_XML)
+
+
+def test_dart_loader_keeps_table_rows_and_receipt():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from sources import load_source
+
+    text = load_source("dart", DART_XML)
+    assert "<TE" not in text
+    assert "접수번호: 20261217000588" in text
+    assert "고유번호: 01211889" in text
+    assert "성명(명칭) | 윤정식" in text
+    assert "720507" in text
+    assert "보고자와 회사 & 관계" in text
+
+
+def test_dart_loader_reads_zip(tmp_path: Path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import zipfile
+    from sources import load_source
+
+    archive = tmp_path / "20261217000588.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.write(DART_XML, arcname="20261217000588.xml")
+    text = load_source("dart", archive)
+    assert "성명(명칭) | 윤정식" in text
+    assert "접수번호: 20261217000588" in text
+
+
+def test_dart_extract_seeds_coded_cells(tmp_path: Path):
+    with FakeLlm({"entities": [], "relationships": []}) as llm:
+        result = run(
+            "extract",
+            "--tenant",
+            "dart",
+            "--ontology",
+            str(DART / "ontology.json"),
+            "--source",
+            str(DART_XML),
+            "--out-dir",
+            str(tmp_path),
+            env=llm.env(),
+        )
+        assert result.returncode == 0, result.stderr + result.stdout
+        prompt = json.dumps(llm.bodies[0], ensure_ascii=False)
+        assert "성명(명칭) | 윤정식" in prompt
+        assert "<TE" not in prompt
+    instances = load_json(tmp_path / "instances.json")
+    people = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Person"}
+    orgs = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Organization"}
+    filings = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Filing"}
+    assert people["720507"]["properties"]["name"] == "윤정식"
+    assert orgs["01211889"]["properties"]["name"] == "(주)이지스"
+    assert orgs["01211889"]["properties"]["stock_code"] == "261520"
+    assert filings["20261217000588"]["properties"]["form"] == "임원ㆍ주요주주 특정증권등 소유상황보고서"
+    rels = {(row["type"], row["from"]["id_keys"]["ext_id"], row["to"]["id_keys"]["ext_id"]) for row in instances["relationships"]}
+    assert ("OFFICER_OF", "720507", "01211889") in rels
+    assert ("FILED_BY", "20261217000588", "01211889") in rels
+    officer = next(row for row in instances["relationships"] if row["type"] == "OFFICER_OF")
+    assert officer["properties"]["position"] == "이사"
+
+
+def test_dart_extract_seeds_independent_director(tmp_path: Path):
+    with FakeLlm({"entities": [], "relationships": []}) as llm:
+        result = run(
+            "extract",
+            "--tenant",
+            "dart",
+            "--ontology",
+            str(DART / "ontology.json"),
+            "--source",
+            str(DART_E005),
+            "--out-dir",
+            str(tmp_path),
+            env=llm.env(),
+        )
+    assert result.returncode == 0, result.stderr + result.stdout
+    instances = load_json(tmp_path / "instances.json")
+    people = {row["id_keys"]["ext_id"]: row for row in instances["entities"] if row["type"] == "Person"}
+    assert people["196108"]["properties"]["name"] == "최현만"
+    assert people["196108"]["properties"]["birth_ym"] == "196108"
+    assert "김재교" not in {row["properties"].get("name") for row in instances["entities"]}
+    rels = {(row["type"], row["from"]["id_keys"]["ext_id"], row["to"]["id_keys"]["ext_id"]) for row in instances["relationships"]}
+    assert ("OFFICER_OF", "196108", "00161426") in rels
+    assert ("FILED_BY", "20261217000585", "00161426") in rels
+
+
+def test_dart_validate_uses_loaded_text(tmp_path: Path):
+    with FakeLlm({"entities": [], "relationships": []}) as llm:
+        extracted = run(
+            "extract",
+            "--tenant",
+            "dart",
+            "--ontology",
+            str(DART / "ontology.json"),
+            "--source",
+            str(DART_XML),
+            "--out-dir",
+            str(tmp_path),
+            env=llm.env(),
+        )
+    assert extracted.returncode == 0, extracted.stderr + extracted.stdout
+    result = run(
+        "validate",
+        "--tenant",
+        "dart",
+        "--ontology",
+        str(DART / "ontology.json"),
+        "--instances",
+        str(tmp_path / "instances.json"),
+        "--source",
+        str(DART_XML),
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["ok"] is True
+    assert not any(issue["code"] == "quote_not_in_source" for issue in payload["issues"])

@@ -74,7 +74,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
 def cmd_validate(args: argparse.Namespace) -> int:
     ontology = load_ontology(args)
     instances = load_json(Path(args.instances))
-    sources = source_map([Path(path) for path in args.source])
+    sources = source_map([Path(path) for path in args.source], args.tenant or "")
     kept, quote_issues = drop_bad_quotes(instances, sources)
     result = report(quote_issues + validate_instances(kept, ontology))
     print(json.dumps(result, ensure_ascii=False, indent=2))

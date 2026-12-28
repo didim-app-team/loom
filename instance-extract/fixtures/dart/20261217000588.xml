@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<DOCUMENT xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="dart4.xsd">
+<DOCUMENT-NAME ACODE="00634">임원ㆍ주요주주 특정증권등 소유상황보고서</DOCUMENT-NAME>
+<COMPANY-NAME AREGCIK="01211889">(주)이지스</COMPANY-NAME>
+<BODY>
+<COVER-TITLE ATOC="Y">임원ㆍ주요주주 특정증권등 소유상황보고서</COVER-TITLE>
+<P>보고자와 회사 &amp; 관계</P>
+<SECTION-1>
+<TITLE ATOC="Y">2. 보고자에 관한 사항</TITLE>
+<TABLE>
+<TR>
+<TD>회사명</TD>
+<TE ACODE="CRP_NM"><SPAN>(주)이지스</SPAN></TE>
+<TD>회사코드</TD>
+<TE ACODE="CRP_CD"><SPAN>261520</SPAN></TE>
+</TR>
+<TR>
+<TD>성명(명칭)</TD>
+<TE ACODE="IFR_NM"><SPAN>윤정식</SPAN></TE>
+<TD>생년월일 또는 사업자등록번호 등</TD>
+<TE ACODE="IFR_ID2"><SPAN>720507</SPAN></TE>
+</TR>
+<TR>
+<TD>직위명</TD>
+<TE ACODE="STF_PSM">이사</TE>
+</TR>
+</TABLE>
+</SECTION-1>
+</BODY>
+</DOCUMENT>
