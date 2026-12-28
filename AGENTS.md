@@ -16,7 +16,6 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `ROADMAP.md` | 수행 계획(마일스톤·순서·미결정 항목) | 루트 |
 | `backend/DESIGN.md` | 백엔드 내부 설계 (API·MCP·persist·query·graph) | `backend/` |
 | `frontend/DESIGN.md` | SPA 내부 설계 (화면·스택·상태) | `frontend/` |
-| `frontend/PRODUCTION_PLAN.md` | SPA MVP→프로덕션 고도화 작업 계획 (현황 진단·WP·완료 기준) | `frontend/` |
 | `skills/DESIGN.md` | 스킬 내부 설계 | `skills/` |
 | `instance-extract/DESIGN.md` | 인스턴스 추출 CLI 내부 설계 | `instance-extract/` |
 

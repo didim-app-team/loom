@@ -39,7 +39,6 @@ Vite는 `127.0.0.1:5173`에서 `/api`와 `/mcp`를 `127.0.0.1:8080`으로 프록
 ```
 frontend/
   DESIGN.md
-  PRODUCTION_PLAN.md
   package.json
   components.json
   vite.config.ts          proxy /api, /mcp. vendor는 rolldown codeSplitting

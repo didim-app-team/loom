@@ -119,7 +119,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 이후 (첫 슬라이스 밖)
 
-- [x] SPA 프로덕션 고도화 ([frontend/PRODUCTION_PLAN.md](frontend/PRODUCTION_PLAN.md))
+- [x] SPA 프로덕션 고도화
 - [x] 온톨로지 그래프 편집 캔버스 (메인 그래프 + 인스펙터)
 - [x] 사이드바 IA: 테넌트 목록 + 현재 테넌트 페이지, 표시 이름
 - [x] 온톨로지 편집 UI: 탭 줄 추가 버튼, 인스펙터 가독성, 관계 화살표
