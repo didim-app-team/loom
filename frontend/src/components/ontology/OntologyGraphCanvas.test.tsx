@@ -48,4 +48,29 @@ describe("OntologyGraphCanvas", () => {
     expect(await screen.findByRole("button", { name: "KNOWS" })).toBeInTheDocument()
     expect(document.querySelector(".react-flow__edge-path")?.getAttribute("marker-end")).toMatch(/^url\(/)
   })
+
+  it("keeps default graph labels at the surrounding text-sm size", async () => {
+    const ontology = personOntology()
+    ontology.relationships = [{ name: "KNOWS", from: "Person", to: "Person", properties: [] }]
+    render(
+      <OntologyGraphCanvas
+        ontology={ontology}
+        onSelectEntity={noop}
+        onSelectRelationship={noop}
+        onAddEntity={noop}
+        onConnect={noop}
+      />,
+    )
+    const node = await screen.findByRole("button", { name: "Person" })
+    const edge = await screen.findByRole("button", { name: "KNOWS" })
+    expect(node.className).toMatch(/\btext-sm\b/)
+    expect(edge.className).toMatch(/\btext-sm\b/)
+    await expect
+      .poll(() => {
+        const transform = document.querySelector(".react-flow__viewport")?.getAttribute("style") ?? ""
+        const match = /scale\(([\d.]+)\)/.exec(transform) ?? /matrix\(([\d.]+)/.exec(transform)
+        return match ? Number(match[1]) : 1
+      })
+      .toBeLessThanOrEqual(1)
+  })
 })

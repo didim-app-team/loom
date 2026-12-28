@@ -80,7 +80,7 @@ function RelationshipEdge({
       <EdgeLabelRenderer>
         <button
           type="button"
-          className="nodrag nopan rounded bg-background px-1 text-xs underline"
+          className="nodrag nopan rounded bg-background px-1 text-sm underline"
           style={{ position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: "all" }}
           onClick={data?.onSelect}
           onDoubleClick={data?.onEdit}
@@ -94,12 +94,13 @@ function RelationshipEdge({
 
 const nodeTypes = { entity: EntityNode }
 const edgeTypes = { relationship: RelationshipEdge }
+const FIT_VIEW = { padding: 0.2, maxZoom: 1 }
 
 function FitOnCount({ count }: { count: number }) {
   const { fitView } = useReactFlow()
   useEffect(() => {
     const fit = () => {
-      void fitView({ padding: 0.2 })
+      void fitView(FIT_VIEW)
     }
     fit()
     window.addEventListener("resize", fit)
@@ -196,6 +197,7 @@ export function OntologyGraphCanvas({
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
+          fitViewOptions={FIT_VIEW}
           panOnDrag
           nodesConnectable
           onConnect={handleConnect}
