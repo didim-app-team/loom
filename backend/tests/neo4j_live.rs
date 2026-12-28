@@ -33,13 +33,14 @@ fn ontology() -> Ontology {
     .unwrap()
 }
 
-fn neo_mapping(store: &str) -> Mapping {
+fn neo_mapping(store: &str, kind: &str) -> Mapping {
+    let (name, cid) = if kind == "puppygraph" { ("full_name", "id()") } else { ("full name", "cid") };
     serde_json::from_value(json!({
         "store_id": store,
         "ontology_version": "0.2.0",
         "entities": [
-            {"name":"Person","store_label":"Employee","property_map":{"ext_id":"emp_id","name":"full name","age":"age","born":"born","seen":"seen"}},
-            {"name":"Organization","store_label":"Company","property_map":{"ext_id":"cid","name":"title"}}
+            {"name":"Person","store_label":"Employee","property_map":{"ext_id":"emp_id","name":name,"age":"age","born":"born","seen":"seen"}},
+            {"name":"Organization","store_label":"Company","property_map":{"ext_id":cid,"name":"title"}}
         ],
         "relationships": [
             {"name":"WORKS_AT","store_type":"EMPLOYED_BY","property_map":{"since":"from_year"}},
@@ -80,7 +81,7 @@ async fn setup_kind(kind: &str, url: &str, secret: &str) -> (axum::Router, Sqlit
     )
     .await
     .unwrap();
-    db.put_mapping("demo", &neo_mapping("neo"), None).await.unwrap();
+    db.put_mapping("demo", &neo_mapping("neo", kind), None).await.unwrap();
     let graphs = MemoryHub::default();
     let app = api::router_with(AppState {
         store: db.clone(),
@@ -174,27 +175,31 @@ async fn memgraph_introspect_and_query() {
     live_case("memgraph").await;
 }
 
+#[tokio::test]
+async fn puppygraph_introspect_and_query() {
+    live_case("puppygraph").await;
+}
+
 async fn live_case(kind: &str) {
     let prefix = format!("LOOM_TEST_{}", kind.to_uppercase());
     let Ok(url) = std::env::var(format!("{prefix}_URL")) else {
         eprintln!("{prefix}_URL not set; skipping");
         return;
     };
-    let secret = std::env::var(format!("{prefix}_SECRET")).unwrap_or_else(|_| "loomtest123".into());
+    let secret = std::env::var(format!("{prefix}_SECRET")).unwrap_or_else(|_| if kind == "puppygraph" { "puppygraph123" } else { "loomtest123" }.into());
     let config = neo4rs::ConfigBuilder::default()
         .uri(url.as_str())
         .user(kind)
         .password(secret.as_str())
-        .db(kind)
         .build()
         .unwrap();
-    let graph = neo4rs::Graph::connect(config).await.unwrap();
+    let graph = neo4rs::Graph::connect(config).unwrap();
     let constraint = if kind == "memgraph" {
         "CREATE CONSTRAINT ON (e:Employee) ASSERT e.emp_id IS UNIQUE"
     } else {
         "CREATE CONSTRAINT emp_id IF NOT EXISTS FOR (e:Employee) REQUIRE e.emp_id IS UNIQUE"
     };
-    for q in [
+    let seed = [
         "MATCH (n) DETACH DELETE n",
         constraint,
         "CREATE (a:Employee {emp_id:'p1', `full name`:'Ada', age:36, born:date('1815-12-10'), seen:datetime('2024-01-02T03:04:05Z'), hidden:'x'}),
@@ -203,8 +208,11 @@ async fn live_case(kind: &str) {
                 (c:Company {cid:'o1', title:'Acme'}),
                 (a)-[:EMPLOYED_BY {from_year:1843}]->(c),
                 (a)-[:FRIEND]->(g), (g)-[:FRIEND]->(l)",
-    ] {
-        graph.run(neo4rs::query(q)).await.unwrap();
+    ];
+    if kind != "puppygraph" {
+        for q in seed {
+            graph.run(neo4rs::query(q)).await.unwrap();
+        }
     }
 
     let (app, db, graphs) = setup_kind(kind, &url, &secret).await;
@@ -212,7 +220,7 @@ async fn live_case(kind: &str) {
     let (status, schema) = introspect(&app).await;
     assert_eq!(status, StatusCode::OK, "{schema}");
     let emp = schema["labels"].as_array().unwrap().iter().find(|l| l["name"] == "Employee").unwrap();
-    assert_eq!(emp["key_candidates"], json!(["emp_id"]));
+    assert_eq!(emp["key_candidates"], if kind == "puppygraph" { json!(["id()"]) } else { json!(["emp_id"]) });
     let born = emp["properties"].as_array().unwrap().iter().find(|p| p["name"] == "born").unwrap();
     assert_eq!(born["types"], json!(["date"]));
     let rel = schema["relationship_types"].as_array().unwrap().iter().find(|r| r["name"] == "EMPLOYED_BY").unwrap();
@@ -261,22 +269,29 @@ async fn live_case(kind: &str) {
     assert_eq!(rows.len(), 2);
     assert!(rows.iter().any(|r| r["q.name"] == "Linus" && r["k"].as_array().unwrap().len() == 2));
 
+    let rows = cypher(&app, "MATCH (o:Organization) WHERE o.ext_id = 'o1' RETURN o.ext_id", json!({})).await;
+    assert_eq!(rows, vec![json!({"o.ext_id":"o1"})]);
+    let rows = cypher(&app, "MATCH (o:Organization) MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name", json!({})).await;
+    assert_eq!(rows, vec![json!({"p.name":"Ada"})]);
+
     // 중간 행 상한보다 큰 그래프에서도 LIMIT·count는 DB로 내려간다
-    graph
-        .run(neo4rs::query("UNWIND range(1, 10001) AS i CREATE (:Company {cid: toString(i), title: 'bulk'})"))
-        .await
-        .unwrap();
-    let rows = cypher(&app, "MATCH (o:Organization) RETURN o.name LIMIT 5", json!({})).await;
-    assert_eq!(rows.len(), 5);
-    let rows = cypher(&app, "MATCH (o:Organization) WHERE o.name = 'bulk' RETURN count(o)", json!({})).await;
-    assert_eq!(rows, vec![json!({"count":10001})]);
-    let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (o:Organization) RETURN DISTINCT o.name"})).await;
-    assert!(err);
-    assert_eq!(body["error"], "intermediate_limit_exceeded");
-    graph.run(neo4rs::query("MATCH (c:Company {title:'bulk'}) DELETE c")).await.unwrap();
+    if kind != "puppygraph" {
+        graph
+            .run(neo4rs::query("UNWIND range(1, 10001) AS i CREATE (:Company {cid: toString(i), title: 'bulk'})"))
+            .await
+            .unwrap();
+        let rows = cypher(&app, "MATCH (o:Organization) RETURN o.name LIMIT 5", json!({})).await;
+        assert_eq!(rows.len(), 5);
+        let rows = cypher(&app, "MATCH (o:Organization) WHERE o.name = 'bulk' RETURN count(o)", json!({})).await;
+        assert_eq!(rows, vec![json!({"count":10001})]);
+        let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (o:Organization) RETURN DISTINCT o.name"})).await;
+        assert!(err);
+        assert_eq!(body["error"], "intermediate_limit_exceeded");
+        graph.run(neo4rs::query("MATCH (c:Company {title:'bulk'}) DELETE c")).await.unwrap();
+    }
 
     // 교차 스토어: memory 스토어의 Person에서 neo4j 관계로 bind join
-    let mut split = neo_mapping("neo");
+    let mut split = neo_mapping("neo", kind);
     split.entities[0].property_map.retain(|k, _| k == "ext_id");
     db.delete_mapping("demo", "neo").await.unwrap();
     db.put_mapping("demo", &split, None).await.unwrap();

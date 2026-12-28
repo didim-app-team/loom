@@ -34,7 +34,8 @@ pub(super) async fn match_live(
     let mapping = mapping_of(ctx, store);
     let mut out = Vec::new();
     for (bound, rows) in group_rows(pattern, start) {
-        let built = build(ctx, mapping, pattern, &bound, &rows, params, push.filter)?;
+        let puppy = store.kind == "puppygraph";
+        let built = build(ctx, mapping, pattern, &bound, &rows, params, push.filter, puppy)?;
         let mut fragment = built.fragment;
         if fragment.rows.is_empty() {
             continue;
@@ -49,7 +50,11 @@ pub(super) async fn match_live(
             for (i, node) in pattern.nodes.iter().enumerate() {
                 let id = built.node_ids[i];
                 if !bound.contains(&id) {
-                    row.vars.insert(node.var.clone(), bind_node(mapping, &node.label, &nodes[&id]));
+                    let mut value = bind_node(mapping, &node.label, &nodes[&id]);
+                    if puppy {
+                        coerce_node_id(ctx.ontology, mapping, &mut value);
+                    }
+                    row.vars.insert(node.var.clone(), value);
                 }
             }
             let mut keep = true;
@@ -94,7 +99,7 @@ pub(super) async fn count_live(
 ) -> Result<Option<i64>, QueryError> {
     let mapping = mapping_of(ctx, store);
     let rows = vec![BoundRow { vars: HashMap::new() }];
-    let built = build(ctx, mapping, pattern, &BTreeSet::new(), &rows, params, filter)?;
+    let built = build(ctx, mapping, pattern, &BTreeSet::new(), &rows, params, filter, store.kind == "puppygraph")?;
     if !built.all_pushed {
         return Ok(None);
     }
@@ -114,6 +119,26 @@ pub(super) async fn count_live(
     fragment.count = Some(count);
     let adapter = ctx.graphs.live(ctx.tenant_id, &store.id)?;
     Ok(Some(adapter.count(&fragment).await?))
+}
+
+fn coerce_node_id(ontology: &Ontology, mapping: &Mapping, value: &mut Bound) {
+    let Bound::Node { ty, keys, props } = value else { return };
+    let (Some(ent), Some(em)) = (ontology.entity(ty), mapping.entity(ty)) else { return };
+    for def in &ent.properties {
+        if em.property_map.get(&def.name).map(String::as_str) != Some(NODE_ID) {
+            continue;
+        }
+        let Some(Value::String(raw)) = props.get(&def.name) else { continue };
+        let num = match def.ty.as_str() {
+            "int" => raw.parse::<i64>().ok().map(Value::from),
+            "float" => raw.parse::<f64>().ok().map(Value::from),
+            _ => None,
+        };
+        if let Some(num) = num {
+            keys.insert(def.name.clone(), num.clone());
+            props.insert(def.name.clone(), num);
+        }
+    }
 }
 
 fn node_ids(pattern: &Pattern) -> Vec<usize> {
@@ -220,6 +245,7 @@ fn build(
     rows: &[BoundRow],
     params: &Map<String, Value>,
     filter: Option<&Expr>,
+    puppy: bool,
 ) -> Result<Built, QueryError> {
     let ids = node_ids(pattern);
     let mut fragment = StoreFragment::default();
@@ -301,7 +327,9 @@ fn build(
         conjuncts(filter, &mut parts);
     }
     for part in parts {
-        match push_cmp(ctx, mapping, pattern, &ids, bound, rows, params, part, &mut binds) {
+        let pushed = push_cmp(ctx, mapping, pattern, &ids, bound, rows, params, part, &mut binds)
+            .filter(|f| !(puppy && f.prop == NODE_ID && f.op != FragOp::Eq));
+        match pushed {
             Some(f) => fragment.filters.push(f),
             None => all_pushed = false,
         }
@@ -387,4 +415,30 @@ fn push_cmp(
         return None;
     };
     Some(FragFilter { target, prop: sp, op, value })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn coerces_puppygraph_node_id_to_number() {
+        let ontology: Ontology = serde_json::from_value(json!({
+            "ontology_version": "0.1.0",
+            "entities": [{"name":"N","id_keys":["k"],"properties":[{"name":"k","type":"int"}]}],
+            "relationships": []
+        }))
+        .unwrap();
+        let mapping: Mapping = serde_json::from_value(json!({
+            "store_id": "s", "ontology_version": "0.1.0",
+            "entities": [{"name":"N","store_label":"Num","property_map":{"k":"id()"}}],
+            "relationships": []
+        }))
+        .unwrap();
+        let raw = json!({"id()": "1201"}).as_object().unwrap().clone();
+        let mut node = bind_node(&mapping, "N", &raw);
+        coerce_node_id(&ontology, &mapping, &mut node);
+        let Bound::Node { props, .. } = node else { panic!() };
+        assert_eq!(props["k"], 1201);
+    }
 }

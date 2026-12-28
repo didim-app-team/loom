@@ -39,6 +39,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-28 | 스토어 접속 정보는 등록 화면에서 받고 비밀은 암호화해 메타 DB에 저장. 등록 후 접속 정보와 `namespace` 수정 허용 | 사용자 |
 | 2026-12-28 | 첫 라이브 그래프 어댑터는 Neo4j. Bolt 드라이버 `neo4rs`로 패턴 단위 fragment를 실행 | 사용자 |
 | 2026-12-28 | Memgraph는 Neo4j와 같은 Bolt 어댑터와 fragment를 쓰고 introspect만 따로 둔다 | 사용자 |
+| 2026-12-28 | PuppyGraph도 같은 Bolt 어댑터를 쓰고, 노드 ID는 스토어 속성 `id()`로 매핑한다 | 사용자 |
 | 2026-12-28 | 첫 벡터 어댑터는 Qdrant. 임베딩 설정은 벡터 스토어마다 둔다 | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
@@ -131,14 +132,15 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [x] 스토어 접속 정보 입력·암호화 저장·수정
 - [x] Neo4j 어댑터 — introspect, `search_entities`, `run_cypher`
 - [x] Memgraph 어댑터 — introspect, `search_entities`, `run_cypher`
-- [ ] PuppyGraph·HydraDB 어댑터
+- [x] PuppyGraph 어댑터 — introspect, `search_entities`, `run_cypher`
+- [ ] HydraDB 어댑터
 - [ ] 벡터 스토어 어댑터와 `search_entities` 벡터 후보 검색 ([ARCHITECTURE.md](ARCHITECTURE.md) §6.6)
 
 ---
 
 ## 미결정
 
-- `puppygraph`·`hydradb` 어댑터의 순서와 접속 방식
+- `hydradb` 어댑터의 접속 방식
 - 인증·테넌트 권한. 이후 `/mcp/{tenant_id}` 또는 토큰-테넌트 바인딩
 - 속성 타입 배열을 1차에 넣을지
 - 벡터 스토어(`pgvector`·`qdrant`)의 테넌트당 개수, 임베딩 설정 필드, 매핑 필드, 오류 코드

@@ -18,7 +18,7 @@ async-trait = "0.1"
 axum = { version = "0.8", features = ["macros"] }
 chrono = { version = "0.4", features = ["serde", "clock"] }
 hex = "0.4"
-neo4rs = { version = "0.8.1", features = ["json"] }
+neo4rs = { version = "0.9.0-rc.12", features = ["json"] }
 regex = "1"
 rmcp = { version = "3.17", features = ["server", "macros", "transport-streamable-http-server"] }
 schemars = "1"

@@ -309,7 +309,7 @@ async fn live_store_kind_without_adapter_is_unsupported() {
     db.insert_store(&Store {
         id: "store_a".into(),
         tenant_id: "demo".into(),
-        kind: "puppygraph".into(),
+        kind: "hydradb".into(),
         ontology_version: "0.2.0".into(),
         connection: None,
         namespace: None,

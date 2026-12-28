@@ -237,6 +237,7 @@ introspect 또는 스킬 후보의 스냅샷. 스토어에서 **관측된** 이�
 - 매핑된 도메인 이름은 온톨로지에 있어야 한다
 - 도메인 `id_keys`의 모든 키는 `property_map`에 있어야 한다
 - `property_map` 키는 도메인 속성, 값은 스토어 속성이다
+- `puppygraph` 엔티티의 스토어 속성 `id()`는 노드 ID 값이다. ID 컬럼이 속성으로 노출되지 않을 때 쓴다
 - 관계 매핑이 있으면 양끝 entity도 같은 스토어에 매핑되어야 한다
 - 매핑 `ontology_version`은 저장 시점의 테넌트 버전과 같아야 한다
 - 읽기 매핑은 `id_keys`만 필수다. 그 외 속성은 빠져도 저장할 수 있다
@@ -367,7 +368,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 ### 6.4 Cypher 레벨 2
 
-어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. `neo4j`·`memgraph`는 라이브 어댑터로 introspect와 MCP 질의를 실행한다. 어댑터가 아직 없는 라이브 kind(`puppygraph`·`hydradb`)는 introspect와 MCP 질의가 같은 이유로 실패한다. 테스트 실행은 `memory` 어댑터를 쓴다.
+어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. `neo4j`·`memgraph`·`puppygraph`는 라이브 어댑터로 introspect와 MCP 질의를 실행한다. 어댑터가 아직 없는 라이브 kind `hydradb`는 introspect와 MCP 질의가 같은 이유로 실패한다. 테스트 실행은 `memory` 어댑터를 쓴다.
 
 ### 6.5 오류 코드
 

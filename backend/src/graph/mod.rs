@@ -74,7 +74,7 @@ pub struct MemoryGraph {
 }
 
 pub fn has_live_adapter(kind: &str) -> bool {
-    matches!(kind, "neo4j" | "memgraph")
+    matches!(kind, "neo4j" | "memgraph" | "puppygraph")
 }
 
 type LiveAdapters = HashMap<(String, String), Arc<Neo4jAdapter>>;

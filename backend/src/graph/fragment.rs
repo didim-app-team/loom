@@ -1,5 +1,8 @@
 use serde_json::{Map, Value};
 
+/// PuppyGraph 노드 ID를 가리키는 스토어 속성 이름.
+pub const NODE_ID: &str = "id()";
+
 /// 스토어 이름으로 rewrite된 읽기 패턴. 노드 i와 i+1 사이에 rels[i]가 있다.
 #[derive(Debug, Clone, Default)]
 pub struct StoreFragment {

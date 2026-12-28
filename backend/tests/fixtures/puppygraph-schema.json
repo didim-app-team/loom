@@ -1,0 +1,220 @@
+{
+  "catalog": [
+    {
+      "name": "pg",
+      "type": "postgresql",
+      "jdbc": {
+        "username": "postgres",
+        "password": "postgres123",
+        "jdbcUri": "jdbc:postgresql://loom-puppy-pg:5432/postgres"
+      }
+    }
+  ],
+  "node": [
+    {
+      "label": "Employee",
+      "dataSourceGroup": {
+        "externalDataSource": {
+          "enabled": true,
+          "catalog": "pg",
+          "schema": "loom",
+          "table": "employee",
+          "mappedField": [
+            {
+              "sourceFieldName": "emp_id",
+              "targetFieldName": "emp_id"
+            },
+            {
+              "sourceFieldName": "full_name",
+              "targetFieldName": "full_name"
+            },
+            {
+              "sourceFieldName": "age",
+              "targetFieldName": "age"
+            },
+            {
+              "sourceFieldName": "born",
+              "targetFieldName": "born"
+            },
+            {
+              "sourceFieldName": "seen",
+              "targetFieldName": "seen"
+            },
+            {
+              "sourceFieldName": "hidden",
+              "targetFieldName": "hidden"
+            }
+          ]
+        }
+      },
+      "id": [
+        {
+          "name": "emp_id",
+          "type": "STRING"
+        }
+      ],
+      "attribute": [
+        {
+          "name": "emp_id",
+          "type": "STRING"
+        },
+        {
+          "name": "full_name",
+          "type": "STRING"
+        },
+        {
+          "name": "age",
+          "type": "INT"
+        },
+        {
+          "name": "born",
+          "type": "DATE"
+        },
+        {
+          "name": "seen",
+          "type": "DATETIME"
+        },
+        {
+          "name": "hidden",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "label": "Company",
+      "dataSourceGroup": {
+        "externalDataSource": {
+          "enabled": true,
+          "catalog": "pg",
+          "schema": "loom",
+          "table": "company",
+          "mappedField": [
+            {
+              "sourceFieldName": "cid",
+              "targetFieldName": "cid"
+            },
+            {
+              "sourceFieldName": "title",
+              "targetFieldName": "title"
+            }
+          ]
+        }
+      },
+      "id": [
+        {
+          "name": "cid",
+          "type": "STRING"
+        }
+      ],
+      "attribute": [
+        {
+          "name": "title",
+          "type": "STRING"
+        }
+      ]
+    }
+  ],
+  "edge": [
+    {
+      "label": "EMPLOYED_BY",
+      "fromNodeLabel": "Employee",
+      "toNodeLabel": "Company",
+      "dataSourceGroup": {
+        "externalDataSource": {
+          "enabled": true,
+          "catalog": "pg",
+          "schema": "loom",
+          "table": "employed",
+          "mappedField": [
+            {
+              "sourceFieldName": "id",
+              "targetFieldName": "id"
+            },
+            {
+              "sourceFieldName": "f",
+              "targetFieldName": "f"
+            },
+            {
+              "sourceFieldName": "t",
+              "targetFieldName": "t"
+            },
+            {
+              "sourceFieldName": "from_year",
+              "targetFieldName": "from_year"
+            }
+          ]
+        }
+      },
+      "id": [
+        {
+          "name": "id",
+          "type": "STRING"
+        }
+      ],
+      "fromKey": [
+        {
+          "name": "f",
+          "type": "STRING"
+        }
+      ],
+      "toKey": [
+        {
+          "name": "t",
+          "type": "STRING"
+        }
+      ],
+      "attribute": [
+        {
+          "name": "from_year",
+          "type": "INT"
+        }
+      ]
+    },
+    {
+      "label": "FRIEND",
+      "fromNodeLabel": "Employee",
+      "toNodeLabel": "Employee",
+      "dataSourceGroup": {
+        "externalDataSource": {
+          "enabled": true,
+          "catalog": "pg",
+          "schema": "loom",
+          "table": "friend",
+          "mappedField": [
+            {
+              "sourceFieldName": "id",
+              "targetFieldName": "id"
+            },
+            {
+              "sourceFieldName": "f",
+              "targetFieldName": "f"
+            },
+            {
+              "sourceFieldName": "t",
+              "targetFieldName": "t"
+            }
+          ]
+        }
+      },
+      "id": [
+        {
+          "name": "id",
+          "type": "STRING"
+        }
+      ],
+      "fromKey": [
+        {
+          "name": "f",
+          "type": "STRING"
+        }
+      ],
+      "toKey": [
+        {
+          "name": "t",
+          "type": "STRING"
+        }
+      ],
+      "attribute": []
+    }
+  ]
+}

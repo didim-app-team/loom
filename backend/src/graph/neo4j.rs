@@ -18,13 +18,13 @@ struct Target {
     url: String,
     user: String,
     secret: String,
-    db: String,
+    db: Option<String>,
 }
 
 pub struct Neo4jAdapter {
     store_id: String,
     target: Target,
-    graph: tokio::sync::OnceCell<Graph>,
+    graph: std::sync::OnceLock<Graph>,
 }
 
 impl Neo4jAdapter {
@@ -37,9 +37,9 @@ impl Neo4jAdapter {
                 url: conn.url.clone(),
                 user: conn.user.clone().unwrap_or_default(),
                 secret: secret.unwrap_or_default(),
-                db: store.namespace.clone().unwrap_or_else(|| store.kind.clone()),
+                db: store.namespace.clone(),
             },
-            graph: tokio::sync::OnceCell::new(),
+            graph: std::sync::OnceLock::new(),
         })
     }
 
@@ -54,21 +54,22 @@ impl Neo4jAdapter {
 
     async fn run(&self, cypher: &str, params: Map<String, Value>) -> Result<Vec<Row>, StoreUnavailable> {
         let work = async {
-            let graph = self
-                .graph
-                .get_or_try_init(|| async {
-                    let config = ConfigBuilder::default()
+            let graph = match self.graph.get() {
+                Some(graph) => graph,
+                None => {
+                    let mut config = ConfigBuilder::default()
                         .uri(self.target.url.clone())
                         .user(self.target.user.clone())
                         .password(self.target.secret.clone())
-                        .db(self.target.db.clone())
                         .max_connections(8)
-                        .fetch_size(1000)
-                        .build()?;
-                    Graph::connect(config).await
-                })
-                .await
-                .map_err(|e: neo4rs::Error| self.fail(e))?;
+                        .fetch_size(1000);
+                    if let Some(db) = &self.target.db {
+                        config = config.db(db.clone());
+                    }
+                    let graph = config.build().and_then(Graph::connect).map_err(|e| self.fail(e))?;
+                    self.graph.get_or_init(|| graph)
+                }
+            };
             let mut query = neo4rs::query(cypher);
             for (k, v) in params {
                 let bolt = BoltType::try_from(v).map_err(|e| self.fail(e))?;
@@ -109,14 +110,27 @@ impl Neo4jAdapter {
     }
 
     pub async fn query(&self, fragment: &StoreFragment) -> Result<Vec<FragRow>, StoreUnavailable> {
-        let (cypher, params) = render(fragment).map_err(|e| self.fail(e))?;
+        let puppy = self.target.kind == "puppygraph";
+        let (cypher, params) = render(fragment, puppy).map_err(|e| self.fail(e))?;
         let mut out = Vec::new();
         for row in self.run(&cypher, params).await? {
             let input = row.get::<i64>("i").map_err(|e| self.fail(e))? as usize;
             let mut frag = FragRow { input, ..Default::default() };
             for node in projected_nodes(fragment) {
                 let value = self.col(&row, &format!("n{}", node.id))?;
-                frag.nodes.push((node.id, unproject(&node.props, value)));
+                let mut props = unproject(&node.props, value);
+                if puppy {
+                    if let Some(Value::String(raw)) = props.get(NODE_ID) {
+                        let inner = raw
+                            .strip_prefix(node.label.as_str())
+                            .and_then(|r| r.strip_prefix('['))
+                            .and_then(|r| r.strip_suffix(']'))
+                            .unwrap_or(raw)
+                            .to_string();
+                        props.insert(NODE_ID.into(), Value::String(inner));
+                    }
+                }
+                frag.nodes.push((node.id, props));
             }
             for (i, rel) in fragment.rels.iter().enumerate() {
                 let Some(props) = &rel.props else { continue };
@@ -133,13 +147,17 @@ impl Neo4jAdapter {
     }
 
     pub async fn count(&self, fragment: &StoreFragment) -> Result<i64, StoreUnavailable> {
-        let (cypher, params) = render(fragment).map_err(|e| self.fail(e))?;
+        let puppy = self.target.kind == "puppygraph";
+        let (cypher, params) = render(fragment, puppy).map_err(|e| self.fail(e))?;
         let rows = self.run(&cypher, params).await?;
         let row = rows.first().ok_or_else(|| self.fail("empty count"))?;
         row.get::<i64>("c").map_err(|e| self.fail(e))
     }
 
     pub async fn introspect(&self) -> Result<StoreSchema, StoreUnavailable> {
+        if self.target.kind == "puppygraph" {
+            return self.introspect_puppygraph().await;
+        }
         let names = |rows: Vec<Row>| -> Vec<String> {
             rows.iter().filter_map(|r| r.get::<String>("name").ok()).collect()
         };
@@ -236,6 +254,104 @@ impl Neo4jAdapter {
     }
 }
 
+impl Neo4jAdapter {
+    async fn introspect_puppygraph(&self) -> Result<StoreSchema, StoreUnavailable> {
+        let collect = |rows: Vec<Row>| -> BTreeMap<String, BTreeMap<String, BTreeSet<String>>> {
+            let mut out: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> = BTreeMap::new();
+            let mut synthetic = BTreeSet::new();
+            for row in rows {
+                let Ok(name) = row.get::<String>("t") else { continue };
+                let props = out.entry(name.clone()).or_default();
+                let Ok(prop) = row.get::<String>("p") else { continue };
+                // 첫 `id`는 PuppyGraph가 덧붙이는 가상 키다.
+                if prop == "id" && synthetic.insert(name) {
+                    continue;
+                }
+                let types: Vec<String> = row.get("ty").unwrap_or_default();
+                props.entry(prop).or_default().extend(types.iter().map(|t| puppy_type(t).to_string()));
+            }
+            out
+        };
+        let nodes = collect(
+            self.run(
+                "CALL db.schema.nodeTypeProperties() YIELD nodeType, propertyName, propertyTypes \
+                 RETURN nodeType AS t, propertyName AS p, propertyTypes AS ty",
+                Map::new(),
+            )
+            .await?,
+        );
+        let rels = collect(
+            self.run(
+                "CALL db.schema.relTypeProperties() YIELD relType, propertyName, propertyTypes \
+                 RETURN relType AS t, propertyName AS p, propertyTypes AS ty",
+                Map::new(),
+            )
+            .await?,
+        );
+
+        let mut ends: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+        for row in self
+            .run("CALL db.schema.visualization() YIELD nodes, relationships RETURN nodes, relationships", Map::new())
+            .await?
+        {
+            let mut labels = std::collections::HashMap::new();
+            if let BoltType::List(list) = self.col(&row, "nodes")? {
+                for item in list.value {
+                    if let BoltType::Node(n) = item {
+                        if let Some(BoltType::String(l)) = n.labels.value.into_iter().next() {
+                            labels.insert(n.id.value, l.value);
+                        }
+                    }
+                }
+            }
+            if let BoltType::List(list) = self.col(&row, "relationships")? {
+                for item in list.value {
+                    if let BoltType::Relation(r) = item {
+                        let entry = ends.entry(r.typ.value).or_default();
+                        entry.0.extend(labels.get(&r.start_node_id.value).cloned());
+                        entry.1.extend(labels.get(&r.end_node_id.value).cloned());
+                    }
+                }
+            }
+        }
+
+        Ok(StoreSchema {
+            store_id: self.store_id.clone(),
+            captured_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+            labels: nodes
+                .into_iter()
+                .map(|(name, mut props)| {
+                    props.insert(NODE_ID.into(), BTreeSet::from(["string".to_string()]));
+                    SchemaLabel { name, properties: schema_props(props), key_candidates: vec![NODE_ID.into()] }
+                })
+                .collect(),
+            relationship_types: rels
+                .into_iter()
+                .map(|(name, props)| {
+                    let (from, to) = ends.remove(&name).unwrap_or_default();
+                    SchemaRel {
+                        name,
+                        from_labels: from.into_iter().collect(),
+                        to_labels: to.into_iter().collect(),
+                        properties: schema_props(props),
+                    }
+                })
+                .collect(),
+        })
+    }
+}
+
+fn puppy_type(ty: &str) -> &'static str {
+    match ty.to_ascii_uppercase().as_str() {
+        "INT" | "LONG" | "INTEGER" | "BIGINT" => "int",
+        "FLOAT" | "DOUBLE" | "DECIMAL" => "float",
+        "BOOL" | "BOOLEAN" => "bool",
+        "DATE" => "date",
+        "DATETIME" | "TIMESTAMP" => "datetime",
+        _ => "string",
+    }
+}
+
 fn observe(props: &mut BTreeMap<String, BTreeSet<String>>, value: BoltType) {
     if let BoltType::Map(map) = value {
         for (k, v) in map.value {
@@ -270,11 +386,18 @@ fn projected_nodes(fragment: &StoreFragment) -> Vec<&FragNode> {
     fragment.nodes.iter().filter(|n| seen.insert(n.id)).collect()
 }
 
-fn projection(var: &str, props: &[String]) -> Result<String, String> {
+fn prop_expr(var: &str, prop: &str, puppy: bool) -> Result<String, String> {
+    if puppy && prop == NODE_ID && var.starts_with('n') {
+        return Ok(format!("id({var})"));
+    }
+    Ok(format!("{var}.{}", ident(prop)?))
+}
+
+fn projection(var: &str, props: &[String], puppy: bool) -> Result<String, String> {
     let items = props
         .iter()
         .enumerate()
-        .map(|(i, p)| Ok(format!("k{i}: {var}.{}", ident(p)?)))
+        .map(|(i, p)| Ok(format!("k{i}: {}", prop_expr(var, p, puppy)?)))
         .collect::<Result<Vec<_>, String>>()?;
     Ok(format!("{{{}}}", items.join(", ")))
 }
@@ -302,7 +425,7 @@ fn target_var(t: FragTarget) -> String {
     }
 }
 
-fn render(f: &StoreFragment) -> Result<(String, Map<String, Value>), String> {
+fn render(f: &StoreFragment, puppy: bool) -> Result<(String, Map<String, Value>), String> {
     let mut params = Map::new();
     params.insert(
         "__loom_rows".into(),
@@ -324,13 +447,30 @@ fn render(f: &StoreFragment) -> Result<(String, Map<String, Value>), String> {
     let mut cypher = format!("UNWIND $__loom_rows AS __loom_in MATCH {pattern}");
     let mut conds = Vec::new();
     for (i, filter) in f.filters.iter().enumerate() {
+        let node_id = match filter.target {
+            FragTarget::Node(id) if puppy && filter.prop == NODE_ID => {
+                f.nodes.iter().find(|n| n.id == id).map(|n| n.label.as_str())
+            }
+            _ => None,
+        };
         let rhs = match &filter.value {
             FragValue::Const(v) => {
                 let key = format!("__loom_p{i}");
-                params.insert(key.clone(), v.clone());
+                let v = match node_id {
+                    Some(label) => json!(format!("{label}[{}]", plain(v))),
+                    None => v.clone(),
+                };
+                params.insert(key.clone(), v);
                 format!("${key}")
             }
-            FragValue::Row(key) => format!("__loom_in.{}", ident(key)?),
+            FragValue::Row(key) => match node_id {
+                Some(label) => {
+                    let pkey = format!("__loom_p{i}");
+                    params.insert(pkey.clone(), json!(format!("{label}[")));
+                    format!("${pkey} + toString(__loom_in.{}) + ']'", ident(key)?)
+                }
+                None => format!("__loom_in.{}", ident(key)?),
+            },
         };
         let op = match filter.op {
             FragOp::Eq => "=",
@@ -339,7 +479,7 @@ fn render(f: &StoreFragment) -> Result<(String, Map<String, Value>), String> {
             FragOp::Gt => ">",
             FragOp::Ge => ">=",
         };
-        conds.push(format!("{}.{} {op} {rhs}", target_var(filter.target), ident(&filter.prop)?));
+        conds.push(format!("{} {op} {rhs}", prop_expr(&target_var(filter.target), &filter.prop, puppy)?));
     }
     if !conds.is_empty() {
         cypher.push_str(" WHERE ");
@@ -349,7 +489,7 @@ fn render(f: &StoreFragment) -> Result<(String, Map<String, Value>), String> {
     if let Some(count) = &f.count {
         let arg = match count {
             FragCount::Star => "*".to_string(),
-            FragCount::Prop(t, p) => format!("{}.{}", target_var(*t), ident(p)?),
+            FragCount::Prop(t, p) => prop_expr(&target_var(*t), p, puppy)?,
         };
         cypher.push_str(&format!(" RETURN count({arg}) AS c"));
         return Ok((cypher, params));
@@ -358,19 +498,26 @@ fn render(f: &StoreFragment) -> Result<(String, Map<String, Value>), String> {
     let mut cols = vec!["__loom_in.i AS i".to_string()];
     for n in projected_nodes(f) {
         let var = format!("n{}", n.id);
-        cols.push(format!("{} AS {var}", projection(&var, &n.props)?));
+        cols.push(format!("{} AS {var}", projection(&var, &n.props, puppy)?));
     }
     for (i, rel) in f.rels.iter().enumerate() {
         let Some(props) = &rel.props else { continue };
         let var = format!("r{i}");
         if rel.hops.is_some() {
-            cols.push(format!("[x IN {var} | {}] AS {var}", projection("x", props)?));
+            cols.push(format!("[x IN {var} | {}] AS {var}", projection("x", props, false)?));
         } else {
-            cols.push(format!("{} AS {var}", projection(&var, props)?));
+            cols.push(format!("{} AS {var}", projection(&var, props, false)?));
         }
     }
     cypher.push_str(&format!(" RETURN {} LIMIT {}", cols.join(", "), f.limit));
     Ok((cypher, params))
+}
+
+fn plain(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
 }
 
 fn to_json(value: BoltType) -> Value {
@@ -436,7 +583,7 @@ mod tests {
 
     #[test]
     fn renders_store_names_and_params() {
-        let (cypher, params) = render(&fragment()).unwrap();
+        let (cypher, params) = render(&fragment(), false).unwrap();
         assert_eq!(
             cypher,
             "UNWIND $__loom_rows AS __loom_in MATCH (n0:`Emp`)<-[r0:`AT`]-(n1:`Co``mp`) \
@@ -450,9 +597,24 @@ mod tests {
     fn renders_count_and_var_length() {
         let mut f = fragment();
         f.rels[0].hops = Some((1, 2));
-        assert!(render(&f).unwrap().0.contains("<-[r0:`AT`*1..2]-"));
+        assert!(render(&f, false).unwrap().0.contains("<-[r0:`AT`*1..2]-"));
         f.count = Some(FragCount::Star);
-        assert!(render(&f).unwrap().0.ends_with("RETURN count(*) AS c"));
+        assert!(render(&f, false).unwrap().0.ends_with("RETURN count(*) AS c"));
+    }
+
+    #[test]
+    fn renders_puppygraph_node_id() {
+        let mut f = fragment();
+        f.nodes[0].props = vec![NODE_ID.into()];
+        f.filters[0].prop = NODE_ID.into();
+        f.filters[1].prop = NODE_ID.into();
+        f.filters[1].op = FragOp::Eq;
+        let (cypher, params) = render(&f, true).unwrap();
+        assert!(cypher.contains("id(n0) = $__loom_p0 + toString(__loom_in.`b0`) + ']'"));
+        assert!(cypher.contains("id(n1) = $__loom_p1"));
+        assert!(cypher.contains("{k0: id(n0)} AS n0"));
+        assert_eq!(params["__loom_p0"], "Emp[");
+        assert_eq!(params["__loom_p1"], "Co`mp[A]");
     }
 
     #[test]
