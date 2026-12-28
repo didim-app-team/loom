@@ -14,9 +14,19 @@ export type Store = {
   tenant_id: string
   kind: string
   ontology_version: string
-  dsn_env?: string
+  connection?: StoreConnection
+  namespace?: string
   revision: number
 }
+
+export type StoreConnection = { url: string; user?: string; secret_set: boolean }
+
+export type StoreConnectionBody = {
+  connection?: { url: string; user?: string; secret?: string }
+  namespace?: string
+}
+
+export type CreateStoreBody = StoreConnectionBody & { id: string; kind: string }
 
 export type OntologyDoc = Ontology & { revision: number }
 export type MappingDoc = Mapping & { revision: number }

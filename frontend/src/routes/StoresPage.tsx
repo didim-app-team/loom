@@ -5,6 +5,7 @@ import { endpoints } from "@/api/endpoints"
 import { queryKeys } from "@/api/queryKeys"
 import { useStores, useTenant } from "@/api/queries"
 import { ApiError } from "@/api/client"
+import type { CreateStoreBody } from "@/api/types"
 import { AsyncState } from "@/components/common/AsyncState"
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { PageHeader } from "@/components/common/PageHeader"
@@ -28,7 +29,7 @@ export function StoresPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const create = useMutation({
-    mutationFn: (body: { id: string; kind: string; dsn_env?: string }) => endpoints.createStore(tenantId, body),
+    mutationFn: (body: CreateStoreBody) => endpoints.createStore(tenantId, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.stores(tenantId) })
       setCreateOpen(false)
@@ -110,7 +111,7 @@ export function StoresPage() {
       <CreateStoreDialog
         open={createOpen}
         pending={create.isPending}
-        error={create.error instanceof ApiError ? create.error.message : null}
+        error={create.error instanceof ApiError ? (create.error.body.issues?.[0]?.message ?? create.error.message) : null}
         onOpenChange={setCreateOpen}
         onCreate={(values) => create.mutate(values)}
       />

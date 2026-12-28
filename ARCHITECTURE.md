@@ -9,7 +9,7 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 1. **온톨로지가 중심이다.** SPA·스킬·MCP·인스턴스 추출은 같은 테넌트 공통 온톨로지에 정렬된다.
 2. **테넌트 1 = 도메인 1 = 공통 온톨로지 1.** 온톨로지 런타임 정본은 메타데이터 DB다. YAML은 import/export용이다.
 3. **온톨로지는 두 레벨이다.** 하향 도메인 온톨로지와 상향 스토어 스키마를 분리하고, 그 사이를 스토어별 매핑으로 잇는다. 논리 온톨로지에 라벨·테이블·DB 방언을 넣지 않는다.
-4. **테넌트 아래 스토어는 복수다.** 스토어마다 그래프 DB 종류가 달라도 된다. 같은 도메인 타입이 여러 스토어에 있어도 된다.
+4. **테넌트 아래 스토어는 복수다.** 스토어마다 그래프 DB 종류가 달라도 된다. 같은 도메인 타입이 여러 스토어에 있어도 된다. 스토어는 자기 접속 정보와 그 DB 안의 영역 하나(데이터베이스·그래프·스키마·컬렉션)를 갖고, 매핑은 그 영역 안의 이름만 가리킨다. 접속 비밀은 암호화해 저장하고 다시 내보내지 않는다.
 5. **에이전트·SPA는 도메인 이름만 본다.** 스토어 라벨·방언·내부 element id는 매핑 뒤에 숨긴다. SPA의 매핑 화면만 스토어 이름을 보여 준다.
 6. **교차 스토어 조인 키는 도메인 식별 키다.** 같은 테넌트·같은 타입이면 스토어가 달라도 같은 원천 식별자다. 내부 그래프 id로 조인하지 않는다.
 7. **MCP는 백엔드 프로세스에 같이 둔다.** REST `/api`와 MCP `/mcp`가 메타데이터·그래프 어댑터를 공유한다. 프로세스 1개가 여러 테넌트를 서비스한다. 각 MCP 요청은 `tenant_id`로 테넌트 1 + 온톨로지 버전 1 + 그 테넌트 스토어 N을 고른다.
@@ -21,6 +21,7 @@ loom의 컴포넌트 *간* 불변 계약과 인터페이스 형태. 컴포넌트
 13. **메타데이터 접근은 저장소 trait다.** API·검증·MCP는 SQLite/PG 드라이버를 직접 보지 않는다. 이후 PostgreSQL은 같은 trait의 두 번째 백엔드다.
 14. **정본 변경은 검증을 통과해야 한다.** 온톨로지 내용이 바뀌면 `ontology_version`을 올린다. 매핑 PUT은 테넌트 버전을 검증하고 같은 트랜잭션에서 스토어 핀을 갱신한다. 매핑 없는 스토어는 MCP 조회에서 제외한다. 핀이 불일치한 스토어가 질의에 등장한 타입을 저장된 매핑으로 호스팅하면 그 질의는 `ontology_version_mismatch`로 실패한다. 질의와 무관한 타입만 가진 불일치 스토어는 무시한다. 미매핑 스토어 타입은 에이전트 표면에 올리지 않는다. 다른 테넌트 때문에 프로세스 전체를 내리지 않는다.
 15. **스킬은 정본을 직접 바꾸지 않는다.** MCP Resource로 현재 정본을 읽고 제안을 만든다. 반영은 사용자 승인 뒤 HTTP API로만 한다. 인스턴스 추출은 스킬이 아니며, CLI는 그래프 DB에 쓰지 않는다.
+16. **벡터 DB는 검색 인덱스용 스토어다.** 적재는 loom 범위 밖이다. 벡터 스토어는 `search_entities`의 후보 `id_keys`만 고르고, 엔티티 본문은 그래프 스토어에서 기존 질의 경로로 읽는다. Cypher 실행 대상과 coverage 계산에서는 제외한다.
 
 ```mermaid
 flowchart TB
@@ -157,12 +158,28 @@ HTTP 문서에는 낙관적 잠금용 `revision`(정수)이 붙는다. YAML impo
 |------|------|
 | `id` | 스토어 id (테넌트 내 유일) |
 | `tenant_id` | 소속 테넌트 |
-| `kind` | 그래프 DB 종류. `neo4j` \| `memgraph` \| `puppygraph` \| `hydradb`. 테스트·로컬 fixture는 `memory` |
+| `kind` | 스토어 종류. 그래프 DB는 `neo4j` \| `memgraph` \| `puppygraph` \| `hydradb`. 벡터 검색 인덱스는 `pgvector` \| `qdrant`. 테스트·로컬 fixture는 `memory` |
 | `ontology_version` | 스토어 핀. 매핑이 있으면 매핑·테넌트 버전과 같아야 조회에 쓰인다 |
-| `dsn_env` | 접속 비밀의 환경 변수 이름. `^LOOM_STORE_[A-Z0-9_]+$`. 값 자체는 메타 DB에 두지 않음. 라이브 kind는 필수, `memory`는 생략 가능 |
+| `connection` | 접속 정보. 라이브 kind는 필수, `memory`는 두지 않음. 응답은 `{ "url", "user"?, "secret_set" }` |
+| `namespace` | 스토어가 쓰는 DB 안의 영역. `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$`. `qdrant`는 필수, 다른 라이브 kind는 생략하면 DB 기본값, `memory`는 두지 않음 |
 | `revision` | 스토어 저장 세대 |
 
 등록 시 `ontology_version`은 현재 테넌트 버전으로 핀한다. 온톨로지 버전을 바꿔도 스토어 핀은 자동으로 따라가지 않는다. 매핑이 있으면 `PUT .../mapping`이 핀을 같이 올린다. 매핑이 없을 때만 `PUT .../stores/{sid}`로 재핀한다.
+
+`connection` 입력은 `{ "url", "user"?, "secret"? }`다. `url`에는 계정·비밀을 넣지 않는다. `secret`은 백엔드의 `LOOM_SECRET_KEY`로 암호화해 메타 DB에 두고, 키가 없으면 저장을 거부한다. 라이브 어댑터가 `connection`으로 접속하고 `namespace`로 영역을 고른다. 괄호는 선택이다.
+
+| kind | `connection` | `namespace` | 비고 |
+|------|--------------|-------------|------|
+| `neo4j` | `url`, `user`, `secret` | 데이터베이스 | `neo4j://host:7687`. `secret`은 비밀번호 |
+| `memgraph` | `url`, (`user`), (`secret`) | 데이터베이스 | `bolt://host:7687`. 기본은 인증 없음 |
+| `puppygraph` | `url`, `user`, `secret` | 그래프 | `bolt://host:7687` |
+| `hydradb` | `url`, `secret` | 그래프 id | 자체 운영 그래프 엔진. `bolt://host:7687`. `secret`은 토큰이고 Bolt 비밀번호 자리에 쓴다 |
+| `pgvector` | `url`, `user`, (`secret`) | 스키마 | `postgresql://host:5432/db`. 매핑 `store_label`은 그 스키마의 테이블 |
+| `qdrant` | `url`, (`secret`) | 컬렉션 | `http://host:6333`. `secret`은 API key |
+
+그래프 kind의 `url` scheme은 `neo4j`·`bolt`와 각각의 `+s`·`+ssc`, `pgvector`는 `postgres`·`postgresql`, `qdrant`는 `http`·`https`다.
+
+`PUT .../stores/{sid}/connection`은 `connection`과 `namespace`를 바꾼다. `id`·`kind`는 바꾸지 않는다. `secret`을 생략하면 기존 값을 유지하고, 빈 문자열이면 지운다. `url`이나 `user`가 바뀌면 기존 `secret`을 유지할 수 없다. `url`·`user`·`namespace`가 바뀌면 스키마 스냅샷을 지우고 매핑은 남긴다.
 
 ### 4.4 Store schema snapshot (상향)
 
@@ -252,7 +269,7 @@ SPA와 승인된 정본 반영이 사용한다. JSON. 오류는 `{ "error": "<co
 
 `severity`는 `error` | `warning`. 경고만 있으면 저장은 성공하고, `/validate`는 `{ "ok": true, "issues": [ warning... ] }`를 줄 수 있다.
 
-온톨로지 PUT과 이미 있는 매핑 PUT은 `If-Match: "<revision>"`을 요구한다. 없거나 다르면 412 `precondition_failed`. 매핑이 아직 없는 첫 PUT은 `If-Match`를 생략한다.
+온톨로지 PUT, 이미 있는 매핑 PUT, 스토어 접속 PUT은 `If-Match: "<revision>"`을 요구한다. 없거나 다르면 412 `precondition_failed`. 매핑이 아직 없는 첫 PUT은 `If-Match`를 생략한다.
 
 | 방법 | 경로 | 설명 |
 |------|------|------|
@@ -266,9 +283,10 @@ SPA와 승인된 정본 반영이 사용한다. JSON. 오류는 `{ "error": "<co
 | `GET` | `/api/tenants/{tid}/ontology.yaml` | YAML export. `Content-Type: application/yaml` |
 | `PUT` | `/api/tenants/{tid}/ontology.yaml` | YAML import 후 검증·저장. `If-Match` 동일 |
 | `GET` | `/api/tenants/{tid}/stores` | `{ "items": [ Store, ... ] }` |
-| `POST` | `/api/tenants/{tid}/stores` | `{ "id", "kind", "dsn_env"? }` |
+| `POST` | `/api/tenants/{tid}/stores` | `{ "id", "kind", "connection"?, "namespace"? }` |
 | `GET` | `/api/tenants/{tid}/stores/{sid}` | Store |
 | `PUT` | `/api/tenants/{tid}/stores/{sid}` | `{ "ontology_version" }` 재핀. 매핑이 있으면 409 |
+| `PUT` | `/api/tenants/{tid}/stores/{sid}/connection` | `{ "connection", "namespace"? }` 접속 수정. `If-Match`는 스토어 `revision` |
 | `DELETE` | `/api/tenants/{tid}/stores/{sid}` | 스토어·스냅샷·매핑 삭제 |
 | `POST` | `/api/tenants/{tid}/stores/{sid}/introspect` | 상향 스키마 갱신 후 스냅샷 반환 |
 | `GET` | `/api/tenants/{tid}/stores/{sid}/schema` | §4.4. 없으면 404 |
@@ -293,7 +311,7 @@ capability: `tools`, `resources.listChanged`. `notifications/resources/list_chan
 | URI | 내용 | MIME |
 |-----|------|------|
 | `loom://tenants/{tid}/ontology` | 하향 온톨로지 JSON | `application/json` |
-| `loom://tenants/{tid}/stores` | 스토어 목록·핀 | `application/json` |
+| `loom://tenants/{tid}/stores` | 스토어 목록·핀. `connection`은 뺀다 | `application/json` |
 | `loom://tenants/{tid}/stores/{sid}/schema` | 상향 스키마 | `application/json` |
 | `loom://tenants/{tid}/stores/{sid}/mapping` | 매핑 | `application/json` |
 | `loom://tenants/{tid}/stores/{sid}/ingest-spec` | 외부 적재용 매핑 계약 | `application/json` |
@@ -366,9 +384,19 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`message`/`issues`를 담는다.
 
+### 6.6 벡터 검색
+
+벡터 스토어 kind 등록과 Cypher·coverage 제외는 반영했다. 아래 매핑 형태와 `query` 검색은 아직 구현하지 않았고, 그때까지 `search_entities`는 §6.2를 따른다.
+
+- 벡터 스토어는 스토어 kind `pgvector`·`qdrant`로 등록하고 `connection`·`namespace`와 `ontology_version` 핀을 같이 쓴다. 어댑터가 없으면 introspect는 실패한다
+- 벡터 스토어 매핑은 엔티티 `type`과 `id_keys` 대응, 임베딩 모델 정보를 담는다. `qdrant`는 한 컬렉션 안에서 엔티티 타입을 구분하는 payload 필드가 필요하다. 관계 매핑은 두지 않는다. 외부 적재기는 `ingest-spec`으로 이 계약을 읽는다
+- `search_entities`에 선택 입력 `query`를 더한다. `query`가 없으면 기존 exact Cypher 경로를 쓴다
+- `query`가 있으면 벡터 스토어에서 후보 `id_keys`를 먼저 고르고, 그 후보와 `filters`로 그래프 스토어를 Cypher 조회한다
+- 벡터 스토어가 없는데 `query`가 오면 오류로 실패한다
+
 ## 7. ingest-spec
 
-외부 적재기가 보는 매핑 계약. 온톨로지와 해당 스토어 매핑을 합친 JSON. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 이 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다. loom은 이 문서로 그래프 DB에 쓰지 않는다.
+외부 적재기가 보는 매핑 계약. 온톨로지와 해당 스토어 매핑을 합친 JSON. 스토어에 `namespace`가 있으면 최상위에 넣는다. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 이 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다. loom은 이 문서로 그래프 DB에 쓰지 않는다.
 
 ```json
 {

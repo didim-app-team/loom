@@ -3,6 +3,7 @@ import { setupServer } from "msw/node"
 import type { Mapping } from "@/schemas/mapping"
 import type { Ontology } from "@/schemas/ontology"
 import { db, schemaKey } from "@/test/db"
+import type { CreateStoreBody, StoreConnectionBody } from "@/api/types"
 
 function notFound(message: string) {
   return HttpResponse.json({ error: "not_found", message }, { status: 404 })
@@ -138,7 +139,7 @@ export const handlers = [
     return HttpResponse.json({ items: db.stores.filter((s) => s.tenant_id === params.tid) })
   }),
   http.post("/api/tenants/:tid/stores", async ({ params, request }) => {
-    const body = (await request.json()) as { id: string; kind: string; dsn_env?: string }
+    const body = (await request.json()) as CreateStoreBody
     const tenant = db.tenants.find((t) => t.id === params.tid)
     if (!tenant) return notFound("tenant not found")
     const store = {
@@ -146,7 +147,10 @@ export const handlers = [
       tenant_id: tenant.id,
       kind: body.kind,
       ontology_version: tenant.ontology_version,
-      dsn_env: body.dsn_env,
+      connection: body.connection
+        ? { url: body.connection.url, user: body.connection.user, secret_set: Boolean(body.connection.secret) }
+        : undefined,
+      namespace: body.namespace,
       revision: 1,
     }
     db.stores.push(store)
@@ -162,6 +166,27 @@ export const handlers = [
     if (!store || !tenant) return notFound("store not found")
     const body = (await request.json()) as { ontology_version: string }
     store.ontology_version = body.ontology_version
+    store.revision += 1
+    return HttpResponse.json(store)
+  }),
+  http.put("/api/tenants/:tid/stores/:sid/connection", async ({ params, request }) => {
+    const store = db.stores.find((s) => s.tenant_id === params.tid && s.id === params.sid)
+    if (!store) return notFound("store not found")
+    if (parseIfMatch(request) !== store.revision) {
+      return HttpResponse.json({ error: "precondition_failed", message: "revision mismatch" }, { status: 412 })
+    }
+    const body = (await request.json()) as StoreConnectionBody
+    const next = body.connection!
+    const prev = store.connection
+    if (prev?.url !== next.url || prev?.user !== next.user || store.namespace !== body.namespace) {
+      delete db.schemas[schemaKey(store.tenant_id, store.id)]
+    }
+    store.connection = {
+      url: next.url,
+      user: next.user,
+      secret_set: next.secret === undefined ? Boolean(prev?.secret_set) : next.secret !== "",
+    }
+    store.namespace = body.namespace
     store.revision += 1
     return HttpResponse.json(store)
   }),

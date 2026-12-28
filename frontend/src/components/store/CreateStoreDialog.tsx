@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, type UseFormRegister } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
@@ -12,20 +12,18 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { isLiveStoreKind, STORE_KINDS, type StoreKind } from "@/lib/storeKinds"
+import type { CreateStoreBody } from "@/api/types"
+import { LIVE_STORE_KINDS, storeConnection, VECTOR_STORE_KINDS, type StoreKind } from "@/lib/storeKinds"
+import { checkConnection, connectionBody, connectionShape, emptyConnection, type ConnectionValues } from "@/lib/storeConnection"
+import { ConnectionFields } from "./ConnectionFields"
 
 const schema = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9_]*$/, "스토어 id 규칙"),
-    kind: z.enum(["neo4j", "memgraph", "puppygraph", "hydradb", "memory"]),
-    dsn_env: z.string(),
+    kind: z.enum(["neo4j", "memgraph", "puppygraph", "hydradb", "pgvector", "qdrant", "memory"]),
+    ...connectionShape,
   })
-  .superRefine((values, ctx) => {
-    if (!isLiveStoreKind(values.kind)) return
-    if (!/^LOOM_STORE_[A-Z0-9_]+$/.test(values.dsn_env)) {
-      ctx.addIssue({ code: "custom", path: ["dsn_env"], message: "dsn_env 규칙" })
-    }
-  })
+  .superRefine((values, ctx) => checkConnection(values.kind, values, ctx))
 
 export function CreateStoreDialog({
   open,
@@ -38,16 +36,17 @@ export function CreateStoreDialog({
   pending?: boolean
   error?: string | null
   onOpenChange: (open: boolean) => void
-  onCreate: (values: { id: string; kind: StoreKind; dsn_env?: string }) => void
+  onCreate: (values: CreateStoreBody) => void
 }) {
   const form = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { id: "", kind: "neo4j" as StoreKind, dsn_env: "" },
+    defaultValues: { id: "", kind: "neo4j" as StoreKind, ...emptyConnection },
   })
   const [kind, setKind] = useState<StoreKind>("neo4j")
+  const spec = storeConnection(kind)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>스토어 등록</DialogTitle>
         </DialogHeader>
@@ -57,7 +56,7 @@ export function CreateStoreDialog({
             onCreate({
               id: values.id,
               kind: values.kind,
-              dsn_env: isLiveStoreKind(values.kind) ? values.dsn_env : undefined,
+              ...connectionBody(values.kind, values),
             }),
           )}
         >
@@ -75,28 +74,36 @@ export function CreateStoreDialog({
                 const next = event.target.value as StoreKind
                 setKind(next)
                 form.setValue("kind", next, { shouldValidate: true })
-                if (!isLiveStoreKind(next)) form.clearErrors("dsn_env")
+                form.clearErrors(["url", "user", "secret", "namespace"])
               }}
             >
-              {STORE_KINDS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
+              <optgroup label="그래프">
+                {LIVE_STORE_KINDS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="벡터 검색">
+                {VECTOR_STORE_KINDS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </optgroup>
+              <option value="memory">memory</option>
             </select>
           </div>
-          {isLiveStoreKind(kind) ? (
-            <div className="space-y-1">
-              <Label htmlFor="store-dsn">dsn_env</Label>
-              <Input id="store-dsn" placeholder="LOOM_STORE_NEO" {...form.register("dsn_env")} />
-            </div>
+          {spec ? (
+            <ConnectionFields
+              spec={spec}
+              register={form.register as unknown as UseFormRegister<ConnectionValues>}
+              errors={form.formState.errors}
+            />
           ) : (
-            <p className="text-sm text-muted-foreground">memory는 테스트·로컬 fixture이며 dsn_env가 없습니다.</p>
+            <p className="text-sm text-muted-foreground">memory는 테스트·로컬 fixture이며 접속 정보가 없습니다.</p>
           )}
           {form.formState.errors.id ? <p className="text-sm text-destructive">{form.formState.errors.id.message}</p> : null}
-          {form.formState.errors.dsn_env ? (
-            <p className="text-sm text-destructive">{form.formState.errors.dsn_env.message}</p>
-          ) : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

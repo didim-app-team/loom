@@ -10,7 +10,7 @@ cargo test
 cargo run
 ```
 
-기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. MCP는 `/mcp`.
+기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. 스토어 비밀을 저장하려면 `LOOM_SECRET_KEY`에 64자리 hex(32바이트)를 준다. MCP는 `/mcp`.
 
 ## 역할
 
@@ -61,11 +61,13 @@ SQLite: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `busy_timeout =
 |--------|----|------|
 | `tenants` | `id` | name, ontology_version, revision |
 | `ontologies` | `tenant_id` | ontology_version, payload_json, revision |
-| `stores` | `(tenant_id, id)` | kind, ontology_version, dsn_env, revision |
+| `stores` | `(tenant_id, id)` | kind, ontology_version, connection_url, connection_user, connection_secret, namespace, revision |
 | `store_schema_snapshots` | `(tenant_id, store_id)` | payload_json, captured_at |
 | `mappings` | `(tenant_id, store_id)` | ontology_version, payload_json, revision |
 
-`ontologies`·`stores`·`mappings`는 `tenants`를 참조한다. 스냅샷·매핑은 해당 스토어를 참조한다. 테넌트 삭제와 스토어 삭제는 cascade.
+`ontologies`·`stores`·`mappings`는 `tenants`를 참조한다. 스냅샷·매핑은 해당 스토어를 참조한다. 테넌트 삭제와 스토어 삭제는 cascade. 연결할 때 `stores.namespace`가 없으면 `002_store_namespace.sql`, `connection_url`이 없으면 `003_store_connection.sql`을 적용한다. 003은 `dsn_env` 컬럼을 지운다.
+
+`connection_secret`은 AES-256-GCM 암호문이다. nonce는 매번 새로 만들고, AAD는 `tenant_id/store_id`다. 암호화는 `persist/secret.rs`가 맡고 `Store`에는 `secret_set`만 싣는다.
 
 온톨로지는 문서 한 행이다. 다형 property 테이블과 버전 이력 테이블은 1차에 없다. `payload_json`은 ARCHITECTURE §4 논리 문서다. `revision`은 컬럼에만 두고 JSON 정본에는 넣지 않는다.
 
@@ -75,6 +77,7 @@ SQLite: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `busy_timeout =
 - 온톨로지 PUT: `If-Match`가 `ontologies.revision`과 같을 때만, 한 트랜잭션에서 `ontologies`와 `tenants.ontology_version`/`tenants.revision`을 갱신한다. 스토어 핀은 바꾸지 않는다
 - 매핑 PUT: `If-Match`가 기존 매핑 `revision`과 같을 때만. 첫 저장은 매핑이 없으므로 `If-Match`를 요구하지 않고 `revision = 1`로 만든다. 같은 트랜잭션에서 `stores.ontology_version`을 테넌트 버전으로 올리고 `stores.revision`도 올린다
 - 스토어 재핀 PUT: 매핑이 없을 때만. `stores.revision`을 올린다
+- 스토어 접속 PUT: `If-Match`가 `stores.revision`과 같을 때만. 한 트랜잭션에서 접속 정보를 바꾸고 필요하면 스냅샷을 지우며 `stores.revision`을 올린다
 - YAML PUT의 `If-Match`는 온톨로지 PUT과 같다
 
 ## domain 검증
@@ -91,7 +94,8 @@ SQLite: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `busy_timeout =
 | `id_key_not_required` | `id_keys` 멤버가 `required: false` |
 | `unknown_endpoint` | 관계 `from`/`to`가 엔티티에 없음 |
 | `version_not_bumped` | 본문이 바뀌었는데 `ontology_version`이 같음 |
-| `invalid_dsn_env` | `dsn_env`가 `^LOOM_STORE_[A-Z0-9_]+$`가 아님 |
+| `invalid_connection` | `connection` 누락, `url` scheme·형식 오류, kind별 `user`·`secret` 규칙 위반, `memory`에 지정 |
+| `invalid_namespace` | `namespace` 형식 오류, `qdrant`에서 누락, `memory`에 지정 |
 | `unknown_domain_name` | 매핑 이름이 온톨로지에 없음 |
 | `unmapped_endpoint` | 관계 매핑의 양끝 엔티티가 같은 스토어에 없음 |
 | `mapping_version_mismatch` | 매핑 `ontology_version` ≠ 테넌트 버전 |
@@ -135,13 +139,14 @@ CypherCaps {
 ```
 
 - 테스트 기본: `memory` 어댑터. fixture로 노드·관계를 넣고 introspect가 라벨·타입을 모은다
-- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`memory`다. 라이브 kind는 `dsn_env`가 필요하다. 라이브 어댑터가 없으면 introspect·질의는 실패하고, 테스트 실행은 `memory`를 쓴다
+- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. 라이브 어댑터가 없으면 introspect·질의는 실패하고, 테스트 실행은 `memory`를 쓴다
+- 벡터 kind `pgvector`·`qdrant`는 `select_stores`, `mapped_props`, MCP 타입 목록, `validate_coverage`에서 뺀다
 - `capabilities`가 레벨 2다. 해당 마일스톤 절을 못 돌리면 그 필드를 false로 둔다
 - `unwind_bind_rows`가 false면 복합 키 bind를 키 동등 비교의 OR/AND로 풀어 내린다. 그래도 안 되면 `unsupported_cypher`
 
 `StoreFragment`는 스토어 이름(라벨·관계 타입·속성)으로 rewrite된 읽기 질의다. 도메인 이름은 fragment에 남기지 않는다.
 
-접속 비밀은 `stores.dsn_env`가 가리키는 환경 변수에서만 읽는다. 라이브 kind는 `dsn_env`가 필수다. `memory`는 프로세스 안 fixture이며 `dsn_env`가 없다.
+접속 정보는 `stores`의 `connection_*` 컬럼에서 읽는다. kind별 필드는 [ARCHITECTURE.md](../ARCHITECTURE.md) §4.3. `memory`는 프로세스 안 fixture이며 `connection`이 없다.
 
 ## query
 
@@ -263,7 +268,7 @@ Tool 실패는 `isError: true`이고 `{ error, message, issues? }`를 텍스트/
 
 ## 프로세스
 
-한 바이너리. 설정: listen 주소, 메타데이터 URL, `LOOM_SKILLS_DIR`.
+한 바이너리. 설정: listen 주소, 메타데이터 URL, `LOOM_SKILLS_DIR`, `LOOM_SECRET_KEY`.
 
 기동 시 마이그레이션. 핀이 깨진 테넌트가 있어도 프로세스는 뜬다. HTTP 읽기는 허용한다. MCP Tool은 질의에 걸린 불일치 스토어가 있을 때만 `ontology_version_mismatch`.
 
@@ -271,7 +276,7 @@ Tool 실패는 `isError: true`이고 `{ error, message, issues? }`를 텍스트/
 
 TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 
-- domain: 이름, id_keys, bump 누락, dsn_env, 부분 매핑 저장, 스냅샷 warning
+- domain: 이름, id_keys, bump 누락, connection, 부분 매핑 저장, 스냅샷 warning
 - persist: 온톨로지 왕복, If-Match 412, 매핑 PUT 후 스토어 핀 갱신, cascade delete
 - ingest-spec: required 누락 409, 관계 properties 포함
 - query M7a: 파일럿 `WORKS_AT`, 2 스토어 merge, 구 핀 중복 호스팅 실패, 질의와 무관한 구 핀 스토어 무시, 미매핑 속성 `coverage_miss`, `$store_id` 허용, `$__loom_x` 거부

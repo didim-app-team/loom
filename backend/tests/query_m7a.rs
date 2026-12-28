@@ -106,7 +106,8 @@ async fn add_store(db: &SqliteStore, id: &str, pin: &str) {
         tenant_id: "demo".into(),
         kind: "memory".into(),
         ontology_version: pin.into(),
-        dsn_env: None,
+        connection: None,
+        namespace: None,
         revision: 1,
     })
     .await
@@ -307,7 +308,8 @@ async fn live_store_kind_without_adapter_is_unsupported() {
         tenant_id: "demo".into(),
         kind: "neo4j".into(),
         ontology_version: "0.2.0".into(),
-        dsn_env: Some("LOOM_STORE_A".into()),
+        connection: None,
+        namespace: None,
         revision: 1,
     })
     .await
@@ -326,4 +328,50 @@ async fn live_store_kind_without_adapter_is_unsupported() {
     };
     let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).unwrap_err();
     assert_eq!(err.code, "unsupported_cypher");
+}
+
+#[tokio::test]
+async fn vector_store_is_excluded_from_cypher_and_coverage() {
+    let (db, graphs, ont) = setup().await;
+    add_store(&db, "store_a", "0.2.0").await;
+    db.insert_store(&Store {
+        id: "vec".into(),
+        tenant_id: "demo".into(),
+        kind: "qdrant".into(),
+        ontology_version: "0.2.0".into(),
+        connection: None,
+        namespace: None,
+        revision: 1,
+    })
+    .await
+    .unwrap();
+    db.put_mapping("demo", &mapping("store_a", true, false), None)
+        .await
+        .unwrap();
+    let mut vector_map = mapping("vec", false, true);
+    vector_map.relationships.clear();
+    db.put_mapping("demo", &vector_map, None).await.unwrap();
+    graphs.seed(
+        "demo",
+        "store_a",
+        MemoryGraph {
+            nodes: vec![node("Person", "p1", "Ada")],
+            rels: vec![],
+        },
+    );
+    let stores = db.list_stores("demo").await.unwrap();
+    let mappings = db.list_mappings("demo").await.unwrap();
+    let ctx = QueryContext {
+        tenant_id: "demo",
+        ontology: &ont,
+        stores: &stores,
+        mappings: &mappings,
+        graphs: &graphs,
+    };
+    let result = run_cypher(&ctx, "MATCH (p:Person) RETURN p", &Map::new()).unwrap();
+    assert_eq!(result.rows[0]["p"]["name"], "Ada");
+    let err = run_cypher(&ctx, "MATCH (o:Organization) RETURN o.name", &Map::new()).unwrap_err();
+    assert_eq!(err.code, "coverage_miss");
+    let issues = loom_backend::domain::validate_coverage(&ont, &stores, &mappings);
+    assert!(issues.iter().any(|i| i.path == "entities.Organization"));
 }

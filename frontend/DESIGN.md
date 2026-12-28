@@ -69,8 +69,8 @@ frontend/
 | `/` | 테넌트 목록·생성 | 검색, 생성, 삭제 확인 |
 | `/t/:tenantId` | 테넌트 홈 | 버전, 스토어 수, 이름 변경, `/validate` 실행, 테넌트 삭제 |
 | `/t/:tenantId/ontology` | 온톨로지 편집 | 그래프가 메인. 노드·관계 선택 시 상세 Dialog, YAML import/export, 초안 검증, 저장. 목록은 이름 목록이고 클릭 시 같은 Dialog |
-| `/t/:tenantId/stores` | 스토어 목록 | kind·`dsn_env` 등록, 핀 배지, 삭제 |
-| `/t/:tenantId/stores/:storeId` | 스토어 | introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
+| `/t/:tenantId/stores` | 스토어 목록 | kind·`connection`·`namespace` 등록, 핀 배지, 삭제 |
+| `/t/:tenantId/stores/:storeId` | 스토어 | 접속 정보·수정, introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
 | `/t/:tenantId/stores/:storeId/mapping` | 매핑 | 엔티티 `store_label`+`property_map`, 관계 `store_type`+`property_map` |
 
 레이아웃: 왼쪽 사이드바, 오른쪽 본문. 사이드바 너비는 `12rem`이다. 사이드바는 전역 `테넌트 목록`과, 테넌트 안에서는 표시 이름 그룹 아래 `홈` `온톨로지` `스토어`만 둔다. 테넌트 이름은 사이드바 링크로 두지 않고, 전환은 목록으로 돌아간다. Breadcrumb는 테넌트 표시 이름을 쓴다. shadcn `Sidebar` + `Table` + `Dialog`.
@@ -106,8 +106,11 @@ frontend/
 - 스냅샷에 없는 스토어 이름은 warning 배지로 보여 주고 저장은 허용한다
 - 저장 성공 후 스토어 핀이 테넌트 버전과 같아졌는지 스토어 Query로 다시 읽는다
 - `초안 검증`은 `{ mappings }`를 보낸다. 백엔드가 기존 매핑을 통째로 바꾸므로 SPA가 다른 스토어 매핑을 합쳐 보낸다. 매핑 문서 이슈와 핀/coverage 안내는 나눠 보여 준다
+- 벡터 스토어(`pgvector`·`qdrant`)의 매핑 화면은 엔티티만 보여 준다
 
-스토어 등록은 kind `neo4j`·`memgraph`·`puppygraph`·`hydradb`와 `dsn_env`(`LOOM_STORE_…`)를 받는다. 테스트·로컬은 `memory`도 고를 수 있고, 그때 `dsn_env`는 보내지 않는다. 기본 kind는 `neo4j`다.
+스토어 등록은 그래프 kind `neo4j`·`memgraph`·`puppygraph`·`hydradb`, 벡터 검색 kind `pgvector`·`qdrant`와 `connection`·`namespace`를 받는다. kind 목록은 `그래프`와 `벡터 검색`으로 묶는다. 테스트·로컬은 `memory`도 고를 수 있고, 그때 접속 정보는 보내지 않는다. 기본 kind는 `neo4j`다.
+
+접속 입력란은 kind에 맞춘다. 필드는 [ARCHITECTURE.md](../ARCHITECTURE.md) §4.3을 따른다. `secret`은 비밀번호 입력란이고, `namespace` 라벨은 `데이터베이스`·`그래프`·`스키마`·`컬렉션`이다. 스토어 상세는 주소·사용자명·비밀 설정 여부·`namespace`를 보여 주고 `접속 수정` Dialog로 고친다. 수정에서 비밀을 비우면 기존 값을 유지한다. 선택 비밀은 지울 수 있다. 주소나 사용자명을 바꾸면 비밀을 다시 입력받는다. 대상이 바뀌고 매핑이 있으면 저장 후 매핑을 확인하라고 알린다.
 
 ingest-spec 화면은 읽기 전용이다. 409는 매핑 조회·핀·required `property_map`으로 원인을 나눠 보여 준다. 핀 불일치는 `ontology_version_mismatch`이고, 매핑 없음과 required 미매핑은 `conflict`다.
 

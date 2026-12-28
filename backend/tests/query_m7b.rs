@@ -118,7 +118,8 @@ async fn add_store(db: &SqliteStore, id: &str) {
         tenant_id: "demo".into(),
         kind: "memory".into(),
         ontology_version: "0.2.0".into(),
-        dsn_env: None,
+        connection: None,
+        namespace: None,
         revision: 1,
     })
     .await

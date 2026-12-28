@@ -19,10 +19,6 @@ fn id_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^[a-z][a-z0-9_]*$").unwrap())
 }
-fn dsn_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^LOOM_STORE_[A-Z0-9_]+$").unwrap())
-}
 
 const TYPES: &[&str] = &["string", "int", "float", "bool", "date", "datetime"];
 
@@ -42,10 +38,14 @@ fn validate_id(id: &str, path: &str, message: &str) -> Vec<Issue> {
     }
 }
 
-const STORE_KINDS: &[&str] = &["memory", "neo4j", "memgraph", "puppygraph", "hydradb"];
+const STORE_KINDS: &[&str] = &["memory", "neo4j", "memgraph", "puppygraph", "hydradb", "pgvector", "qdrant"];
+
+pub fn is_vector_store_kind(kind: &str) -> bool {
+    matches!(kind, "pgvector" | "qdrant")
+}
 
 pub fn is_live_store_kind(kind: &str) -> bool {
-    matches!(kind, "neo4j" | "memgraph" | "puppygraph" | "hydradb")
+    matches!(kind, "neo4j" | "memgraph" | "puppygraph" | "hydradb") || is_vector_store_kind(kind)
 }
 
 pub fn validate_store_kind(kind: &str) -> Vec<Issue> {
@@ -55,27 +55,68 @@ pub fn validate_store_kind(kind: &str) -> Vec<Issue> {
         vec![Issue::error(
             "invalid_name",
             "kind",
-            "unsupported store kind; expected neo4j, memgraph, puppygraph, hydradb, or memory",
+            "unsupported store kind; expected neo4j, memgraph, puppygraph, hydradb, pgvector, qdrant, or memory",
         )]
     }
 }
 
-pub fn validate_dsn_env(kind: &str, dsn_env: Option<&str>) -> Vec<Issue> {
-    match (kind, dsn_env) {
-        ("memory", None) | ("memory", Some("")) => vec![],
-        ("memory", Some(_)) => vec![],
-        (_, Some(name)) if dsn_re().is_match(name) => vec![],
-        (_, Some(_)) => vec![Issue::error(
-            "invalid_dsn_env",
-            "dsn_env",
-            "dsn_env must match ^LOOM_STORE_[A-Z0-9_]+$",
-        )],
-        (_, None) => vec![Issue::error(
-            "invalid_dsn_env",
-            "dsn_env",
-            "dsn_env is required for live stores",
-        )],
+fn connection_url_ok(kind: &str, raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw) else { return false };
+    let schemes: &[&str] = match kind {
+        "pgvector" => &["postgres", "postgresql"],
+        "qdrant" => &["http", "https"],
+        _ => &["neo4j", "neo4j+s", "neo4j+ssc", "bolt", "bolt+s", "bolt+ssc"],
+    };
+    let credential_query = url.query_pairs().any(|(k, _)| {
+        matches!(k.to_ascii_lowercase().as_str(), "user" | "username" | "password" | "token" | "api_key" | "api-key")
+    });
+    schemes.contains(&url.scheme())
+        && url.host_str().is_some_and(|h| !h.is_empty())
+        && url.username().is_empty()
+        && url.password().is_none()
+        && !credential_query
+}
+
+/// `has_secret` is whether a secret will be stored after this request.
+pub fn validate_connection(kind: &str, conn: Option<&ConnectionInput>, has_secret: bool) -> Vec<Issue> {
+    let issue = |path: &str, msg: &str| Issue::error("invalid_connection", path, msg);
+    let conn = match (kind, conn) {
+        ("memory", None) => return vec![],
+        ("memory", Some(_)) => return vec![issue("connection", "connection is not used by memory stores")],
+        (k, _) if !is_live_store_kind(k) => return vec![],
+        (_, None) => return vec![issue("connection", "connection is required for live stores")],
+        (_, Some(conn)) => conn,
+    };
+    let mut issues = Vec::new();
+    if !connection_url_ok(kind, &conn.url) {
+        issues.push(issue("connection.url", "url must use a supported scheme and contain no credentials"));
     }
+    let has_user = conn.user.as_deref().is_some_and(|u| !u.is_empty());
+    match kind {
+        "neo4j" | "puppygraph" | "pgvector" if !has_user => issues.push(issue("connection.user", "user is required")),
+        "hydradb" | "qdrant" if has_user => issues.push(issue("connection.user", "user is not used by this store kind")),
+        _ => {}
+    }
+    if matches!(kind, "neo4j" | "puppygraph" | "hydradb") && !has_secret {
+        issues.push(issue("connection.secret", "secret is required"));
+    }
+    issues
+}
+
+fn namespace_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$").unwrap())
+}
+
+pub fn validate_namespace(kind: &str, namespace: Option<&str>) -> Vec<Issue> {
+    let message = match (kind, namespace.filter(|s| !s.is_empty())) {
+        ("qdrant", None) => "namespace is required for qdrant",
+        (_, None) => return vec![],
+        ("memory", Some(_)) => "namespace is not used by memory stores",
+        (_, Some(name)) if namespace_re().is_match(name) => return vec![],
+        (_, Some(_)) => "namespace must match ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$",
+    };
+    vec![Issue::error("invalid_namespace", "namespace", message)]
 }
 
 pub fn ontology_body_changed(current: &Ontology, next: &Ontology) -> bool {
@@ -349,7 +390,10 @@ pub fn validate_coverage(
         .iter()
         .filter(|(sid, m)| {
             stores.iter().any(|s| {
-                s.id == *sid && s.ontology_version == ontology.ontology_version && m.ontology_version == s.ontology_version
+                s.id == *sid
+                    && !is_vector_store_kind(&s.kind)
+                    && s.ontology_version == ontology.ontology_version
+                    && m.ontology_version == s.ontology_version
             })
         })
         .map(|(_, m)| m)

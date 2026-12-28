@@ -73,6 +73,7 @@ pub fn build_ingest_spec(
     Ok(IngestSpec {
         tenant_id: tenant_id.into(),
         store_id: store.id.clone(),
+        namespace: store.namespace.clone(),
         ontology_version: ontology.ontology_version.clone(),
         entities,
         relationships,

@@ -271,6 +271,9 @@ fn reject_unconnected_live(usable: &[&Store]) -> Result<(), QueryError> {
 fn select_stores<'a>(ctx: &'a QueryContext<'_>, types: &BTreeSet<String>) -> Result<Vec<&'a Store>, QueryError> {
     let mut usable = Vec::new();
     for store in ctx.stores {
+        if crate::domain::is_vector_store_kind(&store.kind) {
+            continue;
+        }
         let mapping = ctx.mappings.iter().find(|(id, _)| id == &store.id);
         let Some((_, mapping)) = mapping else {
             continue;
@@ -1119,7 +1122,7 @@ fn project(
 fn mapped_props(ctx: &QueryContext<'_>, ty: &str) -> BTreeSet<String> {
     let mut set = BTreeSet::new();
     for store in ctx.stores {
-        if store.ontology_version != ctx.ontology.ontology_version {
+        if store.ontology_version != ctx.ontology.ontology_version || crate::domain::is_vector_store_kind(&store.kind) {
             continue;
         }
         if let Some((_, m)) = ctx.mappings.iter().find(|(id, _)| id == &store.id) {

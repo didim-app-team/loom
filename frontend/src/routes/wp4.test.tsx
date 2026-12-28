@@ -42,6 +42,15 @@ describe("MappingPage", () => {
     expect(screen.getByRole("button", { name: "Person 미매핑" })).toBeInTheDocument()
   })
 
+  it("lists only entities for a vector search store", async () => {
+    seedTenant({ ontology: personOntology() })
+    seedStore("acme", { id: "vec" }).kind = "pgvector"
+    renderApp("/t/acme/stores/vec/mapping")
+    expect(await screen.findByRole("button", { name: "Person 미매핑" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "관계" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "WORKS_AT 미매핑" })).not.toBeInTheDocument()
+  })
+
   it("maps relationship properties and keeps snapshot warnings after save", async () => {
     const user = userEvent.setup()
     seedMapped()

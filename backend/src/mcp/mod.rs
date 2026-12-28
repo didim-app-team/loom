@@ -119,7 +119,10 @@ impl LoomMcp {
                 if self.state.store.get_tenant(tid).await.map_err(internal)?.is_none() {
                     return Err(not_found(uri));
                 }
-                let stores = self.state.store.list_stores(tid).await.map_err(internal)?;
+                let mut stores = self.state.store.list_stores(tid).await.map_err(internal)?;
+                for store in &mut stores {
+                    store.connection = None;
+                }
                 Ok((
                     serde_json::to_string(&json!({ "items": stores })).unwrap(),
                     "application/json",
@@ -431,6 +434,7 @@ fn hosted(
 ) -> bool {
     stores.iter().any(|s| {
         s.ontology_version == ontology.ontology_version
+            && !crate::domain::is_vector_store_kind(&s.kind)
             && mappings.iter().any(|(id, m)| id == &s.id && m.hosts_type(ty))
     })
 }

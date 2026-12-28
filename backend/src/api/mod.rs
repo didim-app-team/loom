@@ -1,14 +1,14 @@
 use crate::domain::{
-    build_ingest_spec, has_errors, is_live_store_kind, ontology_body_changed, validate_coverage,
-    validate_dsn_env, validate_mapping, validate_ontology, validate_store_id, validate_store_kind,
+    build_ingest_spec, has_errors, is_live_store_kind, ontology_body_changed, validate_connection, validate_coverage,
+    validate_mapping, validate_namespace, validate_ontology, validate_store_id, validate_store_kind,
     validate_tenant_id,
-    Mapping, MappingDoc, Ontology, OntologyDoc, Store, Tenant,
+    ConnectionInput, Issue, Mapping, MappingDoc, Ontology, OntologyDoc, Store, StoreConnection, Tenant,
 };
 use crate::error::{AppError, AppResult};
 use crate::events::EventBus;
 use crate::graph::{GraphAdapter, MemoryAdapter, MemoryHub};
 use crate::mcp::LoomMcp;
-use crate::persist::{MappingRepo, OntologyRepo, PutOutcome, SqliteStore, StoreRepo, TenantRepo};
+use crate::persist::{MappingRepo, OntologyRepo, PutOutcome, SecretUpdate, SqliteStore, StoreRepo, TenantRepo};
 use rmcp::transport::streamable_http_server::{
     session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
 };
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::CorsLayer;
@@ -63,6 +63,10 @@ pub fn router_with(state: AppState) -> Router {
         .route(
             "/api/tenants/{tid}/stores/{sid}",
             get(get_store).put(repin_store).delete(delete_store),
+        )
+        .route(
+            "/api/tenants/{tid}/stores/{sid}/connection",
+            put(update_store_connection),
         )
         .route(
             "/api/tenants/{tid}/stores/{sid}/introspect",
@@ -360,7 +364,33 @@ async fn validate_tenant(
 struct CreateStore {
     id: String,
     kind: String,
-    dsn_env: Option<String>,
+    connection: Option<ConnectionInput>,
+    namespace: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UpdateConnection {
+    connection: Option<ConnectionInput>,
+    namespace: Option<String>,
+}
+
+fn non_empty(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|s| !s.is_empty())
+}
+
+fn require_secret_key(state: &AppState, secret: Option<&str>) -> AppResult<()> {
+    if secret.is_some() && !state.store.has_secret_key() {
+        return Err(AppError::conflict("conflict", "LOOM_SECRET_KEY is not configured on the server"));
+    }
+    Ok(())
+}
+
+fn public_connection(input: &ConnectionInput, secret_set: bool) -> StoreConnection {
+    StoreConnection {
+        url: input.url.clone(),
+        user: non_empty(&input.user).map(str::to_owned),
+        secret_set,
+    }
 }
 
 #[derive(Deserialize)]
@@ -399,22 +429,26 @@ async fn create_store(
     let tenant = require_tenant(&state, &tid).await?;
     let mut issues = validate_store_id(&body.id);
     issues.extend(validate_store_kind(&body.kind));
-    issues.extend(validate_dsn_env(&body.kind, body.dsn_env.as_deref()));
+    let secret = body.connection.as_ref().and_then(|c| non_empty(&c.secret));
+    issues.extend(validate_connection(&body.kind, body.connection.as_ref(), secret.is_some()));
+    issues.extend(validate_namespace(&body.kind, body.namespace.as_deref()));
     if has_errors(&issues) {
         return Err(AppError::validation(issues));
     }
     if state.store.get_store(&tid, &body.id).await?.is_some() {
         return Err(AppError::conflict("conflict", "store already exists"));
     }
+    require_secret_key(&state, secret)?;
     let store = Store {
         id: body.id,
         tenant_id: tid,
         kind: body.kind,
         ontology_version: tenant.ontology_version,
-        dsn_env: body.dsn_env.filter(|s| !s.is_empty()),
+        connection: body.connection.as_ref().map(|c| public_connection(c, secret.is_some())),
+        namespace: body.namespace.filter(|s| !s.is_empty()),
         revision: 1,
     };
-    state.store.insert_store(&store).await?;
+    state.store.insert_store_with_secret(&store, secret).await?;
     state.events.list_changed();
     Ok((StatusCode::CREATED, Json(store)))
 }
@@ -458,6 +492,70 @@ async fn repin_store(
         .update_store_pin(&tid, &sid, &body.ontology_version)
         .await?
         .ok_or_else(|| AppError::not_found("store not found"))?;
+    Ok(Json(store))
+}
+
+async fn update_store_connection(
+    State(state): State<AppState>,
+    Path((tid, sid)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(body): Json<UpdateConnection>,
+) -> AppResult<Json<Store>> {
+    let mut store = state
+        .store
+        .get_store(&tid, &sid)
+        .await?
+        .ok_or_else(|| AppError::not_found("store not found"))?;
+    let expected = parse_if_match(&headers)?;
+    if store.revision != expected {
+        return Err(AppError::precondition("revision mismatch"));
+    }
+    let Some(input) = body.connection.as_ref().filter(|_| is_live_store_kind(&store.kind)) else {
+        return Err(AppError::validation(vec![Issue::error(
+            "invalid_connection",
+            "connection",
+            "connection is required and only live stores have one",
+        )]));
+    };
+    let current = store.connection.clone();
+    let had_secret = current.as_ref().is_some_and(|c| c.secret_set);
+    let secret = match input.secret.as_deref() {
+        None => SecretUpdate::Keep,
+        Some("") => SecretUpdate::Clear,
+        Some(s) => SecretUpdate::Set(s),
+    };
+    let has_secret = match secret {
+        SecretUpdate::Keep => had_secret,
+        SecretUpdate::Set(_) => true,
+        SecretUpdate::Clear => false,
+    };
+    let next = public_connection(input, has_secret);
+    let namespace = body.namespace.filter(|s| !s.is_empty());
+    let endpoint_changed = current.as_ref().is_none_or(|c| c.url != next.url || c.user != next.user);
+    let mut issues = validate_connection(&store.kind, Some(input), has_secret);
+    if endpoint_changed && had_secret && matches!(secret, SecretUpdate::Keep) {
+        issues.push(Issue::error(
+            "invalid_connection",
+            "connection.secret",
+            "secret must be re-entered when url or user changes",
+        ));
+    }
+    issues.extend(validate_namespace(&store.kind, namespace.as_deref()));
+    if has_errors(&issues) {
+        return Err(AppError::validation(issues));
+    }
+    require_secret_key(&state, non_empty(&input.secret))?;
+    let drop_snapshot = endpoint_changed || store.namespace != namespace;
+    let had_snapshot = drop_snapshot && state.store.get_snapshot(&tid, &sid).await?.is_some();
+    store.connection = Some(next);
+    store.namespace = namespace;
+    match state.store.update_store_connection(&store, secret, expected, drop_snapshot).await? {
+        PutOutcome::Updated(rev) => store.revision = rev,
+        _ => return Err(AppError::precondition("revision mismatch")),
+    }
+    if had_snapshot {
+        state.events.list_changed();
+    }
     Ok(Json(store))
 }
 

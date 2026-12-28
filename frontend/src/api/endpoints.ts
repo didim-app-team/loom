@@ -1,10 +1,12 @@
 import { api, apiText, withIfMatch } from "@/api/client"
 import type {
+  CreateStoreBody,
   IngestSpec,
   MappingDoc,
   MappingSaveResponse,
   OntologyDoc,
   Store,
+  StoreConnectionBody,
   StoreSchema,
   Tenant,
   ValidateResponse,
@@ -49,7 +51,7 @@ export const endpoints = {
       body: body ? JSON.stringify(body) : undefined,
     }),
   listStores: (tid: string) => api<{ items: Store[] }>(`/api/tenants/${tid}/stores`),
-  createStore: (tid: string, body: { id: string; kind: string; dsn_env?: string }) =>
+  createStore: (tid: string, body: CreateStoreBody) =>
     api<Store>(`/api/tenants/${tid}/stores`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -61,6 +63,12 @@ export const endpoints = {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ontology_version }),
+    }),
+  updateStoreConnection: (tid: string, sid: string, body: StoreConnectionBody, revision: number) =>
+    api<Store>(`/api/tenants/${tid}/stores/${sid}/connection`, {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...withIfMatch(revision) },
+      body: JSON.stringify(body),
     }),
   deleteStore: (tid: string, sid: string) => api(`/api/tenants/${tid}/stores/${sid}`, { method: "DELETE" }),
   introspect: (tid: string, sid: string) =>

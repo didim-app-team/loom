@@ -10,7 +10,10 @@ async fn main() -> anyhow::Result<()> {
         )
         .init();
     let url = std::env::var("LOOM_METADATA_URL").unwrap_or_else(|_| "sqlite:loom.db".into());
-    let store = SqliteStore::connect(&url).await?;
+    let mut store = SqliteStore::connect(&url).await?;
+    if let Ok(key) = std::env::var("LOOM_SECRET_KEY") {
+        store = store.with_secret_key(&key)?;
+    }
     let app = api::router(store);
     let addr = std::env::var("LOOM_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&addr).await?;

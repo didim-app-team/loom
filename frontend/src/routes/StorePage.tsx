@@ -10,6 +10,9 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { PageHeader } from "@/components/common/PageHeader"
 import { IngestSpecViewer, type IngestBlock } from "@/components/store/IngestSpecViewer"
 import { SchemaExplorer } from "@/components/store/SchemaExplorer"
+import { EditConnectionDialog } from "@/components/store/EditConnectionDialog"
+import type { StoreConnectionBody } from "@/api/types"
+import { storeConnection } from "@/lib/storeKinds"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 
@@ -39,6 +42,25 @@ export function StorePage() {
   const ingest = useIngestSpec(tenantId, storeId)
   const [dropMapping, setDropMapping] = useState(false)
   const [dropStore, setDropStore] = useState(false)
+  const [editConnection, setEditConnection] = useState(false)
+  const [checkMapping, setCheckMapping] = useState(false)
+
+  const updateConnection = useMutation({
+    mutationFn: (body: StoreConnectionBody) => endpoints.updateStoreConnection(tenantId, storeId, body, store.data!.revision),
+    onSuccess: (next) => {
+      const prev = store.data
+      const moved =
+        prev?.connection?.url !== next.connection?.url ||
+        prev?.connection?.user !== next.connection?.user ||
+        prev?.namespace !== next.namespace
+      setCheckMapping(moved && Boolean(mapping.data))
+      setEditConnection(false)
+      qc.setQueryData(queryKeys.store(tenantId, storeId), next)
+      void qc.invalidateQueries({ queryKey: queryKeys.stores(tenantId) })
+      void qc.invalidateQueries({ queryKey: queryKeys.schema(tenantId, storeId) })
+      void qc.invalidateQueries({ queryKey: queryKeys.ingestSpec(tenantId, storeId) })
+    },
+  })
 
   const introspect = useMutation({
     mutationFn: () => endpoints.introspect(tenantId, storeId),
@@ -69,6 +91,7 @@ export function StorePage() {
     },
   })
 
+  const spec = store.data ? storeConnection(store.data.kind) : undefined
   const schemaMissing = schema.error instanceof ApiError && schema.error.status === 404
   const mappingMissing = mapping.error instanceof ApiError && mapping.error.status === 404
   const pinMismatch = Boolean(tenant.data && store.data && store.data.ontology_version !== tenant.data.ontology_version)
@@ -90,7 +113,7 @@ export function StorePage() {
         <div className="space-y-6">
           <PageHeader
             title={store.data.id}
-            description={`${store.data.kind}${store.data.dsn_env ? ` · ${store.data.dsn_env}` : ""} · 핀 ${store.data.ontology_version}`}
+            description={`${store.data.kind} · 핀 ${store.data.ontology_version}`}
             actions={
               <>
                 <Button type="button" onClick={() => introspect.mutate()} disabled={introspect.isPending}>
@@ -121,6 +144,57 @@ export function StorePage() {
           ) : null}
           {introspect.isPending ? <p>introspect 실행 중…</p> : null}
           {introspect.error instanceof ApiError ? <p className="text-sm text-destructive">{introspect.error.message}</p> : null}
+          {spec ? (
+            <section aria-label="접속 정보" className="space-y-2 rounded-lg border p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-medium">접속 정보</h2>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    updateConnection.reset()
+                    setEditConnection(true)
+                  }}
+                >
+                  접속 수정
+                </Button>
+              </div>
+              {store.data.connection ? (
+                <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1">
+                  <dt className="text-muted-foreground">접속 주소</dt>
+                  <dd className="break-all">{store.data.connection.url}</dd>
+                  {spec.user ? (
+                    <>
+                      <dt className="text-muted-foreground">{spec.user.label}</dt>
+                      <dd className="break-all">{store.data.connection.user ?? "없음"}</dd>
+                    </>
+                  ) : null}
+                  <dt className="text-muted-foreground">{spec.secret.label}</dt>
+                  <dd>{store.data.connection.secret_set ? "설정됨" : "없음"}</dd>
+                  <dt className="text-muted-foreground">{spec.namespace.label}</dt>
+                  <dd className="break-all">{store.data.namespace ?? "DB 기본값"}</dd>
+                </dl>
+              ) : (
+                <p className="text-muted-foreground">접속 정보가 없습니다.</p>
+              )}
+              {checkMapping ? <p className="text-muted-foreground">접속 대상이 바뀌었습니다. 매핑을 확인하세요.</p> : null}
+            </section>
+          ) : null}
+          {spec && editConnection ? (
+            <EditConnectionDialog
+              store={store.data}
+              spec={spec}
+              pending={updateConnection.isPending}
+              error={
+                updateConnection.error instanceof ApiError
+                  ? (updateConnection.error.body.issues?.[0]?.message ?? updateConnection.error.message)
+                  : null
+              }
+              onClose={() => setEditConnection(false)}
+              onSave={(body) => updateConnection.mutate(body)}
+            />
+          ) : null}
           <SchemaExplorer schema={schema.data} missing={schemaMissing} />
           <IngestSpecViewer tenantId={tenantId} storeId={storeId} block={block} />
           <ConfirmDialog

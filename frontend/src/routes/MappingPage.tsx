@@ -11,6 +11,7 @@ import { ApiError, type Issue } from "@/api/client"
 import type { MappingDoc } from "@/api/types"
 import { alignMapping, mergeDraftMappings, remapMappingIssues, snapshotWarnings, stripUnmapped } from "@/lib/mappingDraft"
 import { sanitizePropertyMap } from "@/lib/propertyMap"
+import { isVectorStoreKind } from "@/lib/storeKinds"
 import { mappingDraftSchema, missingIdKeys, type Mapping, type MappingDraft } from "@/schemas/mapping"
 import { useWorkspace } from "@/stores/workspace"
 import { AsyncState } from "@/components/common/AsyncState"
@@ -66,6 +67,7 @@ export function MappingPage() {
           initial={mapping.data ? strip(mapping.data) : emptyMapping(storeId, ontology.data.ontology_version)}
           revision={mapping.data?.revision}
           pin={store.data.ontology_version}
+          vector={isVectorStoreKind(store.data.kind)}
           schema={schema.data}
           storeIds={(stores.data?.items ?? []).map((s) => s.id)}
         />
@@ -81,6 +83,7 @@ function MappingEditor({
   initial,
   revision,
   pin,
+  vector,
   schema,
   storeIds,
 }: {
@@ -90,6 +93,7 @@ function MappingEditor({
   initial: Mapping
   revision?: number
   pin: string
+  vector: boolean
   schema?: { labels: { name: string; properties: { name: string }[] }[]; relationship_types: { name: string; from_labels: string[]; to_labels: string[]; properties: { name: string }[] }[]; store_id: string; captured_at: string }
   storeIds: string[]
 }) {
@@ -113,7 +117,7 @@ function MappingEditor({
   const [selection, setSelection] = useState<{ kind: "entity" | "relationship"; index: number } | null>(
     ontology.entities.length > 0
       ? { kind: "entity", index: 0 }
-      : ontology.relationships.length > 0
+      : !vector && ontology.relationships.length > 0
         ? { kind: "relationship", index: 0 }
         : null,
   )
@@ -128,7 +132,7 @@ function MappingEditor({
     if (!match) return
     const index = Number(match[2])
     if (match[1] === "entities" && ontology.entities[index]) setSelection({ kind: "entity", index })
-    if (match[1] === "relationships" && ontology.relationships[index]) setSelection({ kind: "relationship", index })
+    if (!vector && match[1] === "relationships" && ontology.relationships[index]) setSelection({ kind: "relationship", index })
   }
 
   function sanitize(doc: MappingDraft): Mapping {
@@ -137,7 +141,7 @@ function MappingEditor({
       ...stripped,
       ontology_version: ontology.ontology_version,
       entities: stripped.entities.map((e) => ({ ...e, property_map: sanitizePropertyMap(e.property_map) })),
-      relationships: stripped.relationships.map((r) => ({ ...r, property_map: sanitizePropertyMap(r.property_map) })),
+      relationships: vector ? [] : stripped.relationships.map((r) => ({ ...r, property_map: sanitizePropertyMap(r.property_map) })),
     }
   }
 
@@ -292,6 +296,7 @@ function MappingEditor({
               )
             })}
           </section>
+          {vector ? null : (
           <section className="space-y-1">
             <h2 className="text-sm font-medium">관계</h2>
             {ontology.relationships.length === 0 ? <p className="text-sm text-muted-foreground">관계가 없습니다</p> : null}
@@ -314,6 +319,7 @@ function MappingEditor({
               )
             })}
           </section>
+          )}
         </nav>
         <div>
           {selection?.kind === "entity" && ontology.entities[selection.index] ? (

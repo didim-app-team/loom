@@ -1,14 +1,23 @@
 use super::*;
-use crate::domain::{Mapping, Ontology, Store, StoreSchema, Tenant};
+use super::secret::SecretBox;
+use crate::domain::{Mapping, Ontology, Store, StoreConnection, StoreSchema, Tenant};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
 use std::str::FromStr;
 
 const INIT_SQL: &str = include_str!("../../migrations/sqlite/001_init.sql");
+const STORE_NAMESPACE_SQL: &str = include_str!("../../migrations/sqlite/002_store_namespace.sql");
+const STORE_CONNECTION_SQL: &str = include_str!("../../migrations/sqlite/003_store_connection.sql");
+const STORE_COLUMNS: &str = "tenant_id, id, kind, ontology_version, connection_url, connection_user, connection_secret IS NOT NULL AS secret_set, namespace, revision";
 
 #[derive(Clone)]
 pub struct SqliteStore {
     pool: SqlitePool,
+    secrets: Option<SecretBox>,
+}
+
+fn secret_aad(tenant_id: &str, store_id: &str) -> String {
+    format!("{tenant_id}/{store_id}")
 }
 
 impl SqliteStore {
@@ -35,7 +44,31 @@ impl SqliteStore {
             }
             sqlx::query(stmt).execute(&pool).await?;
         }
-        Ok(Self { pool })
+        for (column, sql) in [("namespace", STORE_NAMESPACE_SQL), ("connection_url", STORE_CONNECTION_SQL)] {
+            let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('stores') WHERE name = ?")
+                .bind(column)
+                .fetch_one(&pool)
+                .await?;
+            if exists == 0 {
+                let mut tx = pool.begin().await?;
+                sqlx::raw_sql(sql).execute(&mut *tx).await?;
+                tx.commit().await?;
+            }
+        }
+        Ok(Self { pool, secrets: None })
+    }
+
+    pub fn with_secret_key(mut self, key: &str) -> anyhow::Result<Self> {
+        self.secrets = Some(SecretBox::from_hex(key)?);
+        Ok(self)
+    }
+
+    pub fn has_secret_key(&self) -> bool {
+        self.secrets.is_some()
+    }
+
+    fn secret_box(&self) -> anyhow::Result<&SecretBox> {
+        self.secrets.as_ref().ok_or_else(|| anyhow::anyhow!("LOOM_SECRET_KEY is not configured"))
     }
 }
 
@@ -54,7 +87,12 @@ fn store_from_row(row: sqlx::sqlite::SqliteRow) -> Store {
         tenant_id: row.get("tenant_id"),
         kind: row.get("kind"),
         ontology_version: row.get("ontology_version"),
-        dsn_env: row.get("dsn_env"),
+        connection: row.get::<Option<String>, _>("connection_url").map(|url| StoreConnection {
+            url,
+            user: row.get("connection_user"),
+            secret_set: row.get("secret_set"),
+        }),
+        namespace: row.get("namespace"),
         revision: row.get("revision"),
     }
 }
@@ -177,9 +215,9 @@ impl OntologyRepo for SqliteStore {
 #[async_trait::async_trait]
 impl StoreRepo for SqliteStore {
     async fn list_stores(&self, tenant_id: &str) -> anyhow::Result<Vec<Store>> {
-        let rows = sqlx::query(
-            "SELECT tenant_id, id, kind, ontology_version, dsn_env, revision FROM stores WHERE tenant_id = ? ORDER BY id",
-        )
+        let rows = sqlx::query(&format!(
+            "SELECT {STORE_COLUMNS} FROM stores WHERE tenant_id = ? ORDER BY id",
+        ))
         .bind(tenant_id)
         .fetch_all(&self.pool)
         .await?;
@@ -187,9 +225,9 @@ impl StoreRepo for SqliteStore {
     }
 
     async fn get_store(&self, tenant_id: &str, store_id: &str) -> anyhow::Result<Option<Store>> {
-        let row = sqlx::query(
-            "SELECT tenant_id, id, kind, ontology_version, dsn_env, revision FROM stores WHERE tenant_id = ? AND id = ?",
-        )
+        let row = sqlx::query(&format!(
+            "SELECT {STORE_COLUMNS} FROM stores WHERE tenant_id = ? AND id = ?",
+        ))
         .bind(tenant_id)
         .bind(store_id)
         .fetch_optional(&self.pool)
@@ -198,18 +236,86 @@ impl StoreRepo for SqliteStore {
     }
 
     async fn insert_store(&self, store: &Store) -> anyhow::Result<()> {
+        self.insert_store_with_secret(store, None).await
+    }
+
+    async fn insert_store_with_secret(&self, store: &Store, secret: Option<&str>) -> anyhow::Result<()> {
+        let sealed = match secret {
+            Some(s) => Some(self.secret_box()?.seal(&secret_aad(&store.tenant_id, &store.id), s)?),
+            None => None,
+        };
+        let conn = store.connection.as_ref();
         sqlx::query(
-            "INSERT INTO stores (tenant_id, id, kind, ontology_version, dsn_env, revision) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO stores (tenant_id, id, kind, ontology_version, connection_url, connection_user, connection_secret, namespace, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&store.tenant_id)
         .bind(&store.id)
         .bind(&store.kind)
         .bind(&store.ontology_version)
-        .bind(&store.dsn_env)
+        .bind(conn.map(|c| &c.url))
+        .bind(conn.and_then(|c| c.user.as_ref()))
+        .bind(sealed)
+        .bind(&store.namespace)
         .bind(store.revision)
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    async fn update_store_connection(
+        &self,
+        store: &Store,
+        secret: SecretUpdate<'_>,
+        expected_revision: i64,
+        drop_snapshot: bool,
+    ) -> anyhow::Result<PutOutcome> {
+        let (replace, sealed) = match secret {
+            SecretUpdate::Keep => (false, None),
+            SecretUpdate::Clear => (true, None),
+            SecretUpdate::Set(s) => (true, Some(self.secret_box()?.seal(&secret_aad(&store.tenant_id, &store.id), s)?)),
+        };
+        let conn = store.connection.as_ref();
+        let mut tx = self.pool.begin().await?;
+        let res = sqlx::query(
+            "UPDATE stores SET connection_url = ?, connection_user = ?, namespace = ?,
+             connection_secret = CASE WHEN ? THEN ? ELSE connection_secret END, revision = revision + 1
+             WHERE tenant_id = ? AND id = ? AND revision = ?",
+        )
+        .bind(conn.map(|c| &c.url))
+        .bind(conn.and_then(|c| c.user.as_ref()))
+        .bind(&store.namespace)
+        .bind(replace)
+        .bind(sealed)
+        .bind(&store.tenant_id)
+        .bind(&store.id)
+        .bind(expected_revision)
+        .execute(&mut *tx)
+        .await?;
+        if res.rows_affected() == 0 {
+            return Ok(PutOutcome::Mismatch);
+        }
+        if drop_snapshot {
+            sqlx::query("DELETE FROM store_schema_snapshots WHERE tenant_id = ? AND store_id = ?")
+                .bind(&store.tenant_id)
+                .bind(&store.id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(PutOutcome::Updated(expected_revision + 1))
+    }
+
+    async fn store_secret(&self, tenant_id: &str, store_id: &str) -> anyhow::Result<Option<String>> {
+        let sealed: Option<Option<Vec<u8>>> =
+            sqlx::query_scalar("SELECT connection_secret FROM stores WHERE tenant_id = ? AND id = ?")
+                .bind(tenant_id)
+                .bind(store_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        match sealed.flatten() {
+            Some(sealed) => Ok(Some(self.secret_box()?.open(&secret_aad(tenant_id, store_id), &sealed)?)),
+            None => Ok(None),
+        }
     }
 
     async fn update_store_pin(

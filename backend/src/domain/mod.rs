@@ -3,8 +3,8 @@ mod validate;
 
 pub use ingest::build_ingest_spec;
 pub use validate::{
-    is_live_store_kind, ontology_body_changed, validate_coverage, validate_dsn_env, validate_mapping,
-    validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id,
+    is_live_store_kind, is_vector_store_kind, ontology_body_changed, validate_connection, validate_coverage, validate_mapping,
+    validate_namespace, validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id,
 };
 
 use serde::{Deserialize, Serialize};
@@ -80,8 +80,25 @@ pub struct Store {
     pub kind: String,
     pub ontology_version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dsn_env: Option<String>,
+    pub connection: Option<StoreConnection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
     pub revision: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StoreConnection {
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    pub secret_set: bool,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct ConnectionInput {
+    pub url: String,
+    pub user: Option<String>,
+    pub secret: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -217,6 +234,8 @@ pub struct MappingDoc {
 pub struct IngestSpec {
     pub tenant_id: String,
     pub store_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub namespace: Option<String>,
     pub ontology_version: String,
     pub entities: Vec<IngestEntity>,
     pub relationships: Vec<IngestRelationship>,

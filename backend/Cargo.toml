@@ -12,10 +12,12 @@ name = "loom_backend"
 path = "src/main.rs"
 
 [dependencies]
+aes-gcm = "0.10"
 anyhow = "1"
 async-trait = "0.1"
 axum = { version = "0.8", features = ["macros"] }
 chrono = { version = "0.4", features = ["serde", "clock"] }
+hex = "0.4"
 regex = "1"
 rmcp = { version = "3.17", features = ["server", "macros", "transport-streamable-http-server"] }
 schemars = "1"
@@ -28,6 +30,7 @@ tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
 
 [dev-dependencies]
 http-body-util = "0.1"
