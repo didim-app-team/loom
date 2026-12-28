@@ -3,6 +3,7 @@
 /backend/*.db-*
 /frontend/node_modules/
 /frontend/dist/
+/tenants/
 .DS_Store
 *.swp
 .env
