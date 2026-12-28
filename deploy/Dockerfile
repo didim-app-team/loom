@@ -11,7 +11,7 @@ COPY backend/Cargo.toml backend/Cargo.lock ./
 RUN mkdir src \
  && echo 'fn main() {}' > src/main.rs \
  && touch src/lib.rs \
- && cargo build --release --locked \
+ && CARGO_BUILD_WARNINGS=allow cargo build --release --locked \
  && rm -rf src
 COPY backend/src ./src
 COPY backend/migrations ./migrations
