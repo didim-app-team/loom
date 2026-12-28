@@ -273,31 +273,7 @@ impl ServerHandler for LoomMcp {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
-        let schema = |props: Value| -> std::sync::Arc<JsonObject> {
-            std::sync::Arc::new(props.as_object().cloned().unwrap_or_default())
-        };
-        Ok(ListToolsResult::with_all_items(vec![
-            Tool::new(
-                "list_entity_types",
-                "List mapped entity types",
-                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"}},"required":["tenant_id"]})),
-            ),
-            Tool::new(
-                "list_relationship_types",
-                "List mapped relationship types",
-                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"}},"required":["tenant_id"]})),
-            ),
-            Tool::new(
-                "search_entities",
-                "Search a mapped entity type by exact filters or by a similarity query",
-                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"},"type":{"type":"string"},"query":{"type":"string"},"filters":{"type":"object"},"limit":{"type":"integer"}},"required":["tenant_id","type"]})),
-            ),
-            Tool::new(
-                "run_cypher",
-                "Run guarded read Cypher",
-                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"},"query":{"type":"string"},"params":{"type":"object"}},"required":["tenant_id","query"]})),
-            ),
-        ]))
+        Ok(ListToolsResult::with_all_items(tools()))
     }
 
     async fn call_tool(
@@ -306,6 +282,11 @@ impl ServerHandler for LoomMcp {
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
         let args = request.arguments.unwrap_or_default();
+        if let Some(tool) = tools().into_iter().find(|t| t.name == request.name) {
+            if let Err(message) = check_args(&tool.input_schema, &args) {
+                return Ok(tool_err("invalid_argument", &message));
+            }
+        }
         let tenant_id = args
             .get("tenant_id")
             .and_then(|v| v.as_str())
@@ -377,7 +358,15 @@ impl LoomMcp {
             .entities
             .iter()
             .filter(|e| hosted(&ontology, &stores, &mappings, &e.name))
-            .map(|e| json!({"name": e.name, "id_keys": e.id_keys, "properties": e.properties}))
+            .map(|e| {
+                let vector_search = stores.iter().any(|s| {
+                    crate::domain::is_vector_store_kind(&s.kind)
+                        && s.ontology_version == ontology.ontology_version
+                        && s.embedding.is_some()
+                        && mappings.iter().any(|(id, m)| id == &s.id && m.hosts_type(&e.name))
+                });
+                json!({"name": e.name, "id_keys": e.id_keys, "properties": e.properties, "vector_search": vector_search})
+            })
             .collect();
         Ok(tool_ok(json!({ "items": items })))
     }
@@ -446,6 +435,70 @@ impl LoomMcp {
             Err(err) => Ok(tool_err(&err.code, &err.message)),
         }
     }
+}
+
+fn tools() -> Vec<Tool> {
+    let schema = |props: Value| -> std::sync::Arc<JsonObject> {
+        std::sync::Arc::new(props.as_object().cloned().unwrap_or_default())
+    };
+    let tenant = json!({"type":"string","description":"Tenant id"});
+    vec![
+        Tool::new(
+            "list_entity_types",
+            "List queryable entity types with their id_keys and properties. vector_search is true when search_entities accepts a query for that type.",
+            schema(json!({"type":"object","properties":{"tenant_id":tenant},"required":["tenant_id"],"additionalProperties":false})),
+        ),
+        Tool::new(
+            "list_relationship_types",
+            "List queryable relationship types with their from and to entity types and properties.",
+            schema(json!({"type":"object","properties":{"tenant_id":tenant},"required":["tenant_id"],"additionalProperties":false})),
+        ),
+        Tool::new(
+            "search_entities",
+            "Search entities of one type. filters match exact property values. query ranks entities by similarity and needs vector_search on that type. Each result row holds the entity under n.",
+            schema(json!({"type":"object","properties":{
+                "tenant_id":tenant,
+                "type":{"type":"string","description":"Entity type name from list_entity_types"},
+                "query":{"type":"string","description":"Natural language text for similarity search"},
+                "filters":{"type":"object","description":"Property name to exact value, combined with AND"},
+                "limit":{"type":"integer","description":"Maximum rows, default 50, max 100"}
+            },"required":["tenant_id","type"],"additionalProperties":false})),
+        ),
+        Tool::new(
+            "run_cypher",
+            "Run read-only Cypher over ontology names. Supported: MATCH, OPTIONAL MATCH, WITH, UNWIND, WHERE, RETURN [DISTINCT] item [AS alias], count(), ORDER BY, SKIP, LIMIT. Conditions: =, <>, <, <=, >, >=, IN, CONTAINS, STARTS WITH, ENDS WITH, IS [NOT] NULL, AND, OR, NOT, parentheses, $params. Every node needs a label on first use and every relationship needs a type, e.g. MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name, o.name. Variable length is at most 3 hops. Default 50 rows, max 100.",
+            schema(json!({"type":"object","properties":{
+                "tenant_id":tenant,
+                "query":{"type":"string","description":"Read-only Cypher query"},
+                "params":{"type":"object","description":"Values for $params used in the query"}
+            },"required":["tenant_id","query"],"additionalProperties":false})),
+        ),
+    ]
+}
+
+/// 모르는 인자와 타입이 다른 인자를 거부한다. 선택 인자의 null은 생략으로 본다.
+fn check_args(schema: &JsonObject, args: &JsonObject) -> Result<(), String> {
+    let props = schema["properties"].as_object().unwrap();
+    let required = schema["required"].as_array().unwrap();
+    for (name, value) in args {
+        let Some(def) = props.get(name) else {
+            return Err(format!("unknown argument {name}"));
+        };
+        if value.is_null() && !required.iter().any(|r| r == name) {
+            continue;
+        }
+        let ty = def["type"].as_str().unwrap();
+        let fits = match ty {
+            "string" => value.is_string(),
+            "object" => value.is_object(),
+            "integer" => value.is_i64(),
+            _ => true,
+        };
+        if !fits {
+            return Err(format!("{name} must be {ty}"));
+        }
+    }
+    Ok(())
 }
 
 fn hosted(

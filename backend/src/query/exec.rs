@@ -43,6 +43,7 @@ pub async fn run_cypher(
     }
     let parsed = parse_query(query).map_err(|e| qerr(e.code, e.message))?;
     guard(ctx.ontology, &parsed)?;
+    check_params(&parsed, params)?;
     let types = query_types(&parsed);
     let requested = requested_props(ctx, &parsed);
     guard_props(ctx.ontology, &requested)?;
@@ -64,9 +65,11 @@ pub async fn run_cypher(
                 if crate::graph::has_live_adapter(&store.kind) {
                     if let [ReturnItem::Count { arg }] = parsed.ret.items.as_slice() {
                         if let Some(n) = live::count_live(ctx, store, pattern, filter.as_ref(), arg, params).await? {
+                            let columns = columns_of(&parsed.ret);
                             let mut row = Map::new();
-                            row.insert("count".into(), json!(n));
-                            return Ok(QueryResult { columns: vec!["count".into()], rows: vec![row] });
+                            row.insert(columns[0].clone(), json!(n));
+                            let rows = if parsed.ret.skip.unwrap_or(0) > 0 { vec![] } else { vec![row] };
+                            return Ok(QueryResult { columns, rows });
                         }
                     } else if !parsed.ret.distinct
                         && parsed.ret.order.is_none()
@@ -112,9 +115,18 @@ fn check_search<'a>(
     let Some(ent) = ctx.ontology.entity(type_name) else {
         return Err(qerr("ontology_guard_rejected", "unknown entity type"));
     };
-    for key in filters.keys() {
-        if !ent.properties.iter().any(|p| p.name == *key) {
+    for (key, value) in filters {
+        let Some(def) = ent.properties.iter().find(|p| p.name == *key) else {
             return Err(qerr("ontology_guard_rejected", "unknown filter property"));
+        };
+        let fits = match def.ty.as_str() {
+            "int" => value.is_i64() || value.is_u64(),
+            "float" => value.is_number(),
+            "bool" => value.is_boolean(),
+            _ => value.is_string(),
+        };
+        if !fits {
+            return Err(qerr("invalid_argument", format!("filter {key} expects {}", def.ty)));
         }
     }
     Ok(ent)
@@ -136,6 +148,48 @@ fn qerr(code: &str, message: impl Into<String>) -> QueryError {
         code: code.into(),
         message: message.into(),
     }
+}
+
+fn check_params(query: &Query, params: &Map<String, Value>) -> Result<(), QueryError> {
+    fn value(v: &ValueExpr, params: &Map<String, Value>) -> Result<(), QueryError> {
+        match v {
+            ValueExpr::Param(name) if !params.contains_key(name) => Err(qerr("invalid_argument", format!("missing param {name}"))),
+            ValueExpr::List(items) => items.iter().try_for_each(|i| value(i, params)),
+            _ => Ok(()),
+        }
+    }
+    fn expr(e: &Expr, params: &Map<String, Value>) -> Result<(), QueryError> {
+        match e {
+            Expr::Or(a, b) | Expr::And(a, b) => {
+                expr(a, params)?;
+                expr(b, params)
+            }
+            Expr::Not(e) => expr(e, params),
+            Expr::Cmp { left, right, .. } => {
+                value(left, params)?;
+                value(right, params)
+            }
+        }
+    }
+    for clause in &query.clauses {
+        let filter = match clause {
+            Clause::Unwind { list, .. } => {
+                value(list, params)?;
+                None
+            }
+            Clause::Match { patterns, filter, .. } => {
+                for (_, v) in patterns.iter().flat_map(|p| &p.nodes).flat_map(|n| &n.props) {
+                    value(v, params)?;
+                }
+                filter.as_ref()
+            }
+            Clause::With { filter, .. } => filter.as_ref(),
+        };
+        if let Some(filter) = filter {
+            expr(filter, params)?;
+        }
+    }
+    Ok(())
 }
 
 fn patterns_of(query: &Query) -> Vec<&Pattern> {
@@ -1068,6 +1122,12 @@ fn cmp(left: &Value, op: CmpOp, right: &Value) -> bool {
         CmpOp::Le => matches!(ord, Some(Ordering::Less | Ordering::Equal)),
         CmpOp::Gt => ord == Some(Ordering::Greater),
         CmpOp::Ge => matches!(ord, Some(Ordering::Greater | Ordering::Equal)),
+        CmpOp::In => right.as_array().is_some_and(|items| items.iter().any(|i| cmp(left, CmpOp::Eq, i))),
+        CmpOp::Contains => matches!((left, right), (Value::String(l), Value::String(r)) if l.contains(r.as_str())),
+        CmpOp::StartsWith => matches!((left, right), (Value::String(l), Value::String(r)) if l.starts_with(r.as_str())),
+        CmpOp::EndsWith => matches!((left, right), (Value::String(l), Value::String(r)) if l.ends_with(r.as_str())),
+        CmpOp::IsNull => left.is_null(),
+        CmpOp::IsNotNull => !left.is_null(),
     }
 }
 
@@ -1159,75 +1219,120 @@ fn merge_bound(left: &mut BoundRow, right: &BoundRow) -> Result<(), QueryError> 
     Ok(())
 }
 
+fn columns_of(ret: &ReturnClause) -> Vec<String> {
+    let counts = ret.items.iter().filter(|i| matches!(i, ReturnItem::Count { .. })).count();
+    ret.items
+        .iter()
+        .zip(&ret.aliases)
+        .map(|(item, alias)| match (alias, item) {
+            (Some(alias), _) => alias.clone(),
+            (None, ReturnItem::Var(v)) => v.clone(),
+            (None, ReturnItem::Prop { var, prop }) => format!("{var}.{prop}"),
+            (None, ReturnItem::Count { .. }) if counts == 1 => "count".into(),
+            (None, ReturnItem::Count { arg }) => match arg {
+                CountArg::Star => "count(*)".into(),
+                CountArg::Var(v) => format!("count({v})"),
+                CountArg::Prop { var, prop } => format!("count({var}.{prop})"),
+            },
+        })
+        .collect()
+}
+
+fn item_value(ctx: &QueryContext<'_>, item: &ReturnItem, bound: &BoundRow) -> Value {
+    match item {
+        ReturnItem::Var(v) => match bound.vars.get(v) {
+            Some(Bound::Node { ty, props, .. }) => {
+                let mapped = mapped_props(ctx, ty);
+                let mut obj = Map::new();
+                for p in mapped {
+                    if let Some(val) = props.get(&p) {
+                        obj.insert(p, val.clone());
+                    }
+                }
+                Value::Object(obj)
+            }
+            Some(Bound::Rel { props, .. }) => Value::Object(props.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
+            Some(Bound::Scalar(v)) => v.clone(),
+            None => Value::Null,
+        },
+        ReturnItem::Prop { var, prop } => prop_value(bound, var, prop),
+        ReturnItem::Count { .. } => Value::Null,
+    }
+}
+
+fn count_of(arg: &CountArg, rows: &[&BoundRow]) -> i64 {
+    match arg {
+        CountArg::Star => rows.len() as i64,
+        CountArg::Var(v) => rows
+            .iter()
+            .filter(|r| r.vars.get(v).is_some_and(|b| !matches!(b, Bound::Scalar(Value::Null))))
+            .count() as i64,
+        CountArg::Prop { var, prop } => rows.iter().filter(|r| !prop_value(r, var, prop).is_null()).count() as i64,
+    }
+}
+
 fn project(
     ctx: &QueryContext<'_>,
     query: &Query,
     rows: Vec<BoundRow>,
     params: &Map<String, Value>,
 ) -> Result<QueryResult, QueryError> {
-    let columns: Vec<String> = query
-        .ret
-        .items
-        .iter()
-        .map(|item| match item {
-            ReturnItem::Var(v) => v.clone(),
-            ReturnItem::Prop { var, prop } => format!("{var}.{prop}"),
-            ReturnItem::Count { .. } => "count".into(),
-        })
-        .collect();
+    let columns = columns_of(&query.ret);
+    let items = &query.ret.items;
     let mut out = Vec::new();
-    if query.ret.items.iter().any(|i| matches!(i, ReturnItem::Count { .. })) {
-        let mut row = Map::new();
-        for (i, item) in query.ret.items.iter().enumerate() {
-            if let ReturnItem::Count { arg } = item {
-                let n = match arg {
-                    CountArg::Star => rows.len() as i64,
-                    CountArg::Var(v) => rows.iter().filter(|r| r.vars.contains_key(v)).count() as i64,
-                    CountArg::Prop { var, prop } => rows
-                        .iter()
-                        .filter(|r| !prop_value(r, var, prop).is_null())
-                        .count() as i64,
-                };
-                row.insert(columns[i].clone(), json!(n));
+    if items.iter().any(|i| matches!(i, ReturnItem::Count { .. })) {
+        let keys: Vec<usize> = (0..items.len()).filter(|&i| !matches!(items[i], ReturnItem::Count { .. })).collect();
+        let mut groups: Vec<(Map<String, Value>, Vec<&BoundRow>)> = Vec::new();
+        if keys.is_empty() {
+            groups.push((Map::new(), rows.iter().collect()));
+        } else {
+            let mut index: HashMap<String, usize> = HashMap::new();
+            for bound in &rows {
+                let row: Map<String, Value> =
+                    keys.iter().map(|&i| (columns[i].clone(), item_value(ctx, &items[i], bound))).collect();
+                let id = serde_json::to_string(&row).unwrap();
+                let at = *index.entry(id).or_insert_with(|| {
+                    groups.push((row, Vec::new()));
+                    groups.len() - 1
+                });
+                groups[at].1.push(bound);
             }
         }
-        return Ok(QueryResult {
-            columns,
-            rows: vec![row],
-        });
-    }
-    for bound in rows {
-        let mut row = Map::new();
-        for (i, item) in query.ret.items.iter().enumerate() {
-            let value = match item {
-                ReturnItem::Var(v) => match bound.vars.get(v) {
-                    Some(Bound::Node { ty, props, .. }) => {
-                        let mapped = mapped_props(ctx, ty);
-                        let mut obj = Map::new();
-                        for p in mapped {
-                            if let Some(val) = props.get(&p) {
-                                obj.insert(p, val.clone());
-                            }
+        for (mut row, members) in groups {
+            for (i, item) in items.iter().enumerate() {
+                if let ReturnItem::Count { arg } = item {
+                    row.insert(columns[i].clone(), json!(count_of(arg, &members)));
+                }
+            }
+            let sort_key = match &query.ret.order {
+                Some((item, _)) => {
+                    let at = match item {
+                        ReturnItem::Var(v) if query.ret.aliases.iter().flatten().any(|a| a == v) => {
+                            query.ret.aliases.iter().position(|a| a.as_ref() == Some(v))
                         }
-                        Value::Object(obj)
-                    }
-                    Some(Bound::Rel { props, .. }) => {
-                        Value::Object(props.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-                    }
-                    Some(Bound::Scalar(v)) => v.clone(),
-                    None => Value::Null,
-                },
-                ReturnItem::Prop { var, prop } => prop_value(&bound, var, prop),
-                ReturnItem::Count { .. } => Value::Null,
+                        _ => items.iter().position(|i| i == item),
+                    };
+                    let at = at.ok_or_else(|| qerr("unsupported_cypher", "ORDER BY with count must use a returned column"))?;
+                    row[&columns[at]].clone()
+                }
+                None => Value::Null,
             };
-            row.insert(columns[i].clone(), value);
+            out.push((sort_key, row));
         }
-        let sort_key = match &query.ret.order {
-            Some((ReturnItem::Prop { var, prop }, _)) => prop_value(&bound, var, prop),
-            Some((ReturnItem::Var(v), _)) => eval_value(&ValueExpr::Var(v.clone()), &bound, params)?,
-            _ => Value::Null,
-        };
-        out.push((sort_key, row));
+    } else {
+        for bound in rows {
+            let mut row = Map::new();
+            for (i, item) in items.iter().enumerate() {
+                row.insert(columns[i].clone(), item_value(ctx, item, &bound));
+            }
+            let sort_key = match &query.ret.order {
+                Some((ReturnItem::Prop { var, prop }, _)) => prop_value(&bound, var, prop),
+                Some((ReturnItem::Var(v), _)) if query.ret.aliases.iter().flatten().any(|a| a == v) => row[v].clone(),
+                Some((ReturnItem::Var(v), _)) => eval_value(&ValueExpr::Var(v.clone()), &bound, params)?,
+                _ => Value::Null,
+            };
+            out.push((sort_key, row));
+        }
     }
     if let Some((_, desc)) = &query.ret.order {
         out.sort_by(|a, b| {

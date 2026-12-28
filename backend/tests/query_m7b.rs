@@ -376,3 +376,38 @@ async fn cross_store_var_length_and_or_are_rejected() {
     .unwrap_err();
     assert_eq!(err.code, "unsupported_cypher");
 }
+
+#[tokio::test]
+async fn convenience_syntax_and_grouped_count() {
+    let (db, graphs, ont) = single_store().await;
+    let params = json!({"ids": ["p2"]}).as_object().unwrap().clone();
+    let cases = [
+        ("MATCH (p:Person) OPTIONAL MATCH (p)-[:WORKS_AT]->(o:Organization) RETURN o.name AS org, count(*) AS n ORDER BY n",
+         json!([{"org": "Acme", "n": 1}, {"org": null, "n": 1}])),
+        ("MATCH (p:Person) RETURN count(p), count(p.name)", json!([{"count(p)": 2, "count(p.name)": 2}])),
+        ("MATCH (p:Person) RETURN p.name AS who ORDER BY who DESC", json!([{"who": "Grace"}, {"who": "Ada"}])),
+        ("MATCH (p:Person) WHERE p.ext_id IN $ids RETURN p.name", json!([{"p.name": "Grace"}])),
+        ("MATCH (p:Person) WHERE p.name CONTAINS 'da' OR (p.name STARTS WITH 'G' AND p.name ENDS WITH 'x') RETURN p.name;",
+         json!([{"p.name": "Ada"}])),
+        ("MATCH (p:Person) OPTIONAL MATCH (p)-[:WORKS_AT]->(o:Organization) WITH p, o WHERE o IS NULL RETURN p.name",
+         json!([{"p.name": "Grace"}])),
+        ("MATCH (p:Person) WHERE p.name IS NOT NULL AND NOT (p.name = 'Ada') RETURN p.name", json!([{"p.name": "Grace"}])),
+        ("MATCH (p:Person {ext_id: 'p1'}) WITH p MATCH (p)-[:KNOWS]->(q:Person) RETURN q.name", json!([{"q.name": "Grace"}])),
+        ("MATCH (p:Person) WHERE p.name = 'create set' RETURN p.name", json!([])),
+    ];
+    for (query, want) in cases {
+        let result = run(&db, &graphs, &ont, query, &params).await.unwrap_or_else(|e| panic!("{query}: {e:?}"));
+        assert_eq!(json!(result.rows), want, "{query}");
+    }
+    for (query, code) in [
+        ("MATCH (p:Person) WHERE p.name = $nope RETURN p.name", "invalid_argument"),
+        ("MATCH (p:Person) WHERE 한미 = 1 RETURN p", "unsupported_cypher"),
+        ("MATCH (p:Person) WHERE p.name = 'abc", "unsupported_cypher"),
+        ("MATCH (p) RETURN p", "unguarded_raw_rejected"),
+        ("MATCH (p:Person) WITH p.name AS n MATCH (p) RETURN p", "unguarded_raw_rejected"),
+        ("MATCH (p:Person) DETACH DELETE p", "write_rejected"),
+    ] {
+        let err = run(&db, &graphs, &ont, query, &params).await.unwrap_err();
+        assert_eq!(err.code, code, "{query}");
+    }
+}

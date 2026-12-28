@@ -334,14 +334,14 @@ capability: `tools`, `resources.listChanged`. `notifications/resources/list_chan
 
 | 이름 | 입력 | 설명 |
 |------|------|------|
-| `list_entity_types` | `tenant_id` | 핀 일치·매핑된 엔티티. `name`, `id_keys`, `properties[{name,type,required}]` |
+| `list_entity_types` | `tenant_id` | 핀 일치·매핑된 엔티티. `name`, `id_keys`, `properties[{name,type,required}]`, `vector_search`(§6.6 `query` 검색 가능 여부) |
 | `list_relationship_types` | `tenant_id` | 핀 일치·매핑된 관계. `name`, `from`, `to`, `properties[{name,type,required}]` |
 | `search_entities` | `tenant_id`, `type`, `query?`, `filters?`, `limit?` | `type` 필수. 식별 키·허용 속성 exact 검색. `query`가 있으면 §6.6 벡터 검색. `filters`는 `{ "<property>": <value> }` AND. 기본 limit 50, 최대 100 |
 | `run_cypher` | `tenant_id`, `query`, `params?` | 레벨 1 읽기 Cypher |
 
-모두 읽기 전용. `tenant_id`가 가리키는 온톨로지 버전으로 가드한다. 클라이언트가 스토어를 고르지 않는다.
+모두 읽기 전용. `tenant_id`가 가리키는 온톨로지 버전으로 가드한다. 클라이언트가 스토어를 고르지 않는다. 모르는 인자나 타입이 다른 인자는 `invalid_argument`다.
 
-`search_entities`에서 `type`이 없으면 거부한다. 필터 속성이 온톨로지에 없으면 `ontology_guard_rejected`. 핀 일치 스토어 어디에도 그 속성이 매핑되어 있지 않으면 `coverage_miss`.
+`search_entities`에서 `type`이 없으면 거부한다. 필터 속성이 온톨로지에 없으면 `ontology_guard_rejected`. 핀 일치 스토어 어디에도 그 속성이 매핑되어 있지 않으면 `coverage_miss`. 필터 값의 타입이 속성 타입과 다르면 `invalid_argument`다.
 
 `run_cypher` 성공 본문: `{ "columns": ["..."], "rows": [ { ... } ] }`. 속성은 도메인 이름. `RETURN n`은 허용하고, 값은 매핑된 도메인 속성 객체다. 매핑되지 않은 스토어 속성은 넣지 않는다.
 
@@ -362,6 +362,8 @@ capability: `tools`, `resources.listChanged`. `notifications/resources/list_chan
 M7a 허용: `MATCH`, `WHERE`, `RETURN`, `DISTINCT`, `count(*)`, `count(x)`, 비교·`AND`/`NOT`, `$param`, `ORDER BY`, `SKIP`, `LIMIT`.
 
 M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에서 끝나는 가변 길이(최대 depth 3).
+
+조회 편의 문법: `RETURN`의 `AS` 별칭, 괄호 조건, `IN`, `CONTAINS`, `STARTS WITH`, `ENDS WITH`, `IS [NOT] NULL`, 끝의 `;`. 이미 라벨을 준 변수는 다시 쓸 때 라벨을 생략할 수 있다. `count`와 다른 항목을 함께 반환하면 그 항목으로 묶어 센다. 질의에 쓴 `$param`이 `params`에 없으면 `invalid_argument`다.
 
 거부: `CREATE`, `MERGE`, `SET`, `DELETE`, `REMOVE`, `CALL`, `UNION`, 파스 실패, 라벨 없는 노드, 타입 없는 관계, 온톨로지 밖 이름. 현재 공개 범위는 M7b다.
 
@@ -391,6 +393,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 | `intermediate_limit_exceeded` | 중간 행 상한 초과 |
 | `reserved_param` | `$__loom_` 로 시작하는 파라미터 |
 | `store_unavailable` | 스토어 DB나 임베딩 API 접속·실행 실패 또는 시간 초과 |
+| `invalid_argument` | 모르는 Tool 인자, 타입이 다른 인자·필터 값, 빠진 `$param` |
 | `vector_search_unavailable` | `query` 검색에 쓸 벡터 스토어·어댑터·`embedding` 설정이 없음 |
 
 MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`message`/`issues`를 담는다.

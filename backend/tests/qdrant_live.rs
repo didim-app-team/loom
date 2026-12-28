@@ -90,12 +90,16 @@ async fn call(app: &axum::Router, method: &str, uri: &str, body: Value, rev: Opt
     (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
 }
 
-async fn search(app: &axum::Router, mut args: Value) -> (bool, Value) {
+async fn search(app: &axum::Router, args: Value) -> (bool, Value) {
+    tool(app, "search_entities", args).await
+}
+
+async fn tool(app: &axum::Router, name: &str, mut args: Value) -> (bool, Value) {
     args["tenant_id"] = json!("demo");
     let body = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {
-            "name": "search_entities", "arguments": args,
+            "name": name, "arguments": args,
             "_meta": {
                 "io.modelcontextprotocol/protocolVersion": "2026-07-28",
                 "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "1.0" },
@@ -113,7 +117,7 @@ async fn search(app: &axum::Router, mut args: Value) -> (bool, Value) {
                 .header("accept", "application/json, text/event-stream")
                 .header("mcp-protocol-version", "2026-07-28")
                 .header("mcp-method", "tools/call")
-                .header("mcp-name", "search_entities")
+                .header("mcp-name", name)
                 .header("host", "127.0.0.1")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -335,4 +339,36 @@ async fn qdrant_introspect_and_search() {
     let (err, body) = search(&app, json!({"type":"Org","query":"y","limit":1})).await;
     assert!(!err, "{body}");
     assert_eq!(names(&body, "title"), ["Gamma"]);
+}
+
+#[tokio::test]
+async fn tool_arguments_and_vector_search_flag() {
+    let (app, _) = setup().await;
+    for args in [
+        json!({"type":"Person","filter":{"team":"a"}}),
+        json!({"type":"Person","limit":"1"}),
+        json!({"type":"Person","filters":"team"}),
+        json!({"type":"Person","query":1}),
+        json!({"type":"Person","filters":{"team":1}}),
+        json!({"type":"Org","filters":{"no":"1"}}),
+    ] {
+        let (err, body) = search(&app, args.clone()).await;
+        assert!(err, "{args}: {body}");
+        assert_eq!(body["error"], "invalid_argument", "{args}");
+    }
+    let (err, body) = tool(&app, "run_cypher", json!({"query":"MATCH (p:Person) RETURN p","params":"x"})).await;
+    assert!(err);
+    assert_eq!(body["error"], "invalid_argument");
+    let (err, body) = search(&app, json!({"type":"Org","filters":{"no":1},"query":null,"limit":null})).await;
+    assert!(!err, "{body}");
+
+    let emb = json!({"url":"http://localhost:11434/v1","model":"m1"});
+    call(&app, "POST", "/api/tenants/demo/stores", qdrant("vec", "http://localhost:6333", emb), None).await;
+    let mut mapping = vector_mapping("vec");
+    mapping["entities"].as_array_mut().unwrap().truncate(1);
+    let (status, body) = call(&app, "PUT", "/api/tenants/demo/stores/vec/mapping", mapping, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = tool(&app, "list_entity_types", json!({})).await;
+    assert_eq!(body["items"][0]["vector_search"], true);
+    assert_eq!(body["items"][1]["vector_search"], false);
 }

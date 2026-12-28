@@ -252,6 +252,8 @@ VarLen     := '*' Integer? ('..' Integer?)?
 List       := '[' (Value (',' Value)*)? ']'
 ```
 
+조회 편의 문법의 `IN`·`CONTAINS`·`STARTS WITH`·`ENDS WITH`·`IS [NOT] NULL`은 `Cmp` 연산으로 두고 실행기가 평가한다. 라벨을 생략한 변수는 파서가 앞선 라벨로 채우고, `WITH` 뒤에는 넘긴 변수만 이어진다. 쓰기 키워드 검사는 문자열 리터럴을 빼고 한다. `RETURN` 별칭은 결과 컬럼 이름이 되고 `ORDER BY`에서 쓸 수 있다. `count`가 여럿이면 컬럼 이름은 `count(p)`처럼 인자를 붙인다.
+
 가변 길이 `*` 또는 상한 생략은 최대 3으로 본다. 상한이 3을 넘으면 `unsupported_cypher`. `OPTIONAL MATCH`의 `WHERE`는 그 패턴의 일부다. `UNWIND` 입력이 null이거나 빈 목록이면 그 행을 버린다.
 
 실행:
@@ -275,7 +277,7 @@ List       := '[' (Value (',' Value)*)? ']'
 
 `query`가 있으면 그래프 쪽 가드와 coverage를 먼저 확인하고 벡터 후보를 고른다. 후보 수는 `limit`이고 `filters`가 있으면 `limit`의 10배(최대 1000)다. 후보 `id_keys`를 입력 행으로 넣어 그래프를 조회한 뒤 유사도 순으로 정렬해 `limit`만큼 돌려준다. 그래프에 없는 후보는 뺀다.
 
-`list_entity_types` / `list_relationship_types`: 핀 일치·매핑된 스토어에 한 번이라도 나온 타입만, 온톨로지 스키마를 반환한다.
+`list_entity_types` / `list_relationship_types`: 핀 일치·매핑된 스토어에 한 번이라도 나온 타입만, 온톨로지 스키마를 반환한다. `vector_search`는 그 타입을 매핑한 핀 일치 벡터 스토어에 `embedding`이 있을 때 `true`다. Tool 설명에는 입력 뜻과 지원 Cypher 문법을 적는다.
 
 중간 행 상한 기본 10_000. 초과 시 `intermediate_limit_exceeded`.
 
@@ -355,4 +357,5 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - neo4j·memgraph·puppygraph·hydradb: fragment rewrite 단위 테스트. `LOOM_TEST_<KIND>_URL`이 있으면 introspect·조회·교차 스토어 join 통합 테스트
 - qdrant: 임베딩 설정·벡터 매핑 검증. `LOOM_TEST_QDRANT_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - pgvector: 매핑 검증. `LOOM_TEST_PGVECTOR_URL`이 있으면 introspect와 `query` 검색 통합 테스트
-- mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함
+- query 편의 문법: 그룹 `count`, 별칭, `IN`·문자열·`IS NULL` 조건, 빠진 `$param`, 잘못된 입력에서 패닉 없음
+- mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함. 잘못된 Tool 인자와 `vector_search` 표시

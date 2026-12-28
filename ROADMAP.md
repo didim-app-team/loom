@@ -139,6 +139,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [x] HydraDB 어댑터 — introspect, `search_entities`, `run_cypher`
 - [x] Qdrant 어댑터와 `search_entities` 벡터 후보 검색 ([ARCHITECTURE.md](ARCHITECTURE.md) §6.6)
 - [x] pgvector 어댑터 — introspect, `search_entities` 벡터 후보 검색
+- [x] DART E2E 점검에서 나온 MCP 질의 오류 수정과 조회 편의 문법
 
 ---
 

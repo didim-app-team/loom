@@ -1,4 +1,5 @@
 use serde_json::Value;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub struct Query {
@@ -74,6 +75,12 @@ pub enum CmpOp {
     Le,
     Gt,
     Ge,
+    In,
+    Contains,
+    StartsWith,
+    EndsWith,
+    IsNull,
+    IsNotNull,
 }
 
 #[derive(Debug, Clone)]
@@ -89,19 +96,20 @@ pub enum ValueExpr {
 pub struct ReturnClause {
     pub distinct: bool,
     pub items: Vec<ReturnItem>,
+    pub aliases: Vec<Option<String>>,
     pub order: Option<(ReturnItem, bool)>,
     pub skip: Option<i64>,
     pub limit: Option<i64>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ReturnItem {
     Var(String),
     Prop { var: String, prop: String },
     Count { arg: CountArg },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CountArg {
     Star,
     Var(String),
@@ -115,7 +123,7 @@ pub struct ParseError {
 }
 
 pub fn parse_query(input: &str) -> Result<Query, ParseError> {
-    let upper = input.to_ascii_uppercase();
+    let upper = strip_strings(input).to_ascii_uppercase();
     for word in ["CREATE", "MERGE", "SET", "DELETE", "REMOVE", "CALL", "UNION"] {
         if has_word(&upper, word) {
             return Err(err("write_rejected", format!("{word} is not allowed")));
@@ -145,9 +153,15 @@ pub fn parse_query(input: &str) -> Result<Query, ParseError> {
     }
     p.expect_kw("RETURN")?;
     let distinct = p.eat_kw("DISTINCT");
-    let mut items = vec![p.return_item()?];
-    while p.eat(",") {
-        items.push(p.return_item()?);
+    let mut items = Vec::new();
+    let mut aliases = Vec::new();
+    loop {
+        let WithItem { item, alias } = p.with_item()?;
+        items.push(item);
+        aliases.push(alias);
+        if !p.eat(",") {
+            break;
+        }
     }
     let order = if p.eat_kw("ORDER") {
         p.expect_kw("BY")?;
@@ -164,6 +178,7 @@ pub fn parse_query(input: &str) -> Result<Query, ParseError> {
     };
     let skip = if p.eat_kw("SKIP") { Some(p.integer()?) } else { None };
     let limit = if p.eat_kw("LIMIT") { Some(p.integer()?) } else { None };
+    p.eat(";");
     p.skip_ws();
     if p.pos < p.src.len() {
         return Err(err("unsupported_cypher", "unexpected trailing input"));
@@ -173,11 +188,29 @@ pub fn parse_query(input: &str) -> Result<Query, ParseError> {
         ret: ReturnClause {
             distinct,
             items,
+            aliases,
             order,
             skip,
             limit,
         },
     })
+}
+
+fn strip_strings(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut quote = None;
+    for c in input.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '\'' || c == '"' => {
+                quote = Some(c);
+                out.push(' ');
+            }
+            None => out.push(c),
+        }
+    }
+    out
 }
 
 fn has_word(upper: &str, word: &str) -> bool {
@@ -196,11 +229,12 @@ fn err(code: &'static str, message: impl Into<String>) -> ParseError {
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
+    labels: HashMap<String, String>,
 }
 
 impl<'a> Parser<'a> {
     fn new(src: &'a str) -> Self {
-        Self { src, pos: 0 }
+        Self { src, pos: 0, labels: HashMap::new() }
     }
 
     fn skip_ws(&mut self) {
@@ -222,7 +256,7 @@ impl<'a> Parser<'a> {
     fn eat_kw(&mut self, kw: &str) -> bool {
         self.skip_ws();
         let rest = &self.src[self.pos..];
-        if rest.len() >= kw.len() && rest[..kw.len()].eq_ignore_ascii_case(kw) {
+        if rest.len() >= kw.len() && rest.as_bytes()[..kw.len()].eq_ignore_ascii_case(kw.as_bytes()) {
             let after = rest[kw.len()..].chars().next();
             if after.map(|c| c.is_ascii_alphanumeric() || c == '_').unwrap_or(false) {
                 return false;
@@ -299,6 +333,13 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
+        self.labels = items
+            .iter()
+            .filter_map(|i| match &i.item {
+                ReturnItem::Var(v) => Some((i.alias.clone().unwrap_or_else(|| v.clone()), self.labels.get(v)?.clone())),
+                _ => None,
+            })
+            .collect();
         Ok(Clause::With { items, filter })
     }
 
@@ -353,10 +394,13 @@ impl<'a> Parser<'a> {
             return Err(err("unsupported_cypher", "expected ("));
         }
         let var = self.ident()?;
-        if !self.eat(":") {
-            return Err(err("unguarded_raw_rejected", "node label required"));
-        }
-        let label = self.ident()?;
+        let label = if self.eat(":") {
+            let label = self.ident()?;
+            self.labels.insert(var.clone(), label.clone());
+            label
+        } else {
+            self.labels.get(&var).cloned().ok_or_else(|| err("unguarded_raw_rejected", "node label required"))?
+        };
         let mut props = Vec::new();
         if self.eat("{") {
             loop {
@@ -467,9 +511,31 @@ impl<'a> Parser<'a> {
     }
 
     fn cmp(&mut self) -> Result<Expr, ParseError> {
+        if self.eat("(") {
+            let inner = self.expr()?;
+            if !self.eat(")") {
+                return Err(err("unsupported_cypher", "expected )"));
+            }
+            return Ok(inner);
+        }
         let left = self.value()?;
         self.skip_ws();
-        let op = if self.eat("<>") {
+        if self.eat_kw("IS") {
+            let op = if self.eat_kw("NOT") { CmpOp::IsNotNull } else { CmpOp::IsNull };
+            self.expect_kw("NULL")?;
+            return Ok(Expr::Cmp { left, op, right: ValueExpr::Literal(Value::Null) });
+        }
+        let op = if self.eat_kw("IN") {
+            CmpOp::In
+        } else if self.eat_kw("CONTAINS") {
+            CmpOp::Contains
+        } else if self.eat_kw("STARTS") {
+            self.expect_kw("WITH")?;
+            CmpOp::StartsWith
+        } else if self.eat_kw("ENDS") {
+            self.expect_kw("WITH")?;
+            CmpOp::EndsWith
+        } else if self.eat("<>") {
             CmpOp::Ne
         } else if self.eat("<=") {
             CmpOp::Le
@@ -516,6 +582,9 @@ impl<'a> Parser<'a> {
             let start = self.pos;
             while self.pos < self.src.len() && self.src.as_bytes()[self.pos] != quote {
                 self.pos += 1;
+            }
+            if self.pos == self.src.len() {
+                return Err(err("unsupported_cypher", "unterminated string"));
             }
             let s = self.src[start..self.pos].to_string();
             self.pos += 1;

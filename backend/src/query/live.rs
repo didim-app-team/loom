@@ -374,7 +374,7 @@ fn push_cmp(
         CmpOp::Le => FragOp::Le,
         CmpOp::Gt => FragOp::Gt,
         CmpOp::Ge => FragOp::Ge,
-        CmpOp::Ne => return None,
+        _ => return None,
     };
     let (var, prop, other, op) = match (left, right) {
         (ValueExpr::Prop { var, prop }, other) => (var, prop, other, op),
