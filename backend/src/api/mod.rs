@@ -654,11 +654,11 @@ async fn introspect_store(
         let unavailable = |e: crate::graph::StoreUnavailable| AppError::store_unavailable(e.to_string());
         let adapter = attach_live(&state, &store).await.map_err(unavailable)?;
         adapter.introspect().await.map_err(unavailable)?
-    } else if store.kind == "qdrant" {
+    } else if crate::domain::is_vector_store_kind(&store.kind) {
         let unavailable = |e: crate::graph::StoreUnavailable| AppError::store_unavailable(e.to_string());
         let mapping = state.store.get_mapping(&tid, &sid).await?;
         let type_field = mapping.as_ref().and_then(|(m, _)| m.vector.as_ref()?.type_field.as_deref());
-        let adapter = qdrant_adapter(&state, &store).await.map_err(unavailable)?;
+        let adapter = vector_adapter(&state, &store).await.map_err(unavailable)?;
         adapter.introspect(type_field).await.map_err(unavailable)?
     } else {
         if is_live_store_kind(&store.kind) {
@@ -683,17 +683,17 @@ async fn introspect_store(
     Ok(Json(schema))
 }
 
-pub async fn qdrant_adapter(
+pub async fn vector_adapter(
     state: &AppState,
     store: &Store,
-) -> Result<crate::graph::QdrantAdapter, crate::graph::StoreUnavailable> {
+) -> Result<crate::graph::VectorAdapter, crate::graph::StoreUnavailable> {
     let unavailable = |e: anyhow::Error| {
         tracing::warn!(store = %store.id, "store secret: {e}");
         crate::graph::StoreUnavailable(store.id.clone())
     };
     let secret = state.store.store_secret(&store.tenant_id, &store.id).await.map_err(unavailable)?;
     let embedding = state.store.embedding_secret(&store.tenant_id, &store.id).await.map_err(unavailable)?;
-    crate::graph::QdrantAdapter::new(store, secret, embedding)
+    crate::graph::VectorAdapter::new(store, secret, embedding)
         .ok_or_else(|| crate::graph::StoreUnavailable(store.id.clone()))
 }
 

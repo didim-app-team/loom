@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(15);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(15);
 const SAMPLE: usize = 100;
 
 fn client() -> &'static reqwest::Client {
@@ -113,19 +113,7 @@ impl QdrantAdapter {
     }
 
     async fn embed(&self, text: &str) -> Result<Value, StoreUnavailable> {
-        let (emb, secret) = self.embedding.as_ref().ok_or_else(|| self.fail("embedding is not configured"))?;
-        let mut req = client()
-            .post(format!("{}/embeddings", emb.url.trim_end_matches('/')))
-            .json(&json!({"model": emb.model, "input": text}));
-        if let Some(secret) = secret {
-            req = req.bearer_auth(secret);
-        }
-        let mut out = self.send(req).await?;
-        let vector = out.pointer_mut("/data/0/embedding").map(Value::take).unwrap_or(Value::Null);
-        if !vector.as_array().is_some_and(|v| !v.is_empty() && v.iter().all(Value::is_number)) {
-            return Err(self.fail("invalid embedding response"));
-        }
-        Ok(vector)
+        embed(self.embedding.as_ref(), text).await.map_err(|e| self.fail(e))
     }
 
     /// 유사도 순으로 후보 포인트의 payload를 돌려준다.
@@ -156,4 +144,26 @@ impl QdrantAdapter {
             })
             .collect())
     }
+}
+
+pub(super) async fn embed(embedding: Option<&(StoreEmbedding, Option<String>)>, text: &str) -> Result<Value, String> {
+    let (emb, secret) = embedding.ok_or("embedding is not configured")?;
+    let mut req = client()
+        .post(format!("{}/embeddings", emb.url.trim_end_matches('/')))
+        .json(&json!({"model": emb.model, "input": text}));
+    if let Some(secret) = secret {
+        req = req.bearer_auth(secret);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
+    let status = res.status();
+    if !status.is_success() {
+        let body = res.text().await.unwrap_or_default();
+        return Err(format!("{status}: {}", body.chars().take(300).collect::<String>()));
+    }
+    let mut out: Value = res.json().await.map_err(|e| e.to_string())?;
+    let vector = out.pointer_mut("/data/0/embedding").map(Value::take).unwrap_or(Value::Null);
+    if !vector.as_array().is_some_and(|v| !v.is_empty() && v.iter().all(Value::is_number)) {
+        return Err("invalid embedding response".into());
+    }
+    Ok(vector)
 }

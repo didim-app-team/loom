@@ -162,7 +162,7 @@ HTTP 문서에는 낙관적 잠금용 `revision`(정수)이 붙는다. YAML impo
 | `ontology_version` | 스토어 핀. 매핑이 있으면 매핑·테넌트 버전과 같아야 조회에 쓰인다 |
 | `connection` | 접속 정보. 라이브 kind는 필수, `memory`는 두지 않음. 응답은 `{ "url", "user"?, "secret_set" }` |
 | `namespace` | 스토어가 쓰는 DB 안의 영역. `^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$`. `qdrant`는 필수, 다른 라이브 kind는 생략하면 DB 기본값, `memory`는 두지 않음 |
-| `embedding` | `qdrant`의 선택 임베딩 설정. 응답은 `{ "url", "model", "secret_set" }` |
+| `embedding` | 벡터 스토어(`pgvector`·`qdrant`)의 선택 임베딩 설정. 응답은 `{ "url", "model", "secret_set" }` |
 | `revision` | 스토어 저장 세대 |
 
 등록 시 `ontology_version`은 현재 테넌트 버전으로 핀한다. 온톨로지 버전을 바꿔도 스토어 핀은 자동으로 따라가지 않는다. 매핑이 있으면 `PUT .../mapping`이 핀을 같이 올린다. 매핑이 없을 때만 `PUT .../stores/{sid}`로 재핀한다.
@@ -237,10 +237,12 @@ introspect 또는 스킬 후보의 스냅샷. 스토어에서 **관측된** 이�
 
 `qdrant` 매핑은 선택 `vector: { "type_field"?, "vector_name"? }`를 둔다. `type_field`가 있으면 그 payload 필드 값이 `store_label`인 포인트만 후보로 보고, 없으면 컬렉션 전체를 쓰며 엔티티는 하나만 매핑한다. `vector_name`은 이름 있는 벡터이고 없으면 기본 벡터다. `property_map` 값은 payload 필드다.
 
+`pgvector` 매핑은 선택 `vector: { "vector_name"? }`를 둔다. `store_label`은 테이블이고 한 테이블에는 엔티티 하나만 매핑한다. `vector_name`은 벡터 컬럼이고, 없으면 테이블에 하나뿐인 `vector`·`halfvec` 컬럼을 쓴다. 거리 방식은 그 컬럼의 인덱스를 따르고 인덱스가 없으면 cosine이다. `property_map` 값은 컬럼이다.
+
 불변 (오류):
 
 - 매핑된 도메인 이름은 온톨로지에 있어야 한다
-- 벡터 스토어 매핑에는 관계를 두지 않고, 같은 엔티티를 다른 벡터 스토어가 이미 매핑했으면 거부한다. `vector`는 `qdrant`에만 둔다
+- 벡터 스토어 매핑에는 관계를 두지 않고, 같은 엔티티를 다른 벡터 스토어가 이미 매핑했으면 거부한다. `vector`는 벡터 스토어에만 두고, `type_field`는 `qdrant`에만 둔다
 - 도메인 `id_keys`의 모든 키는 `property_map`에 있어야 한다
 - `property_map` 키는 도메인 속성, 값은 스토어 속성이다
 - `puppygraph` 엔티티의 스토어 속성 `id()`는 노드 ID 값이다. ID 컬럼이 속성으로 노출되지 않을 때 쓴다
@@ -395,7 +397,7 @@ MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`m
 
 ### 6.6 벡터 검색
 
-- 벡터 스토어는 스토어 kind `pgvector`·`qdrant`로 등록하고 `connection`·`namespace`와 `ontology_version` 핀을 같이 쓴다. 어댑터는 `qdrant`만 있고 `pgvector`의 introspect는 실패한다
+- 벡터 스토어는 스토어 kind `pgvector`·`qdrant`로 등록하고 `connection`·`namespace`와 `ontology_version` 핀을 같이 쓴다. 두 kind 모두 어댑터가 있다
 - 임베딩 설정은 스토어의 `embedding`(§4.3), 매핑 형태는 §4.5를 따른다. 외부 적재기는 `ingest-spec`으로 이 계약을 읽는다
 - `search_entities`의 `query`가 없거나 비어 있으면 기존 exact Cypher 경로를 쓴다
 - `query`가 있으면 그 타입을 매핑한 벡터 스토어에서 후보 `id_keys`를 먼저 고르고, 그 후보와 `filters`로 그래프 스토어를 Cypher 조회한다. 결과는 유사도 순이다
@@ -403,7 +405,7 @@ MCP Tool 실패는 `isError: true`이고, 가능하면 HTTP와 같은 `error`/`m
 
 ## 7. ingest-spec
 
-외부 적재기가 보는 매핑 계약. 온톨로지와 해당 스토어 매핑을 합친 JSON. 스토어에 `namespace`가 있으면 최상위에 넣는다. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 이 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다. `qdrant`는 `id_keys`만 요구하고, 최상위에 `embedding_model`과 매핑의 `vector`를 넣는다. loom은 이 문서로 그래프 DB에 쓰지 않는다.
+외부 적재기가 보는 매핑 계약. 온톨로지와 해당 스토어 매핑을 합친 JSON. 스토어에 `namespace`가 있으면 최상위에 넣는다. HTTP와 MCP Resource가 같은 문서를 준다. 읽기 부분 매핑과 달리, 이 계약은 도메인 `required: true` 속성이 모두 `property_map`에 있어야 한다. 벡터 스토어는 `id_keys`만 요구하고, 최상위에 `embedding_model`과 매핑의 `vector`를 넣는다. loom은 이 문서로 그래프 DB에 쓰지 않는다.
 
 ```json
 {

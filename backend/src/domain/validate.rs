@@ -106,8 +106,8 @@ pub fn validate_connection(kind: &str, conn: Option<&ConnectionInput>, has_secre
 pub fn validate_embedding(kind: &str, input: Option<&EmbeddingInput>) -> Vec<Issue> {
     let Some(input) = input else { return vec![] };
     let issue = |path: &str, msg: &str| Issue::error("invalid_embedding", path, msg);
-    if kind != "qdrant" {
-        return vec![issue("embedding", "embedding is only used by qdrant stores")];
+    if !is_vector_store_kind(kind) {
+        return vec![issue("embedding", "embedding is only used by vector stores")];
     }
     let mut issues = Vec::new();
     if !connection_url_ok("qdrant", &input.url) {
@@ -123,8 +123,8 @@ pub fn validate_embedding(kind: &str, input: Option<&EmbeddingInput>) -> Vec<Iss
 pub fn validate_vector_mapping(store: &Store, mapping: &Mapping, stores: &[Store], mappings: &[(String, Mapping)]) -> Vec<Issue> {
     let issue = |path: String, msg: String| Issue::error("invalid_vector_mapping", path, msg);
     let mut issues = Vec::new();
-    if mapping.vector.is_some() && store.kind != "qdrant" {
-        issues.push(issue("vector".into(), "vector is only used by qdrant stores".into()));
+    if mapping.vector.is_some() && !is_vector_store_kind(&store.kind) {
+        issues.push(issue("vector".into(), "vector is only used by vector stores".into()));
     }
     if !is_vector_store_kind(&store.kind) {
         return issues;
@@ -136,6 +136,16 @@ pub fn validate_vector_mapping(store: &Store, mapping: &Mapping, stores: &[Store
         let type_field = mapping.vector.as_ref().and_then(|v| v.type_field.as_deref()).unwrap_or("");
         if type_field.is_empty() && mapping.entities.len() > 1 {
             issues.push(issue("vector.type_field".into(), "type_field is required to map several entities".into()));
+        }
+    }
+    if store.kind == "pgvector" {
+        if mapping.vector.as_ref().and_then(|v| v.type_field.as_deref()).is_some_and(|f| !f.is_empty()) {
+            issues.push(issue("vector.type_field".into(), "type_field is only used by qdrant stores".into()));
+        }
+        for (i, em) in mapping.entities.iter().enumerate() {
+            if mapping.entities[..i].iter().any(|e| e.store_label == em.store_label) {
+                issues.push(issue(format!("entities[{i}].store_label"), "a table maps only one entity".into()));
+            }
         }
     }
     for (i, em) in mapping.entities.iter().enumerate() {

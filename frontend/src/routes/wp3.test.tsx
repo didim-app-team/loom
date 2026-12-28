@@ -78,6 +78,20 @@ describe("StoresPage", () => {
     await waitFor(() => expect(store.embedding).toBeUndefined())
   })
 
+  it("edits a pgvector embedding", async () => {
+    const user = userEvent.setup()
+    seedTenant()
+    const store = seedStore("acme", { id: "pg" })
+    store.kind = "pgvector"
+    store.connection = { url: "postgresql://localhost:5432/db", user: "postgres", secret_set: false }
+    renderApp("/t/acme/stores/pg")
+    await user.click(await screen.findByRole("button", { name: "접속 수정" }))
+    await user.type(screen.getByLabelText("임베딩 주소"), "http://localhost:11434/v1")
+    await user.type(screen.getByLabelText("임베딩 모델"), "gemma")
+    await user.click(screen.getByRole("button", { name: "수정 저장" }))
+    await waitFor(() => expect(screen.getByRole("region", { name: "접속 정보" })).toHaveTextContent("gemma"))
+  })
+
   it("registers a vector search store with a collection", async () => {
     const user = userEvent.setup()
     seedTenant()

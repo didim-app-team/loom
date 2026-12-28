@@ -202,10 +202,6 @@ async fn register_live_store_kinds_and_require_connection() {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["issues"][0]["path"], path, "{body}");
     }
-
-    let (status, body) = call(&app, "POST", "/api/tenants/demo/stores/pgv/introspect", Value::Null).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["issues"][0]["path"], "kind");
 }
 
 #[tokio::test]

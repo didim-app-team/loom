@@ -31,6 +31,13 @@ docker run -d --name loom-qdrant-test -p 127.0.0.1:16333:6333 -e QDRANT__SERVICE
 LOOM_TEST_QDRANT_URL=http://127.0.0.1:16333 cargo test --test qdrant_live
 ```
 
+pgvector 통합 테스트도 아래 DB가 있을 때만 돈다.
+
+```bash
+docker run -d --name loom-pgvector-test -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=loomtest123 pgvector/pgvector:pg17
+LOOM_TEST_PGVECTOR_URL=postgresql://127.0.0.1:15432/postgres cargo test --test pgvector_live
+```
+
 ## 역할
 
 단일 프로세스에서 HTTP API와 MCP(`/mcp`)를 연다. 메타데이터 DB와 그래프 어댑터를 두 표면이 공유한다. 인스턴스 추출과 그래프 DB 적재는 하지 않는다. `/validate`는 온톨로지·매핑 초안만 검사한다.
@@ -49,7 +56,7 @@ backend/
     domain/         타입, 검증, ingest-spec 생성
     persist/        저장소 trait + sqlite 구현
     query/          파서, 가드, 플래너, 실행기, search
-    graph/          GraphAdapter trait + memory·neo4j·memgraph·puppygraph·hydradb·qdrant 구현
+    graph/          GraphAdapter trait + memory·neo4j·memgraph·puppygraph·hydradb·qdrant·pgvector 구현
     events/         URI 목록 변경 broadcast
   migrations/sqlite/
   tests/
@@ -115,8 +122,8 @@ SQLite: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `busy_timeout =
 | `version_not_bumped` | 본문이 바뀌었는데 `ontology_version`이 같음 |
 | `invalid_connection` | `connection` 누락, `url` scheme·형식 오류, kind별 `user`·`secret` 규칙 위반, `memory`에 지정 |
 | `invalid_namespace` | `namespace` 형식 오류, `qdrant`에서 누락, `memory`에 지정 |
-| `invalid_embedding` | `qdrant` 밖의 `embedding`, `url`·`model` 오류 |
-| `invalid_vector_mapping` | 벡터 스토어의 관계 매핑, 엔티티 중복 호스팅, `type_field` 없이 엔티티 여럿, `qdrant` 밖의 `vector` |
+| `invalid_embedding` | 벡터 스토어 밖의 `embedding`, `url`·`model` 오류 |
+| `invalid_vector_mapping` | 벡터 스토어의 관계 매핑, 엔티티 중복 호스팅, `qdrant`에서 `type_field` 없이 엔티티 여럿, `pgvector`의 `type_field`·테이블 중복, 벡터 스토어 밖의 `vector` |
 | `unknown_domain_name` | 매핑 이름이 온톨로지에 없음 |
 | `unmapped_endpoint` | 관계 매핑의 양끝 엔티티가 같은 스토어에 없음 |
 | `mapping_version_mismatch` | 매핑 `ontology_version` ≠ 테넌트 버전 |
@@ -138,7 +145,7 @@ ingest-spec 생성:
 
 1. 스토어 핀 == 테넌트 버전, 매핑 존재
 2. 매핑된 각 엔티티·관계에 대해 온톨로지 속성 정의를 붙인다
-3. 도메인 `required: true` 속성이 `property_map`에 없으면 409. `qdrant`는 `id_keys`만 본다
+3. 도메인 `required: true` 속성이 `property_map`에 없으면 409. 벡터 스토어는 `id_keys`만 본다
 4. 관계에는 `from`/`to`/`properties`를 온톨로지에서 복사한다
 
 ## graph
@@ -160,7 +167,7 @@ CypherCaps {
 ```
 
 - 테스트 기본: `memory` 어댑터. fixture로 노드·관계를 넣고 introspect가 라벨·타입을 모은다
-- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. `neo4j`·`memgraph`·`puppygraph`·`hydradb`는 라이브 어댑터를 쓰고, `qdrant`는 벡터 어댑터를 쓰고, `pgvector`는 introspect가 실패한다. 테스트 실행은 `memory`를 쓴다
+- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. `neo4j`·`memgraph`·`puppygraph`·`hydradb`는 라이브 어댑터를 쓰고, `qdrant`·`pgvector`는 벡터 어댑터를 쓴다. 테스트 실행은 `memory`를 쓴다
 - 벡터 kind `pgvector`·`qdrant`는 `select_stores`, `mapped_props`, MCP 타입 목록, `validate_coverage`에서 뺀다
 - `capabilities`가 레벨 2다. 해당 마일스톤 절을 못 돌리면 그 필드를 false로 둔다
 - `unwind_bind_rows`를 쓸 수 없는 `hydradb`는 bind 값을 `IN` 목록으로 내리고 결과를 어댑터에서 입력 행과 맞춘다
@@ -190,6 +197,14 @@ CypherCaps {
 - introspect는 컬렉션 정보를 확인하고 포인트 최대 100개의 payload 필드를 관측한다. 저장된 매핑에 `vector.type_field`가 있으면 그 값마다 라벨을 나누고, 없으면 컬렉션 이름 하나로 둔다
 - 임베딩은 `<embedding.url>/embeddings`에 `{ model, input }`을 보내 `data[0].embedding`을 받는다
 - 후보 검색은 `POST /collections/{namespace}/points/query`에 벡터, `using`, `type_field` 필터, `id_keys` payload만 요청한다
+
+### pgvector
+
+- `sqlx` PostgreSQL로 요청마다 접속하고 읽기 전용 트랜잭션에서 실행한다. 제한 시간은 15초다. 실패는 `store_unavailable`
+- 스키마는 `namespace`이고 없으면 접속의 `current_schema()`다
+- introspect는 `vector` 확장을 확인하고 스키마의 테이블·뷰를 라벨로, 컬럼을 속성으로, 기본 키를 `key_candidates`로 둔다
+- 임베딩은 `qdrant`와 같은 호출을 쓴다
+- 후보 검색은 벡터 컬럼과 질의 벡터의 거리 순으로 `id_keys` 컬럼을 읽는다. 거리 연산자는 그 컬럼의 HNSW·IVFFlat 인덱스 연산자 클래스에서 고르고, 없으면 cosine이다. 인덱스가 후보 수보다 적게 돌려주지 않도록 `hnsw.ef_search`를 후보 수에 맞춘다
 
 ## query
 
@@ -339,4 +354,5 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - query M7b: OPTIONAL MATCH null 유지, WITH·UNWIND·OR, 단일 스토어 가변 길이, 교차 스토어 OPTIONAL left outer, 교차 스토어 가변 길이·OR 거부
 - neo4j·memgraph·puppygraph·hydradb: fragment rewrite 단위 테스트. `LOOM_TEST_<KIND>_URL`이 있으면 introspect·조회·교차 스토어 join 통합 테스트
 - qdrant: 임베딩 설정·벡터 매핑 검증. `LOOM_TEST_QDRANT_URL`이 있으면 introspect와 `query` 검색 통합 테스트
+- pgvector: 매핑 검증. `LOOM_TEST_PGVECTOR_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함

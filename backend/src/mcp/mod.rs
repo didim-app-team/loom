@@ -412,7 +412,7 @@ impl LoomMcp {
         };
         let result = match query {
             Some(text) => match vector_store(&ctx, ty, &filters) {
-                Ok(store) => match crate::api::qdrant_adapter(&self.state, store).await {
+                Ok(store) => match crate::api::vector_adapter(&self.state, store).await {
                     Ok(adapter) => search_similar(&ctx, store, &adapter, ty, text, &filters, limit).await,
                     Err(err) => Err(err.into()),
                 },

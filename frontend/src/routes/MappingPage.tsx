@@ -154,12 +154,12 @@ function MappingEditor({
       ontology_version: ontology.ontology_version,
       entities: stripped.entities.map((e) => {
         const props = sanitizePropertyMap(e.property_map)
-        if (!qdrant) return { ...e, property_map: props }
+        if (!vector) return { ...e, property_map: props }
         const keys = ontology.entities.find((o) => o.name === e.name)?.id_keys ?? []
         return { ...e, property_map: Object.fromEntries(Object.entries(props).filter(([k]) => keys.includes(k))) }
       }),
       relationships: vector ? [] : stripped.relationships.map((r) => ({ ...r, property_map: sanitizePropertyMap(r.property_map) })),
-      vector: qdrant ? sanitizeVector(stripped.vector) : undefined,
+      vector: vector ? sanitizeVector(stripped.vector) : undefined,
     }
   }
 
@@ -290,13 +290,14 @@ function MappingEditor({
           </Alert>
         </div>
       ) : null}
-      {qdrant ? (
+      {vector ? (
         <div className="grid gap-4 rounded-lg border p-4 md:grid-cols-2">
-          {(
-            [
+          {(qdrant
+            ? ([
               ["type_field", "타입 구분 필드", "store_label 값을 담은 payload 필드입니다. 비우면 컬렉션 전체를 씁니다."],
               ["vector_name", "벡터 이름", "비우면 컬렉션의 기본 벡터를 씁니다."],
-            ] as const
+            ] as const)
+            : ([["vector_name", "벡터 컬럼", "비우면 테이블에 하나뿐인 벡터 컬럼을 씁니다."]] as const)
           ).map(([key, label, help]) => (
             <div key={key} className="space-y-1">
               <Label htmlFor={`vector-${key}`}>{label}</Label>
@@ -370,7 +371,7 @@ function MappingEditor({
               schema={schema as never}
               warnings={warnings}
               issues={issues}
-              keysOnly={qdrant}
+              keysOnly={vector}
               onLabel={(store_label) => {
                 const i = selection.index
                 const em = values.entities[i] ?? { name: ontology.entities[i].name, store_label: "", property_map: {} }

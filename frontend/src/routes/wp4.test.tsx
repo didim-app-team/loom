@@ -51,6 +51,20 @@ describe("MappingPage", () => {
     expect(screen.queryByRole("button", { name: "WORKS_AT 미매핑" })).not.toBeInTheDocument()
   })
 
+  it("saves a pgvector vector column with only id_keys", async () => {
+    const user = userEvent.setup()
+    seedTenant({ ontology: personOntology() })
+    seedStore("acme", { id: "vec" }).kind = "pgvector"
+    renderApp("/t/acme/stores/vec/mapping")
+    await user.type(await screen.findByLabelText("벡터 컬럼"), "embedding")
+    expect(screen.queryByLabelText("타입 구분 필드")).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Person name")).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText("store_label 0"), "people")
+    await user.type(screen.getByLabelText("Person ext_id"), "id")
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    await waitFor(() => expect(db.mappings[schemaKey("acme", "vec")]?.vector).toEqual({ vector_name: "embedding" }))
+  })
+
   it("saves Qdrant vector fields with only id_keys", async () => {
     const user = userEvent.setup()
     seedTenant({ ontology: personOntology() })

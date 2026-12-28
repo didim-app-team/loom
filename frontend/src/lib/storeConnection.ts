@@ -1,6 +1,6 @@
 import { z } from "zod"
 import type { StoreConnection, StoreConnectionBody, StoreEmbedding } from "@/api/types"
-import { storeConnection } from "@/lib/storeKinds"
+import { isVectorStoreKind, storeConnection } from "@/lib/storeKinds"
 
 export const connectionShape = {
   url: z.string(),
@@ -58,7 +58,7 @@ export function checkConnection(kind: string, values: ConnectionValues, ctx: z.R
   if ((ns.required || values.namespace) && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/.test(values.namespace)) {
     fail("namespace", `${ns.label} 규칙`)
   }
-  if (kind === "qdrant" && (values.embeddingUrl || values.embeddingModel)) {
+  if (isVectorStoreKind(kind) && (values.embeddingUrl || values.embeddingModel)) {
     if (!urlOk(values.embeddingUrl, ["http", "https"])) fail("embeddingUrl", "임베딩 주소 규칙")
     if (!values.embeddingModel.trim()) fail("embeddingModel", "임베딩 모델 필수")
     const kept = embedding?.secret_set && !values.clearEmbeddingSecret && !values.embeddingSecret
@@ -77,7 +77,7 @@ export function connectionBody(kind: string, values: ConnectionValues, embedding
     },
     namespace: values.namespace || undefined,
     embedding:
-      kind !== "qdrant"
+      !isVectorStoreKind(kind)
         ? undefined
         : values.embeddingUrl || values.embeddingModel
           ? {

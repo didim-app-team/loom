@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { CreateStoreBody } from "@/api/types"
-import { LIVE_STORE_KINDS, storeConnection, VECTOR_STORE_KINDS, type StoreKind } from "@/lib/storeKinds"
+import { isVectorStoreKind, LIVE_STORE_KINDS, storeConnection, VECTOR_STORE_KINDS, type StoreKind } from "@/lib/storeKinds"
 import { checkConnection, connectionBody, connectionShape, emptyConnection, type ConnectionValues } from "@/lib/storeConnection"
 import { ConnectionFields } from "./ConnectionFields"
 
@@ -99,7 +99,7 @@ export function CreateStoreDialog({
               spec={spec}
               register={form.register as unknown as UseFormRegister<ConnectionValues>}
               errors={form.formState.errors}
-              embedding={kind === "qdrant" ? {} : undefined}
+              embedding={isVectorStoreKind(kind) ? {} : undefined}
             />
           ) : (
             <p className="text-sm text-muted-foreground">memory는 테스트·로컬 fixture이며 접속 정보가 없습니다.</p>

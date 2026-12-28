@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::EntityType;
-use crate::graph::QdrantAdapter;
+use crate::graph::VectorAdapter;
 
 /// `query` 검색에 쓸 벡터 스토어를 고른다. 그래프 쪽 가드와 coverage를 먼저 확인한다.
 pub fn vector_store<'a>(
@@ -23,9 +23,6 @@ pub fn vector_store<'a>(
     if store.ontology_version != ctx.ontology.ontology_version {
         return Err(qerr("ontology_version_mismatch", format!("store {} pin does not match tenant version", store.id)));
     }
-    if store.kind != "qdrant" {
-        return Err(qerr("vector_search_unavailable", format!("store {} kind {} has no vector adapter", store.id, store.kind)));
-    }
     if store.embedding.is_none() {
         return Err(qerr("vector_search_unavailable", format!("store {} has no embedding config", store.id)));
     }
@@ -35,7 +32,7 @@ pub fn vector_store<'a>(
 pub async fn search_similar(
     ctx: &QueryContext<'_>,
     store: &Store,
-    adapter: &QdrantAdapter,
+    adapter: &VectorAdapter,
     type_name: &str,
     text: &str,
     filters: &Map<String, Value>,
@@ -57,15 +54,7 @@ pub async fn search_similar(
         .collect::<Result<Vec<_>, _>>()?;
     let vector = mapping.vector.clone().unwrap_or_default();
     let wanted = if filters.is_empty() { lim } else { (lim * 10).min(1000) };
-    let hits = adapter
-        .candidates(
-            text,
-            vector.vector_name.as_deref(),
-            vector.type_field.as_deref().map(|f| (f, em.store_label.as_str())),
-            &fields,
-            wanted,
-        )
-        .await?;
+    let hits = adapter.candidates(text, &em.store_label, &vector, &fields, wanted).await?;
 
     let mut parsed = parse_query(&search_query(type_name, filters, lim as i64)).map_err(|e| qerr(e.code, e.message))?;
     let usable = select_stores(ctx, &query_types(&parsed))?;

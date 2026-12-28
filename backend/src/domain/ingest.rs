@@ -17,7 +17,7 @@ pub fn build_ingest_spec(
     for em in &mapping.entities {
         if let Some(ent) = ontology.entity(&em.name) {
             for prop in &ent.properties {
-                let required = if store.kind == "qdrant" { ent.id_keys.contains(&prop.name) } else { prop.required };
+                let required = if is_vector_store_kind(&store.kind) { ent.id_keys.contains(&prop.name) } else { prop.required };
                 if required && !em.property_map.contains_key(&prop.name) {
                     issues.push(Issue::error(
                         "missing_id_key",

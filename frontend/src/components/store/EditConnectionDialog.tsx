@@ -5,7 +5,7 @@ import type { Store, StoreConnectionBody } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { checkConnection, connectionBody, connectionShape, emptyConnection } from "@/lib/storeConnection"
-import type { StoreConnectionSpec } from "@/lib/storeKinds"
+import { isVectorStoreKind, type StoreConnectionSpec } from "@/lib/storeKinds"
 import { ConnectionFields } from "./ConnectionFields"
 
 export function EditConnectionDialog({
@@ -43,7 +43,7 @@ export function EditConnectionDialog({
           <DialogTitle>접속 수정</DialogTitle>
         </DialogHeader>
         <form className="space-y-3" onSubmit={form.handleSubmit((values) => onSave(connectionBody(store.kind, values, store.embedding)))}>
-          <ConnectionFields spec={spec} register={form.register} errors={form.formState.errors} secretSet={current?.secret_set} embedding={store.kind === "qdrant" ? { secretSet: store.embedding?.secret_set } : undefined} />
+          <ConnectionFields spec={spec} register={form.register} errors={form.formState.errors} secretSet={current?.secret_set} embedding={isVectorStoreKind(store.kind) ? { secretSet: store.embedding?.secret_set } : undefined} />
           <p className="text-xs text-muted-foreground">접속 대상이 바뀌면 스키마 스냅샷을 지웁니다. 매핑은 유지합니다.</p>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>

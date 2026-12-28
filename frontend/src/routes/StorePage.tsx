@@ -12,7 +12,7 @@ import { IngestSpecViewer, type IngestBlock } from "@/components/store/IngestSpe
 import { SchemaExplorer } from "@/components/store/SchemaExplorer"
 import { EditConnectionDialog } from "@/components/store/EditConnectionDialog"
 import type { StoreConnectionBody } from "@/api/types"
-import { storeConnection } from "@/lib/storeKinds"
+import { isVectorStoreKind, storeConnection } from "@/lib/storeKinds"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 
@@ -174,7 +174,7 @@ export function StorePage() {
                   <dd>{store.data.connection.secret_set ? "설정됨" : "없음"}</dd>
                   <dt className="text-muted-foreground">{spec.namespace.label}</dt>
                   <dd className="break-all">{store.data.namespace ?? "DB 기본값"}</dd>
-                  {store.data.kind === "qdrant" ? (
+                  {isVectorStoreKind(store.data.kind) ? (
                     <>
                       <dt className="text-muted-foreground">임베딩 주소</dt>
                       <dd className="break-all">{store.data.embedding?.url ?? "없음"}</dd>

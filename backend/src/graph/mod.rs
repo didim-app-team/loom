@@ -1,9 +1,48 @@
 pub mod fragment;
 mod neo4j;
+mod pgvector;
 mod qdrant;
 
 pub use neo4j::{Neo4jAdapter, StoreUnavailable};
+pub use pgvector::PgvectorAdapter;
 pub use qdrant::QdrantAdapter;
+
+pub enum VectorAdapter {
+    Qdrant(QdrantAdapter),
+    Pgvector(PgvectorAdapter),
+}
+
+impl VectorAdapter {
+    pub fn new(store: &Store, secret: Option<String>, embedding_secret: Option<String>) -> Option<Self> {
+        match store.kind.as_str() {
+            "qdrant" => QdrantAdapter::new(store, secret, embedding_secret).map(Self::Qdrant),
+            "pgvector" => PgvectorAdapter::new(store, secret, embedding_secret).map(Self::Pgvector),
+            _ => None,
+        }
+    }
+
+    pub async fn introspect(&self, type_field: Option<&str>) -> Result<StoreSchema, StoreUnavailable> {
+        match self {
+            Self::Qdrant(a) => a.introspect(type_field).await,
+            Self::Pgvector(a) => a.introspect().await,
+        }
+    }
+
+    pub async fn candidates(
+        &self,
+        text: &str,
+        label: &str,
+        vector: &crate::domain::VectorMapping,
+        fields: &[&str],
+        limit: usize,
+    ) -> Result<Vec<Map<String, Value>>, StoreUnavailable> {
+        let name = vector.vector_name.as_deref();
+        match self {
+            Self::Qdrant(a) => a.candidates(text, name, vector.type_field.as_deref().map(|f| (f, label)), fields, limit).await,
+            Self::Pgvector(a) => a.candidates(text, label, name, fields, limit).await,
+        }
+    }
+}
 
 use crate::domain::{SchemaLabel, SchemaProp, SchemaRel, Store, StoreSchema};
 use serde_json::{Map, Value};
