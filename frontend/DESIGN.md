@@ -73,7 +73,7 @@ frontend/
 | `/t/:tenantId/stores/:storeId` | 스토어 | introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
 | `/t/:tenantId/stores/:storeId/mapping` | 매핑 | 엔티티 `store_label`+`property_map`, 관계 `store_type`+`property_map` |
 
-레이아웃: 왼쪽 사이드바, 오른쪽 본문. 사이드바는 전역 `테넌트 목록`과, 테넌트 안에서는 표시 이름 그룹 아래 `홈` `온톨로지` `스토어`만 둔다. 테넌트 이름은 사이드바 링크로 두지 않고, 전환은 목록으로 돌아간다. Breadcrumb는 테넌트 표시 이름을 쓴다. shadcn `Sidebar` + `Table` + `Dialog`.
+레이아웃: 왼쪽 사이드바, 오른쪽 본문. 사이드바 너비는 `12rem`이다. 사이드바는 전역 `테넌트 목록`과, 테넌트 안에서는 표시 이름 그룹 아래 `홈` `온톨로지` `스토어`만 둔다. 테넌트 이름은 사이드바 링크로 두지 않고, 전환은 목록으로 돌아간다. Breadcrumb는 테넌트 표시 이름을 쓴다. shadcn `Sidebar` + `Table` + `Dialog`.
 
 온톨로지 화면은 도메인 이름만 다룬다. 스토어 라벨은 매핑 화면에서만 보인다. 테넌트 id의 정본은 URL `tenantId`다. Zustand에 복사하지 않는다.
 

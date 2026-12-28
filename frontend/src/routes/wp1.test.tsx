@@ -17,6 +17,9 @@ describe("AppShell", () => {
     expect(sidebar().getByRole("link", { name: "테넌트 목록" })).not.toHaveAttribute("aria-current", "page")
     expect(sidebar().getByRole("link", { name: "홈" })).not.toHaveAttribute("aria-current", "page")
     expect(sidebar().getByRole("link", { name: "온톨로지" })).toHaveAttribute("aria-current", "page")
+    expect((document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement).style.getPropertyValue("--sidebar-width")).toBe(
+      "12rem",
+    )
   })
 
   it("shows only the tenant list link on the global page", async () => {

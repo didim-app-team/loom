@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react"
 import { NavLink, Outlet, useLocation, useParams } from "react-router-dom"
 import { useTenant } from "@/api/queries"
 import { useDocumentTitle } from "@/lib/useDocumentTitle"
@@ -63,7 +64,11 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
+      <SidebarProvider
+        open={sidebarOpen}
+        onOpenChange={setSidebarOpen}
+        style={{ "--sidebar-width": "12rem" } as CSSProperties}
+      >
         <Sidebar>
           <SidebarHeader className="px-3 py-3 text-sm font-semibold">loom</SidebarHeader>
           <SidebarContent>
