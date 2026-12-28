@@ -76,12 +76,27 @@ def chunk_text(text: str, limit: int = CHUNK_LIMIT) -> list[str]:
     if not parts:
         parts = [text]
     chunks: list[str] = []
+    buf = ""
+
+    def flush() -> None:
+        nonlocal buf
+        if buf:
+            chunks.append(buf)
+            buf = ""
+
     for part in parts:
-        if len(part) <= limit:
-            chunks.append(part)
+        if len(part) > limit:
+            flush()
+            for start in range(0, len(part), limit):
+                chunks.append(part[start : start + limit])
             continue
-        for start in range(0, len(part), limit):
-            chunks.append(part[start : start + limit])
+        candidate = part if not buf else f"{buf}\n\n{part}"
+        if len(candidate) <= limit:
+            buf = candidate
+            continue
+        flush()
+        buf = part
+    flush()
     return chunks
 
 

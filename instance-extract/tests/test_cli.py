@@ -289,3 +289,14 @@ def test_export_writes_entity_and_relationship_csv(tmp_path: Path):
 def test_usage_error_exits_2():
     result = run()
     assert result.returncode == 2
+
+
+def test_chunk_text_packs_short_paragraphs():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from extract_lib import chunk_text
+
+    text = "접수번호 1\n\n회사명 이지스\n\n고유번호 01211889\n\n" + ("가" * 30)
+    chunks = chunk_text(text, limit=40)
+    assert chunks[0] == "접수번호 1\n\n회사명 이지스\n\n고유번호 01211889"
+    assert chunks[1] == "가" * 30
+    assert all(len(chunk) <= 40 for chunk in chunks)
