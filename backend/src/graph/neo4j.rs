@@ -5,6 +5,9 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+#[path = "hydradb.rs"]
+mod hydradb;
+
 const TIMEOUT: Duration = Duration::from_secs(15);
 const SAMPLE: usize = 100;
 
@@ -25,6 +28,7 @@ pub struct Neo4jAdapter {
     store_id: String,
     target: Target,
     graph: std::sync::OnceLock<Graph>,
+    hydra: std::sync::OnceLock<std::sync::Arc<neo4j::driver::Driver>>,
 }
 
 impl Neo4jAdapter {
@@ -40,6 +44,7 @@ impl Neo4jAdapter {
                 db: store.namespace.clone(),
             },
             graph: std::sync::OnceLock::new(),
+            hydra: std::sync::OnceLock::new(),
         })
     }
 
@@ -110,6 +115,9 @@ impl Neo4jAdapter {
     }
 
     pub async fn query(&self, fragment: &StoreFragment) -> Result<Vec<FragRow>, StoreUnavailable> {
+        if self.target.kind == "hydradb" {
+            return self.query_hydra(fragment).await;
+        }
         let puppy = self.target.kind == "puppygraph";
         let (cypher, params) = render(fragment, puppy).map_err(|e| self.fail(e))?;
         let mut out = Vec::new();
@@ -147,6 +155,9 @@ impl Neo4jAdapter {
     }
 
     pub async fn count(&self, fragment: &StoreFragment) -> Result<i64, StoreUnavailable> {
+        if self.target.kind == "hydradb" {
+            return self.count_hydra(fragment).await;
+        }
         let puppy = self.target.kind == "puppygraph";
         let (cypher, params) = render(fragment, puppy).map_err(|e| self.fail(e))?;
         let rows = self.run(&cypher, params).await?;
@@ -157,6 +168,9 @@ impl Neo4jAdapter {
     pub async fn introspect(&self) -> Result<StoreSchema, StoreUnavailable> {
         if self.target.kind == "puppygraph" {
             return self.introspect_puppygraph().await;
+        }
+        if self.target.kind == "hydradb" {
+            return self.introspect_hydra().await;
         }
         let names = |rows: Vec<Row>| -> Vec<String> {
             rows.iter().filter_map(|r| r.get::<String>("name").ok()).collect()
@@ -426,11 +440,17 @@ fn target_var(t: FragTarget) -> String {
 }
 
 fn render(f: &StoreFragment, puppy: bool) -> Result<(String, Map<String, Value>), String> {
+    render_as(f, puppy, false)
+}
+
+fn render_as(f: &StoreFragment, puppy: bool, hydra: bool) -> Result<(String, Map<String, Value>), String> {
     let mut params = Map::new();
-    params.insert(
-        "__loom_rows".into(),
-        Value::Array(f.rows.iter().cloned().map(Value::Object).collect()),
-    );
+    if !hydra {
+        params.insert(
+            "__loom_rows".into(),
+            Value::Array(f.rows.iter().cloned().map(Value::Object).collect()),
+        );
+    }
     let node = |n: &FragNode| -> Result<String, String> { Ok(format!("(n{}:{})", n.id, ident(&n.label)?)) };
     let mut pattern = node(f.nodes.first().ok_or("empty fragment")?)?;
     for (i, rel) in f.rels.iter().enumerate() {
@@ -444,9 +464,33 @@ fn render(f: &StoreFragment, puppy: bool) -> Result<(String, Map<String, Value>)
         pattern.push_str(&node(&f.nodes[i + 1])?);
     }
 
-    let mut cypher = format!("UNWIND $__loom_rows AS __loom_in MATCH {pattern}");
+    let mut cypher = if hydra {
+        format!("MATCH {pattern}")
+    } else {
+        format!("UNWIND $__loom_rows AS __loom_in MATCH {pattern}")
+    };
     let mut conds = Vec::new();
+    let mut binds = Vec::new();
     for (i, filter) in f.filters.iter().enumerate() {
+        if let (true, FragValue::Row(slot)) = (hydra, &filter.value) {
+            if filter.op != FragOp::Eq {
+                return Err("hydradb binds only support equality".into());
+            }
+            let expr = prop_expr(&target_var(filter.target), &filter.prop, false)?;
+            let key = format!("__loom_p{i}");
+            let mut seen = BTreeSet::new();
+            let values = f
+                .rows
+                .iter()
+                .filter_map(|r| r.get(slot))
+                .filter(|v| seen.insert(hydradb::bind_key(v)))
+                .cloned()
+                .collect();
+            params.insert(key.clone(), Value::Array(values));
+            conds.push(format!("{expr} IN ${key}"));
+            binds.push(format!("{expr} AS b{}", binds.len()));
+            continue;
+        }
         let node_id = match filter.target {
             FragTarget::Node(id) if puppy && filter.prop == NODE_ID => {
                 f.nodes.iter().find(|n| n.id == id).map(|n| n.label.as_str())
@@ -495,7 +539,7 @@ fn render(f: &StoreFragment, puppy: bool) -> Result<(String, Map<String, Value>)
         return Ok((cypher, params));
     }
 
-    let mut cols = vec!["__loom_in.i AS i".to_string()];
+    let mut cols = if hydra { Vec::new() } else { vec!["__loom_in.i AS i".to_string()] };
     for n in projected_nodes(f) {
         let var = format!("n{}", n.id);
         cols.push(format!("{} AS {var}", projection(&var, &n.props, puppy)?));
@@ -503,12 +547,15 @@ fn render(f: &StoreFragment, puppy: bool) -> Result<(String, Map<String, Value>)
     for (i, rel) in f.rels.iter().enumerate() {
         let Some(props) = &rel.props else { continue };
         let var = format!("r{i}");
-        if rel.hops.is_some() {
+        if rel.hops.is_some() && hydra {
+            cols.push(format!("{var} AS {var}"));
+        } else if rel.hops.is_some() {
             cols.push(format!("[x IN {var} | {}] AS {var}", projection("x", props, false)?));
         } else {
             cols.push(format!("{} AS {var}", projection(&var, props, false)?));
         }
     }
+    cols.extend(binds);
     cypher.push_str(&format!(" RETURN {} LIMIT {}", cols.join(", "), f.limit));
     Ok((cypher, params))
 }

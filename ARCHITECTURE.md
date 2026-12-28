@@ -368,7 +368,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 ### 6.4 Cypher 레벨 2
 
-어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. `neo4j`·`memgraph`·`puppygraph`는 라이브 어댑터로 introspect와 MCP 질의를 실행한다. 어댑터가 아직 없는 라이브 kind `hydradb`는 introspect와 MCP 질의가 같은 이유로 실패한다. 테스트 실행은 `memory` 어댑터를 쓴다.
+어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. `neo4j`·`memgraph`·`puppygraph`·`hydradb`는 라이브 어댑터로 introspect와 MCP 질의를 실행한다. 테스트 실행은 `memory` 어댑터를 쓴다.
 
 ### 6.5 오류 코드
 

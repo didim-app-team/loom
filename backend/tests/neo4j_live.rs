@@ -34,7 +34,11 @@ fn ontology() -> Ontology {
 }
 
 fn neo_mapping(store: &str, kind: &str) -> Mapping {
-    let (name, cid) = if kind == "puppygraph" { ("full_name", "id()") } else { ("full name", "cid") };
+    let (name, cid) = match kind {
+        "puppygraph" => ("full_name", "id()"),
+        "hydradb" => ("full_name", "cid"),
+        _ => ("full name", "cid"),
+    };
     serde_json::from_value(json!({
         "store_id": store,
         "ontology_version": "0.2.0",
@@ -73,7 +77,7 @@ async fn setup_kind(kind: &str, url: &str, secret: &str) -> (axum::Router, Sqlit
             tenant_id: "demo".into(),
             kind: kind.into(),
             ontology_version: "0.2.0".into(),
-            connection: Some(StoreConnection { url: url.into(), user: Some(kind.into()), secret_set: true }),
+            connection: Some(StoreConnection { url: url.into(), user: (kind != "hydradb").then(|| kind.into()), secret_set: true }),
             namespace: None,
             revision: 1,
         },
@@ -163,6 +167,11 @@ async fn unreachable_neo4j_is_store_unavailable() {
     let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (p:Person) RETURN p.name"})).await;
     assert!(err);
     assert_eq!(body["error"], "store_unavailable");
+
+    let (app, _, _) = setup_kind("hydradb", "bolt://127.0.0.1:1", "pw").await;
+    let (status, body) = introspect(&app).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    assert_eq!(body["error"], "store_unavailable");
 }
 
 #[tokio::test]
@@ -180,13 +189,53 @@ async fn puppygraph_introspect_and_query() {
     live_case("puppygraph").await;
 }
 
+#[tokio::test]
+async fn hydradb_introspect_and_query() {
+    live_case("hydradb").await;
+}
+
+fn hydra_run(url: &str, secret: &str, queries: Vec<(&str, Vec<std::collections::HashMap<String, neo4j::ValueSend>>)>) {
+    use neo4j::driver::{auth::AuthToken, Driver, DriverConfig};
+    use std::collections::HashMap;
+    let auth = std::sync::Arc::new(AuthToken::new_basic_auth("neo4j", secret));
+    let driver = Driver::new(url.parse().unwrap(), DriverConfig::new().with_auth(auth));
+    let mut session = driver.session(neo4j::session::SessionConfig::new());
+    for (q, rows) in queries {
+        let mut params = HashMap::new();
+        if !rows.is_empty() {
+            params.insert("rows".to_string(), neo4j::ValueSend::from(rows));
+        }
+        session.auto_commit(q).with_parameters(params).run().unwrap_or_else(|e| panic!("{q}: {e}"));
+    }
+}
+
+fn hydra_bulk(url: &str, secret: &str, query: &str) {
+    let ids: Vec<i64> = (100..10_101).collect();
+    let queries = ids
+        .chunks(1000)
+        .map(|chunk| {
+            let rows = chunk
+                .iter()
+                .map(|i| neo4j::value_map!({"id": *i, "cid": i.to_string(), "title": "bulk"}))
+                .collect();
+            (query, rows)
+        })
+        .collect();
+    hydra_run(url, secret, queries);
+}
+
 async fn live_case(kind: &str) {
     let prefix = format!("LOOM_TEST_{}", kind.to_uppercase());
     let Ok(url) = std::env::var(format!("{prefix}_URL")) else {
         eprintln!("{prefix}_URL not set; skipping");
         return;
     };
-    let secret = std::env::var(format!("{prefix}_SECRET")).unwrap_or_else(|_| if kind == "puppygraph" { "puppygraph123" } else { "loomtest123" }.into());
+    let secret = std::env::var(format!("{prefix}_SECRET")).unwrap_or_else(|_| match kind {
+        "puppygraph" => "puppygraph123",
+        "hydradb" => "local-development-token-32-bytes",
+        _ => "loomtest123",
+    }
+    .into());
     let config = neo4rs::ConfigBuilder::default()
         .uri(url.as_str())
         .user(kind)
@@ -209,7 +258,20 @@ async fn live_case(kind: &str) {
                 (a)-[:EMPLOYED_BY {from_year:1843}]->(c),
                 (a)-[:FRIEND]->(g), (g)-[:FRIEND]->(l)",
     ];
-    if kind != "puppygraph" {
+    if kind == "hydradb" {
+        let seed = [
+            "MATCH (n:Employee) DETACH DELETE n",
+            "MATCH (n:Company) DETACH DELETE n",
+            "CREATE (:Employee {id:1, emp_id:'p1', full_name:'Ada', age:36, born:date('1815-12-10'), seen:'2024-01-02T03:04:05Z', hidden:'x'})",
+            "CREATE (:Employee {id:2, emp_id:'p2', full_name:'Grace', age:45})",
+            "CREATE (:Employee {id:3, emp_id:'p3', full_name:'Linus', age:9})",
+            "CREATE (:Company {id:10, cid:'o1', title:'Acme'})",
+            "MERGE ({id:1})-[:EMPLOYED_BY {from_year:1843}]->({id:10})",
+            "MERGE ({id:1})-[:FRIEND]->({id:2})",
+            "MERGE ({id:2})-[:FRIEND]->({id:3})",
+        ];
+        hydra_run(&url, &secret, seed.into_iter().map(|q| (q, vec![])).collect());
+    } else if kind != "puppygraph" {
         for q in seed {
             graph.run(neo4rs::query(q)).await.unwrap();
         }
@@ -220,7 +282,11 @@ async fn live_case(kind: &str) {
     let (status, schema) = introspect(&app).await;
     assert_eq!(status, StatusCode::OK, "{schema}");
     let emp = schema["labels"].as_array().unwrap().iter().find(|l| l["name"] == "Employee").unwrap();
-    assert_eq!(emp["key_candidates"], if kind == "puppygraph" { json!(["id()"]) } else { json!(["emp_id"]) });
+    assert_eq!(emp["key_candidates"], match kind {
+        "puppygraph" => json!(["id()"]),
+        "hydradb" => json!(["id"]),
+        _ => json!(["emp_id"]),
+    });
     let born = emp["properties"].as_array().unwrap().iter().find(|p| p["name"] == "born").unwrap();
     assert_eq!(born["types"], json!(["date"]));
     let rel = schema["relationship_types"].as_array().unwrap().iter().find(|r| r["name"] == "EMPLOYED_BY").unwrap();
@@ -269,17 +335,28 @@ async fn live_case(kind: &str) {
     assert_eq!(rows.len(), 2);
     assert!(rows.iter().any(|r| r["q.name"] == "Linus" && r["k"].as_array().unwrap().len() == 2));
 
+    let rows = cypher(&app, "UNWIND $ages AS a MATCH (p:Person) WHERE p.age > a RETURN p.name", json!({"ages":[40, 30]})).await;
+    assert_eq!(rows.len(), 3);
+    let rows = cypher(&app, "UNWIND $ids AS id MATCH (p:Person) WHERE p.ext_id = id RETURN p.name", json!({"ids":["p1","p1"]})).await;
+    assert_eq!(rows.len(), 2);
+
     let rows = cypher(&app, "MATCH (o:Organization) WHERE o.ext_id = 'o1' RETURN o.ext_id", json!({})).await;
     assert_eq!(rows, vec![json!({"o.ext_id":"o1"})]);
     let rows = cypher(&app, "MATCH (o:Organization) MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name", json!({})).await;
     assert_eq!(rows, vec![json!({"p.name":"Ada"})]);
+    let rows = cypher(&app, "MATCH (p:Person) MATCH (o:Organization) MATCH (p:Person)-[:WORKS_AT]->(o:Organization) RETURN p.name", json!({})).await;
+    assert_eq!(rows, vec![json!({"p.name":"Ada"})]);
 
     // 중간 행 상한보다 큰 그래프에서도 LIMIT·count는 DB로 내려간다
     if kind != "puppygraph" {
-        graph
-            .run(neo4rs::query("UNWIND range(1, 10001) AS i CREATE (:Company {cid: toString(i), title: 'bulk'})"))
-            .await
-            .unwrap();
+        if kind == "hydradb" {
+            hydra_bulk(&url, &secret, "UNWIND $rows AS row MERGE (n {id: row.id}) SET n:Company, n.cid = row.cid, n.title = row.title");
+        } else {
+            graph
+                .run(neo4rs::query("UNWIND range(1, 10001) AS i CREATE (:Company {cid: toString(i), title: 'bulk'})"))
+                .await
+                .unwrap();
+        }
         let rows = cypher(&app, "MATCH (o:Organization) RETURN o.name LIMIT 5", json!({})).await;
         assert_eq!(rows.len(), 5);
         let rows = cypher(&app, "MATCH (o:Organization) WHERE o.name = 'bulk' RETURN count(o)", json!({})).await;
@@ -287,7 +364,11 @@ async fn live_case(kind: &str) {
         let (err, body) = tool(&app, "run_cypher", json!({"query": "MATCH (o:Organization) RETURN DISTINCT o.name"})).await;
         assert!(err);
         assert_eq!(body["error"], "intermediate_limit_exceeded");
-        graph.run(neo4rs::query("MATCH (c:Company {title:'bulk'}) DELETE c")).await.unwrap();
+        if kind == "hydradb" {
+            hydra_bulk(&url, &secret, "UNWIND $rows AS row MATCH (n {id: row.id}) DETACH DELETE n");
+        } else {
+            graph.run(neo4rs::query("MATCH (c:Company {title:'bulk'}) DELETE c")).await.unwrap();
+        }
     }
 
     // 교차 스토어: memory 스토어의 Person에서 neo4j 관계로 bind join

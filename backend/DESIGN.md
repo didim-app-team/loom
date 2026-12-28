@@ -12,14 +12,16 @@ cargo run
 
 기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. 스토어 비밀을 저장하려면 `LOOM_SECRET_KEY`에 64자리 hex(32바이트)를 준다. MCP는 `/mcp`.
 
-Neo4j·Memgraph·PuppyGraph 통합 테스트는 아래처럼 띄운 DB가 있을 때만 돈다. Neo4j·Memgraph 테스트는 그 DB의 데이터를 지운다.
+Neo4j·Memgraph·PuppyGraph·HydraDB 통합 테스트는 아래처럼 띄운 DB가 있을 때만 돈다. Neo4j·Memgraph·HydraDB 테스트는 그 DB의 데이터를 지운다.
 
 ```bash
 docker run -d --name loom-neo4j-test -p 127.0.0.1:17687:7687 -e NEO4J_AUTH=neo4j/loomtest123 neo4j:5-community
 docker run -d --name loom-memgraph-test -p 127.0.0.1:17688:7687 -e MEMGRAPH_USER=memgraph -e MEMGRAPH_PASSWORD=loomtest123 memgraph/memgraph
 tests/fixtures/puppygraph.sh up
-LOOM_TEST_NEO4J_URL=bolt://127.0.0.1:17687 LOOM_TEST_MEMGRAPH_URL=bolt://127.0.0.1:17688 LOOM_TEST_PUPPYGRAPH_URL=bolt://127.0.0.1:17690 cargo test --test neo4j_live
+tests/fixtures/hydradb.sh up
+LOOM_TEST_NEO4J_URL=bolt://127.0.0.1:17687 LOOM_TEST_MEMGRAPH_URL=bolt://127.0.0.1:17688 LOOM_TEST_PUPPYGRAPH_URL=bolt://127.0.0.1:17690 LOOM_TEST_HYDRADB_URL=bolt://127.0.0.1:17691 cargo test --test neo4j_live
 tests/fixtures/puppygraph.sh down
+tests/fixtures/hydradb.sh down
 ```
 
 ## 역할
@@ -40,7 +42,7 @@ backend/
     domain/         타입, 검증, ingest-spec 생성
     persist/        저장소 trait + sqlite 구현
     query/          파서, 가드, 플래너, 실행기, search
-    graph/          GraphAdapter trait + memory·neo4j·memgraph·puppygraph 구현
+    graph/          GraphAdapter trait + memory·neo4j·memgraph·puppygraph·hydradb 구현
     events/         URI 목록 변경 broadcast
   migrations/sqlite/
   tests/
@@ -149,16 +151,16 @@ CypherCaps {
 ```
 
 - 테스트 기본: `memory` 어댑터. fixture로 노드·관계를 넣고 introspect가 라벨·타입을 모은다
-- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. `neo4j`·`memgraph`·`puppygraph`는 라이브 어댑터를 쓰고, 나머지 라이브 kind는 introspect·질의가 실패한다. 테스트 실행은 `memory`를 쓴다
+- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. `neo4j`·`memgraph`·`puppygraph`·`hydradb`는 라이브 어댑터를 쓰고, 나머지 라이브 kind는 introspect·질의가 실패한다. 테스트 실행은 `memory`를 쓴다
 - 벡터 kind `pgvector`·`qdrant`는 `select_stores`, `mapped_props`, MCP 타입 목록, `validate_coverage`에서 뺀다
 - `capabilities`가 레벨 2다. 해당 마일스톤 절을 못 돌리면 그 필드를 false로 둔다
-- `unwind_bind_rows`가 false면 복합 키 bind를 키 동등 비교의 OR/AND로 풀어 내린다. 그래도 안 되면 `unsupported_cypher`
+- `unwind_bind_rows`를 쓸 수 없는 `hydradb`는 bind 값을 `IN` 목록으로 내리고 결과를 어댑터에서 입력 행과 맞춘다
 
 `StoreFragment`는 스토어 이름(라벨·관계 타입·속성)으로 rewrite된 읽기 질의다. 도메인 이름은 fragment에 남기지 않는다.
 
 접속 정보는 `stores`의 `connection_*` 컬럼에서 읽는다. kind별 필드는 [ARCHITECTURE.md](../ARCHITECTURE.md) §4.3. `memory`는 프로세스 안 fixture이며 `connection`이 없다.
 
-### neo4j·memgraph·puppygraph
+### neo4j·memgraph·puppygraph·hydradb
 
 - `neo4rs` 0.9 Bolt 드라이버. `namespace`가 있으면 그 데이터베이스를, 없으면 서버 기본 데이터베이스를 쓴다. `memgraph`는 계정 없이도 접속한다
 - 접속 풀은 테넌트·스토어별로 캐시하고, 접속 정보나 `namespace`가 바뀌면 새로 만든다
@@ -169,6 +171,9 @@ CypherCaps {
 - `memgraph` introspect는 노드와 관계를 훑어 라벨·타입을 모으고, `SHOW CONSTRAINT INFO`의 `unique` 제약을 `key_candidates`에 넣는다
 - `puppygraph` introspect는 `db.schema.*` 프로시저로 스키마를 읽고, 엔티티마다 `id()`를 속성과 `key_candidates`에 넣는다
 - `puppygraph`의 `id()`는 `Label[value]`에서 `value`만 꺼내고, 도메인 타입이 `int`·`float`면 숫자로 바꾼다. 필터는 동등 비교만 내리고 `id(n)`과 비교한다
+- `hydradb`는 Bolt 5만 받으므로 `neo4j` 0.2 드라이버를 blocking 스레드에서 쓴다. 사용자명은 `neo4j`, 비밀번호는 `secret` 토큰이고 auto-commit 읽기로 실행한다. 기본 엔진 `experimental`을 기준으로 한다
+- `hydradb` fragment는 `UNWIND` 없이 `MATCH`로 시작한다. 입력 행 bind는 속성마다 `IN` 목록으로 내리고, 돌려받은 bind 값으로 입력 행과 맞춘다. 복합 bind에서 후보가 상한을 채우면 입력 행 묶음마다 다시 조회한다. 가변 길이 관계는 관계 목록을 받아 매핑된 속성만 남긴다
+- `hydradb` introspect는 노드와 관계를 훑어 라벨·타입을 모으고, 노드 upsert 키 `id`를 `key_candidates`에 넣는다
 
 ## query
 
@@ -245,6 +250,7 @@ List       := '[' (Value (',' Value)*)? ']'
 
 - `memory`는 fixture를 직접 훑는다
 - `neo4j`·`memgraph`·`puppygraph`는 패턴 하나를 Cypher fragment 하나로 보낸다. 입력 행은 `UNWIND $__loom_rows`로 넘기고, 이미 바인드된 노드는 `id_keys`로 맞춘다. fragment는 매핑된 속성만 돌려준다
+- `hydradb`도 같은 fragment를 쓰지만 입력 행 값과의 비교는 동등 비교만 내린다
 - 인라인 속성과 `AND`로 묶인 `속성 비교 상수` 조건은 fragment의 `WHERE`로 내린다. `<>`·`NOT`·`OR`와 date·datetime 조건은 실행기가 평가한다
 - 절 하나·패턴 하나·스토어 하나이고 `WHERE`를 모두 내렸으면 `SKIP`+`LIMIT`를 fragment에 내린다. `ORDER BY`·`DISTINCT`가 있으면 내리지 않는다. 같은 조건에서 `count`만 반환하면 `count`를 내린다
 - date·datetime `id_keys`로 이미 바인드된 노드를 잇는 질의는 `unsupported_cypher`
@@ -313,5 +319,5 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - ingest-spec: required 누락 409, 관계 properties 포함
 - query M7a: 파일럿 `WORKS_AT`, 2 스토어 merge, 구 핀 중복 호스팅 실패, 질의와 무관한 구 핀 스토어 무시, 미매핑 속성 `coverage_miss`, `$store_id` 허용, `$__loom_x` 거부
 - query M7b: OPTIONAL MATCH null 유지, WITH·UNWIND·OR, 단일 스토어 가변 길이, 교차 스토어 OPTIONAL left outer, 교차 스토어 가변 길이·OR 거부
-- neo4j·memgraph·puppygraph: fragment rewrite 단위 테스트. `LOOM_TEST_<KIND>_URL`이 있으면 introspect·조회·교차 스토어 join 통합 테스트
+- neo4j·memgraph·puppygraph·hydradb: fragment rewrite 단위 테스트. `LOOM_TEST_<KIND>_URL`이 있으면 introspect·조회·교차 스토어 join 통합 테스트
 - mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함

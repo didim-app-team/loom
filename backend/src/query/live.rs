@@ -35,7 +35,7 @@ pub(super) async fn match_live(
     let mut out = Vec::new();
     for (bound, rows) in group_rows(pattern, start) {
         let puppy = store.kind == "puppygraph";
-        let built = build(ctx, mapping, pattern, &bound, &rows, params, push.filter, puppy)?;
+        let built = build(ctx, mapping, pattern, &bound, &rows, params, push.filter, &store.kind)?;
         let mut fragment = built.fragment;
         if fragment.rows.is_empty() {
             continue;
@@ -99,7 +99,7 @@ pub(super) async fn count_live(
 ) -> Result<Option<i64>, QueryError> {
     let mapping = mapping_of(ctx, store);
     let rows = vec![BoundRow { vars: HashMap::new() }];
-    let built = build(ctx, mapping, pattern, &BTreeSet::new(), &rows, params, filter, store.kind == "puppygraph")?;
+    let built = build(ctx, mapping, pattern, &BTreeSet::new(), &rows, params, filter, &store.kind)?;
     if !built.all_pushed {
         return Ok(None);
     }
@@ -245,7 +245,7 @@ fn build(
     rows: &[BoundRow],
     params: &Map<String, Value>,
     filter: Option<&Expr>,
-    puppy: bool,
+    kind: &str,
 ) -> Result<Built, QueryError> {
     let ids = node_ids(pattern);
     let mut fragment = StoreFragment::default();
@@ -328,7 +328,8 @@ fn build(
     }
     for part in parts {
         let pushed = push_cmp(ctx, mapping, pattern, &ids, bound, rows, params, part, &mut binds)
-            .filter(|f| !(puppy && f.prop == NODE_ID && f.op != FragOp::Eq));
+            .filter(|f| !(kind == "puppygraph" && f.prop == NODE_ID && f.op != FragOp::Eq))
+            .filter(|f| !(kind == "hydradb" && matches!(f.value, FragValue::Row(_)) && f.op != FragOp::Eq));
         match pushed {
             Some(f) => fragment.filters.push(f),
             None => all_pushed = false,

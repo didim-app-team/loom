@@ -304,7 +304,7 @@ async fn two_store_merge() {
 }
 
 #[tokio::test]
-async fn live_store_kind_without_adapter_is_unsupported() {
+async fn live_store_without_attached_adapter_is_unavailable() {
     let (db, graphs, ont) = setup().await;
     db.insert_store(&Store {
         id: "store_a".into(),
@@ -330,7 +330,7 @@ async fn live_store_kind_without_adapter_is_unsupported() {
         graphs: &graphs,
     };
     let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).await.unwrap_err();
-    assert_eq!(err.code, "unsupported_cypher");
+    assert_eq!(err.code, "store_unavailable");
 }
 
 #[tokio::test]
