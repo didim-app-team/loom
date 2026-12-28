@@ -1,0 +1,27 @@
+{
+  "tenant_id": "demo",
+  "ontology_version": "0.1.0",
+  "entities": [
+    {
+      "type": "Person",
+      "id_keys": { "ext_id": "p1" },
+      "properties": { "ext_id": "p1", "name": "Ada" },
+      "evidence": [{ "source": "note.txt", "quote": "Ada p1 works at Acme o1." }]
+    },
+    {
+      "type": "Organization",
+      "id_keys": { "ext_id": "o1" },
+      "properties": { "ext_id": "o1", "name": "Acme" },
+      "evidence": [{ "source": "note.txt", "quote": "Ada p1 works at Acme o1." }]
+    }
+  ],
+  "relationships": [
+    {
+      "type": "WORKS_AT",
+      "from": { "type": "Person", "id_keys": { "ext_id": "p1" } },
+      "to": { "type": "Organization", "id_keys": { "ext_id": "o1" } },
+      "properties": {},
+      "evidence": [{ "source": "note.txt", "quote": "Ada p1 works at Acme o1." }]
+    }
+  ]
+}

@@ -6,14 +6,14 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install pytest
+.venv/bin/python -m pip install pytest pyyaml
 .venv/bin/python -m pytest skills/ontology-extract/tests
 .venv/bin/python skills/ontology-extract/scripts/profile_tabular.py skills/ontology-extract/fixtures/people.csv
 ```
 
 ## 역할
 
-정형·비정형 원천을 읽고, 상향 후보와 하향 온톨로지·매핑 **제안**을 만든다. 정본은 사용자 승인 후에만 백엔드 API로 반영한다. 비정형 인스턴스 추출 CLI는 현재 온톨로지에 맞춰 도메인 JSON/CSV를 내고, 저장 없이 검증한다. 그래프 DB에는 쓰지 않는다.
+정형·비정형 원천을 읽고, 상향 후보와 하향 온톨로지·매핑 **제안**을 만든다. 정본은 사용자 승인 후에만 백엔드 API로 반영한다. 인스턴스 추출은 [instance-extract/DESIGN.md](../instance-extract/DESIGN.md)다.
 
 ## 예정 폴더
 
@@ -26,7 +26,6 @@ skills/
       profile_tabular.py     정형 스키마·키·샘플. 숫자·날짜·식별자는 여기서만 읽음
       check_quotes.py        인용이 원문 substring인지 검사
     references/              필요해지면 추출 규칙만. 정본 복사 금지
-  instance-extract/          비정형 인스턴스 CLI. 코드가 들어오면 Commands를 보강한다
 ```
 
 ## 스킬
@@ -34,11 +33,8 @@ skills/
 | id | 역할 |
 |----|------|
 | `ontology-extract` | 원천 프로파일, 후보 타입, 근거, 하향 제안, 매핑 초안 |
-| `instance-extract` | 비정형 원천에서 현재 온톨로지 기반 인스턴스 JSON/CSV. CLI dry-run 검증 |
 
-온톨로지 초안과 인스턴스 추출은 입력이 다르다. 초안은 타입을 제안하고, 인스턴스 추출은 이미 있는 온톨로지를 계약으로 쓴다.
-
-MCP Resource `loom://skills/ontology-extract`로 본문을 읽는다. 백엔드는 `LOOM_SKILLS_DIR`에서 같은 파일을 연다.
+MCP Resource `loom://skills/{skill_id}`로 본문을 읽는다. 백엔드는 `LOOM_SKILLS_DIR`에서 같은 파일을 연다.
 
 ## 입력
 
@@ -89,12 +85,3 @@ Resource 본문이 바뀌어도 `list_changed`가 안 올 수 있다. 추출 시
 사전 검증: `POST /validate` dry-run.
 쓰기: 승인 후 `PUT /api/tenants/{tid}/ontology` 및 mapping API. 온톨로지 PUT과 기존 매핑 PUT에는 `If-Match`를 붙인다. 내용이 바뀐 온톨로지는 bump된 버전으로 보낸다.
 질의 검증이 필요하면 이후 `run_cypher`를 쓸 수 있다. 추출 스킬의 1차 범위는 아니다.
-
-## instance-extract
-
-계약 형태와 검증 규칙은 [ARCHITECTURE.md](../ARCHITECTURE.md) §8. 온톨로지 초안 스킬과 코드를 섞지 않는다. 첫 코드가 들어오면 이 파일 `## Commands`에 실행 방법을 적는다.
-
-입력: 비정형 파일, 현재 온톨로지(로컬 문서 또는 GET/MCP 스냅샷).
-출력: 도메인 JSON 정본, 같은 내용의 CSV, 검증 `issues[]`.
-검증: CLI가 수행한다. 백엔드 `/validate`와 인스턴스 검증 API는 쓰지 않는다.
-비책임: 온톨로지 PUT, 그래프 DB 쓰기, 스토어 라벨 rewrite.

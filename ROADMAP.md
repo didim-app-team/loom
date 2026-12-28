@@ -31,6 +31,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-27 | 온톨로지 툴바는 탭 줄, 인스펙터는 한 줄 속성·`from`→`to`, 그래프 관계는 화살표 | 사용자 |
 | 2026-12-28 | 그래프 DB 적재·쓰기 게이트 실행·스토어 emitter는 범위 밖. ingest-spec 생성 API는 외부 적재용으로 유지 | 사용자 |
 | 2026-12-28 | 비정형 인스턴스 추출은 `skills/` CLI. 정본 JSON, CSV 내보내기. dry-run 검증도 CLI. 백엔드·SPA 추출 UI·Argo는 1차 밖 | 사용자 |
+| 2026-12-28 | 인스턴스 추출은 스킬이 아니다. `instance-extract/` CLI가 원문을 읽고 온톨로지로 LLM 추출한다 | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -111,7 +112,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [x] 온톨로지 편집 UI: 탭 줄 추가 버튼, 인스펙터 가독성, 관계 화살표
 - [-] 수집 파이프라인과 쓰기 게이트 실행
 - [-] 스토어 emitter (DB별 제약·매핑 산출)
-- [ ] 비정형 인스턴스 추출 CLI. JSON 정본, CSV 내보내기, 온톨로지 dry-run 검증
+- [x] 비정형 인스턴스 추출 CLI. JSON 정본, CSV 내보내기, 온톨로지 dry-run 검증
 - [ ] PostgreSQL 메타데이터 백엔드
 - [ ] MCP를 별도 바이너리로 분리 (질의 부하·stdio가 필요해질 때)
 - [ ] 속성 단위 수직 분할과 null 채움 merge

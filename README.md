@@ -4,7 +4,8 @@
 
 - `backend/`: Rust. 메타데이터·HTTP API·MCP
 - `frontend/`: React SPA
-- `skills/`: 온톨로지 초안 스킬, 인스턴스 추출 CLI
+- `skills/`: 온톨로지 초안 스킬
+- `instance-extract/`: 비정형 인스턴스 추출 CLI
 - 메타데이터: SQLite (이후 RDB 확장)
 - 그래프 인스턴스: 스토어별 그래프 DB
 
@@ -20,7 +21,8 @@
 | [backend/DESIGN.md](backend/DESIGN.md) | 백엔드 내부 |
 | [frontend/DESIGN.md](frontend/DESIGN.md) | SPA 내부 |
 | [skills/DESIGN.md](skills/DESIGN.md) | 스킬 내부 |
+| [instance-extract/DESIGN.md](instance-extract/DESIGN.md) | 인스턴스 추출 CLI 내부 |
 
 ## Quickstart
 
-백엔드는 [backend/DESIGN.md](backend/DESIGN.md), SPA는 [frontend/DESIGN.md](frontend/DESIGN.md), 스킬은 [skills/DESIGN.md](skills/DESIGN.md) `## Commands`를 본다.
+백엔드는 [backend/DESIGN.md](backend/DESIGN.md), SPA는 [frontend/DESIGN.md](frontend/DESIGN.md), 스킬은 [skills/DESIGN.md](skills/DESIGN.md), 인스턴스 추출은 [instance-extract/DESIGN.md](instance-extract/DESIGN.md) `## Commands`를 본다.

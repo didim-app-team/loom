@@ -1,0 +1,24 @@
+{
+  "ontology_version": "0.1.0",
+  "entities": [
+    {
+      "name": "Person",
+      "id_keys": ["ext_id"],
+      "properties": [
+        { "name": "ext_id", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": false }
+      ]
+    },
+    {
+      "name": "Organization",
+      "id_keys": ["ext_id"],
+      "properties": [
+        { "name": "ext_id", "type": "string", "required": true },
+        { "name": "name", "type": "string", "required": false }
+      ]
+    }
+  ],
+  "relationships": [
+    { "name": "WORKS_AT", "from": "Person", "to": "Organization", "properties": [] }
+  ]
+}

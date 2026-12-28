@@ -18,6 +18,7 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 | `frontend/DESIGN.md` | SPA 내부 설계 (화면·스택·상태) | `frontend/` |
 | `frontend/PRODUCTION_PLAN.md` | SPA MVP→프로덕션 고도화 작업 계획 (현황 진단·WP·완료 기준) | `frontend/` |
 | `skills/DESIGN.md` | 스킬 내부 설계 | `skills/` |
+| `instance-extract/DESIGN.md` | 인스턴스 추출 CLI 내부 설계 | `instance-extract/` |
 
 규칙:
 
@@ -38,4 +39,4 @@ This file provides guidance to AI coding assistants (Claude Code, Codex, Gemini,
 
 ## 3. Status
 
-M7b까지 완료. 그래프 DB 적재는 범위 밖이다. 인스턴스 추출 CLI, 라이브 DB 선택, 나머지 후속은 [ROADMAP.md](ROADMAP.md)에 남아 있다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.
+M7b까지 완료. 그래프 DB 적재는 범위 밖이다. 인스턴스 추출 CLI는 `instance-extract/`에 둔다. 라이브 DB 선택과 나머지 후속은 [ROADMAP.md](ROADMAP.md)에 남아 있다. 계약은 [ARCHITECTURE.md](ARCHITECTURE.md), 내부는 각 `DESIGN.md`.
