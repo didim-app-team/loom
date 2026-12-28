@@ -32,6 +32,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-28 | 그래프 DB 적재·쓰기 게이트 실행·스토어 emitter는 범위 밖. ingest-spec 생성 API는 외부 적재용으로 유지 | 사용자 |
 | 2026-12-28 | 비정형 인스턴스 추출은 `skills/` CLI. 정본 JSON, CSV 내보내기. dry-run 검증도 CLI. 백엔드·SPA 추출 UI·Argo는 1차 밖 | 사용자 |
 | 2026-12-28 | 인스턴스 추출은 스킬이 아니다. `instance-extract/` CLI가 원문을 읽고 온톨로지로 LLM 추출한다 | 사용자 |
+| 2026-12-28 | 스토어 kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`. 테스트·로컬 fixture는 `memory` | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -122,7 +123,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## 미결정
 
-- 첫 라이브 그래프 DB 종류. 후보는 Bolt 기반 Neo4j 또는 Memgraph
+- 라이브 그래프 어댑터·MCP pushdown. kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`
 - 인증·테넌트 권한. 이후 `/mcp/{tenant_id}` 또는 토큰-테넌트 바인딩
 - 속성 타입 배열을 1차에 넣을지
 - `search_entities` 전문 검색을 1차에 넣을지 (1차는 exact)

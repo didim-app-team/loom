@@ -135,13 +135,13 @@ CypherCaps {
 ```
 
 - 테스트 기본: `memory` 어댑터. fixture로 노드·관계를 넣고 introspect가 라벨·타입을 모은다
-- 첫 슬라이스 HTTP kind는 `memory`다. 라이브 엔진은 [ROADMAP.md](../ROADMAP.md) 미결정이다
+- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`memory`다. 라이브 kind는 `dsn_env`가 필요하다. 라이브 어댑터가 없으면 introspect·질의는 실패하고, 테스트 실행은 `memory`를 쓴다
 - `capabilities`가 레벨 2다. 해당 마일스톤 절을 못 돌리면 그 필드를 false로 둔다
 - `unwind_bind_rows`가 false면 복합 키 bind를 키 동등 비교의 OR/AND로 풀어 내린다. 그래도 안 되면 `unsupported_cypher`
 
 `StoreFragment`는 스토어 이름(라벨·관계 타입·속성)으로 rewrite된 읽기 질의다. 도메인 이름은 fragment에 남기지 않는다.
 
-접속 비밀은 `stores.dsn_env`가 가리키는 환경 변수에서만 읽는다. `memory`는 프로세스 안 fixture이며 `dsn_env`가 없다.
+접속 비밀은 `stores.dsn_env`가 가리키는 환경 변수에서만 읽는다. 라이브 kind는 `dsn_env`가 필수다. `memory`는 프로세스 안 fixture이며 `dsn_env`가 없다.
 
 ## query
 

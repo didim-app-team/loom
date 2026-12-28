@@ -42,14 +42,20 @@ fn validate_id(id: &str, path: &str, message: &str) -> Vec<Issue> {
     }
 }
 
+const STORE_KINDS: &[&str] = &["memory", "neo4j", "memgraph", "puppygraph", "hydradb"];
+
+pub fn is_live_store_kind(kind: &str) -> bool {
+    matches!(kind, "neo4j" | "memgraph" | "puppygraph" | "hydradb")
+}
+
 pub fn validate_store_kind(kind: &str) -> Vec<Issue> {
-    if kind == "memory" {
+    if STORE_KINDS.contains(&kind) {
         vec![]
     } else {
         vec![Issue::error(
             "invalid_name",
             "kind",
-            "unsupported store kind; first slice supports memory",
+            "unsupported store kind; expected neo4j, memgraph, puppygraph, hydradb, or memory",
         )]
     }
 }
@@ -67,7 +73,7 @@ pub fn validate_dsn_env(kind: &str, dsn_env: Option<&str>) -> Vec<Issue> {
         (_, None) => vec![Issue::error(
             "invalid_dsn_env",
             "dsn_env",
-            "dsn_env is required for non-memory stores",
+            "dsn_env is required for live stores",
         )],
     }
 }

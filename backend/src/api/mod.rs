@@ -1,6 +1,7 @@
 use crate::domain::{
-    build_ingest_spec, has_errors, ontology_body_changed, validate_coverage, validate_dsn_env,
-    validate_mapping, validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id,
+    build_ingest_spec, has_errors, is_live_store_kind, ontology_body_changed, validate_coverage,
+    validate_dsn_env, validate_mapping, validate_ontology, validate_store_id, validate_store_kind,
+    validate_tenant_id,
     Mapping, MappingDoc, Ontology, OntologyDoc, Store, Tenant,
 };
 use crate::error::{AppError, AppResult};
@@ -484,6 +485,13 @@ async fn introspect_store(
         .get_store(&tid, &sid)
         .await?
         .ok_or_else(|| AppError::not_found("store not found"))?;
+    if is_live_store_kind(&store.kind) {
+        return Err(AppError::validation(vec![crate::domain::Issue::error(
+            "invalid_name",
+            "kind",
+            "live store adapter is not connected",
+        )]));
+    }
     if store.kind != "memory" {
         return Err(AppError::validation(vec![crate::domain::Issue::error(
             "invalid_name",

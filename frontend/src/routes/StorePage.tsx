@@ -90,7 +90,7 @@ export function StorePage() {
         <div className="space-y-6">
           <PageHeader
             title={store.data.id}
-            description={`${store.data.kind} · 핀 ${store.data.ontology_version}`}
+            description={`${store.data.kind}${store.data.dsn_env ? ` · ${store.data.dsn_env}` : ""} · 핀 ${store.data.ontology_version}`}
             actions={
               <>
                 <Button type="button" onClick={() => introspect.mutate()} disabled={introspect.isPending}>

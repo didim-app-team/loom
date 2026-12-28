@@ -6,7 +6,7 @@ import { renderApp } from "@/test/render"
 import { db, schemaKey } from "@/test/db"
 
 describe("StoresPage", () => {
-  it("creates a memory store and rejects a bad id", async () => {
+  it("creates a live store and rejects a bad id", async () => {
     const user = userEvent.setup()
     seedTenant()
     renderApp("/t/acme/stores")
@@ -14,9 +14,20 @@ describe("StoresPage", () => {
     await user.click(screen.getByRole("button", { name: "등록" }))
     await user.click(screen.getByRole("button", { name: "등록 확인" }))
     expect(await screen.findByText("스토어 id 규칙")).toBeInTheDocument()
-    await user.type(screen.getByLabelText("id"), "mem")
+    await user.type(screen.getByLabelText("id"), "neo")
+    expect(screen.getByLabelText("kind")).toHaveValue("neo4j")
+    expect(screen.getByRole("option", { name: "Memgraph" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "PuppyGraph" })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "HydraDB" })).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "등록 확인" }))
-    expect(await screen.findByRole("link", { name: "mem" })).toBeInTheDocument()
+    expect(await screen.findByText("dsn_env 규칙")).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText("kind"), "memory")
+    expect(screen.queryByText("dsn_env 규칙")).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText("kind"), "neo4j")
+    await user.type(screen.getByLabelText("dsn_env"), "LOOM_STORE_NEO")
+    await user.click(screen.getByRole("button", { name: "등록 확인" }))
+    expect(await screen.findByRole("link", { name: "neo" })).toBeInTheDocument()
+    expect(screen.getByText("neo4j")).toBeInTheDocument()
   })
 
   it("shows pin mismatch and confirms delete", async () => {

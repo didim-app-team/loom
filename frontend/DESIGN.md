@@ -69,7 +69,7 @@ frontend/
 | `/` | 테넌트 목록·생성 | 검색, 생성, 삭제 확인 |
 | `/t/:tenantId` | 테넌트 홈 | 버전, 스토어 수, 이름 변경, `/validate` 실행, 테넌트 삭제 |
 | `/t/:tenantId/ontology` | 온톨로지 편집 | 그래프가 메인. 노드·관계 선택 시 상세 Dialog, YAML import/export, 초안 검증, 저장. 목록은 이름 목록이고 클릭 시 같은 Dialog |
-| `/t/:tenantId/stores` | 스토어 목록 | `kind=memory` 등록, 핀 배지, 삭제 |
+| `/t/:tenantId/stores` | 스토어 목록 | kind·`dsn_env` 등록, 핀 배지, 삭제 |
 | `/t/:tenantId/stores/:storeId` | 스토어 | introspect, 스냅샷, 매핑 없을 때만 재핀, ingest-spec, 매핑 삭제, 스토어 삭제 |
 | `/t/:tenantId/stores/:storeId/mapping` | 매핑 | 엔티티 `store_label`+`property_map`, 관계 `store_type`+`property_map` |
 
@@ -107,7 +107,7 @@ frontend/
 - 저장 성공 후 스토어 핀이 테넌트 버전과 같아졌는지 스토어 Query로 다시 읽는다
 - `초안 검증`은 `{ mappings }`를 보낸다. 백엔드가 기존 매핑을 통째로 바꾸므로 SPA가 다른 스토어 매핑을 합쳐 보낸다. 매핑 문서 이슈와 핀/coverage 안내는 나눠 보여 준다
 
-첫 슬라이스 스토어 등록은 `kind=memory`만 받고 `dsn_env`는 보내지 않는다.
+스토어 등록은 kind `neo4j`·`memgraph`·`puppygraph`·`hydradb`와 `dsn_env`(`LOOM_STORE_…`)를 받는다. 테스트·로컬은 `memory`도 고를 수 있고, 그때 `dsn_env`는 보내지 않는다. 기본 kind는 `neo4j`다.
 
 ingest-spec 화면은 읽기 전용이다. 409는 매핑 조회·핀·required `property_map`으로 원인을 나눠 보여 준다. 핀 불일치는 `ontology_version_mismatch`이고, 매핑 없음과 required 미매핑은 `conflict`다.
 

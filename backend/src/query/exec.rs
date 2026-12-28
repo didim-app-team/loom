@@ -39,6 +39,7 @@ pub fn run_cypher(
     let types = query_types(&parsed);
     let requested = requested_props(ctx, &parsed);
     let usable = select_stores(ctx, &types)?;
+    reject_unconnected_live(usable.as_slice())?;
     coverage(ctx, &usable, &types, &requested)?;
     reject_cross_store(ctx, &usable, &parsed)?;
 
@@ -252,6 +253,19 @@ fn hosts(ctx: &QueryContext<'_>, store: &Store, ty: &str) -> bool {
     ctx.mappings
         .iter()
         .any(|(id, m)| id == &store.id && m.hosts_type(ty))
+}
+
+fn reject_unconnected_live(usable: &[&Store]) -> Result<(), QueryError> {
+    if let Some(store) = usable
+        .iter()
+        .find(|store| crate::domain::is_live_store_kind(&store.kind))
+    {
+        return Err(qerr(
+            "unsupported_cypher",
+            format!("store {} kind {} adapter is not connected", store.id, store.kind),
+        ));
+    }
+    Ok(())
 }
 
 fn select_stores<'a>(ctx: &'a QueryContext<'_>, types: &BTreeSet<String>) -> Result<Vec<&'a Store>, QueryError> {

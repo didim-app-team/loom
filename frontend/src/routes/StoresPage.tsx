@@ -28,7 +28,7 @@ export function StoresPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const create = useMutation({
-    mutationFn: (id: string) => endpoints.createStore(tenantId, id),
+    mutationFn: (body: { id: string; kind: string; dsn_env?: string }) => endpoints.createStore(tenantId, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: queryKeys.stores(tenantId) })
       setCreateOpen(false)
@@ -56,7 +56,7 @@ export function StoresPage() {
         loading={stores.isLoading}
         error={stores.error instanceof Error ? stores.error.message : null}
         empty={!stores.isLoading && (stores.data?.items.length ?? 0) === 0}
-        emptyTitle="스토어가 없습니다. memory 스토어를 등록하세요."
+        emptyTitle="스토어가 없습니다. 스토어를 등록하세요."
         emptyAction={
           <Button type="button" onClick={() => setCreateOpen(true)}>
             등록
@@ -112,7 +112,7 @@ export function StoresPage() {
         pending={create.isPending}
         error={create.error instanceof ApiError ? create.error.message : null}
         onOpenChange={setCreateOpen}
-        onCreate={(id) => create.mutate(id)}
+        onCreate={(values) => create.mutate(values)}
       />
       <ConfirmDialog
         open={deleteId !== null}

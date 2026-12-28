@@ -298,3 +298,32 @@ async fn two_store_merge() {
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0]["o.name"], "Acme");
 }
+
+#[tokio::test]
+async fn live_store_kind_without_adapter_is_unsupported() {
+    let (db, graphs, ont) = setup().await;
+    db.insert_store(&Store {
+        id: "store_a".into(),
+        tenant_id: "demo".into(),
+        kind: "neo4j".into(),
+        ontology_version: "0.2.0".into(),
+        dsn_env: Some("LOOM_STORE_A".into()),
+        revision: 1,
+    })
+    .await
+    .unwrap();
+    db.put_mapping("demo", &mapping("store_a", true, true), None)
+        .await
+        .unwrap();
+    let stores = db.list_stores("demo").await.unwrap();
+    let mappings = db.list_mappings("demo").await.unwrap();
+    let ctx = QueryContext {
+        tenant_id: "demo",
+        ontology: &ont,
+        stores: &stores,
+        mappings: &mappings,
+        graphs: &graphs,
+    };
+    let err = run_cypher(&ctx, "MATCH (p:Person) RETURN p.name", &Map::new()).unwrap_err();
+    assert_eq!(err.code, "unsupported_cypher");
+}

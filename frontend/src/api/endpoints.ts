@@ -49,11 +49,11 @@ export const endpoints = {
       body: body ? JSON.stringify(body) : undefined,
     }),
   listStores: (tid: string) => api<{ items: Store[] }>(`/api/tenants/${tid}/stores`),
-  createStore: (tid: string, id: string) =>
+  createStore: (tid: string, body: { id: string; kind: string; dsn_env?: string }) =>
     api<Store>(`/api/tenants/${tid}/stores`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id, kind: "memory" }),
+      body: JSON.stringify(body),
     }),
   getStore: (tid: string, sid: string) => api<Store>(`/api/tenants/${tid}/stores/${sid}`),
   repinStore: (tid: string, sid: string, ontology_version: string) =>

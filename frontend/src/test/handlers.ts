@@ -138,7 +138,7 @@ export const handlers = [
     return HttpResponse.json({ items: db.stores.filter((s) => s.tenant_id === params.tid) })
   }),
   http.post("/api/tenants/:tid/stores", async ({ params, request }) => {
-    const body = (await request.json()) as { id: string; kind: string }
+    const body = (await request.json()) as { id: string; kind: string; dsn_env?: string }
     const tenant = db.tenants.find((t) => t.id === params.tid)
     if (!tenant) return notFound("tenant not found")
     const store = {
@@ -146,6 +146,7 @@ export const handlers = [
       tenant_id: tenant.id,
       kind: body.kind,
       ontology_version: tenant.ontology_version,
+      dsn_env: body.dsn_env,
       revision: 1,
     }
     db.stores.push(store)

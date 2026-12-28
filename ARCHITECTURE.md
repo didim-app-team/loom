@@ -157,9 +157,9 @@ HTTP 문서에는 낙관적 잠금용 `revision`(정수)이 붙는다. YAML impo
 |------|------|
 | `id` | 스토어 id (테넌트 내 유일) |
 | `tenant_id` | 소속 테넌트 |
-| `kind` | 그래프 DB 종류. 예: `memory`, 이후 라이브 엔진 이름 |
+| `kind` | 그래프 DB 종류. `neo4j` \| `memgraph` \| `puppygraph` \| `hydradb`. 테스트·로컬 fixture는 `memory` |
 | `ontology_version` | 스토어 핀. 매핑이 있으면 매핑·테넌트 버전과 같아야 조회에 쓰인다 |
-| `dsn_env` | 접속 비밀의 환경 변수 이름. `^LOOM_STORE_[A-Z0-9_]+$`. 값 자체는 메타 DB에 두지 않음. `memory`는 생략 가능 |
+| `dsn_env` | 접속 비밀의 환경 변수 이름. `^LOOM_STORE_[A-Z0-9_]+$`. 값 자체는 메타 DB에 두지 않음. 라이브 kind는 필수, `memory`는 생략 가능 |
 | `revision` | 스토어 저장 세대 |
 
 등록 시 `ontology_version`은 현재 테넌트 버전으로 핀한다. 온톨로지 버전을 바꿔도 스토어 핀은 자동으로 따라가지 않는다. 매핑이 있으면 `PUT .../mapping`이 핀을 같이 올린다. 매핑이 없을 때만 `PUT .../stores/{sid}`로 재핀한다.
@@ -349,7 +349,7 @@ M7b 추가: `OPTIONAL MATCH`, `WITH`, 최소 `UNWIND`, `OR`, 단일 스토어에
 
 ### 6.4 Cypher 레벨 2
 
-어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다.
+어댑터가 해당 마일스톤 절의 네이티브 지원을 선언한다. 미지원 절은 플래너가 나누거나 `unsupported_cypher`로 거절한다. 라이브 kind(`neo4j`·`memgraph`·`puppygraph`·`hydradb`) 어댑터가 아직 없으면 introspect와 MCP 질의는 같은 이유로 실패한다. 테스트 실행은 `memory` 어댑터를 쓴다.
 
 ### 6.5 오류 코드
 

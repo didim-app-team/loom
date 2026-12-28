@@ -136,6 +136,85 @@ async fn register_two_memory_stores_and_introspect() {
 }
 
 #[tokio::test]
+async fn register_live_store_kinds_and_require_dsn_env() {
+    let (app, _) = setup().await;
+    create_tenant(&app).await;
+
+    for (id, kind) in [
+        ("neo", "neo4j"),
+        ("memg", "memgraph"),
+        ("puppy", "puppygraph"),
+        ("hydra", "hydradb"),
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/tenants/demo/stores")
+                    .header("content-type", "application/json")
+                    .body(Body::from(format!(
+                        r#"{{"id":"{id}","kind":"{kind}","dsn_env":"LOOM_STORE_{}"}}"#,
+                        id.to_ascii_uppercase()
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let (status, body) = json_of(res).await;
+        assert_eq!(status, StatusCode::CREATED, "{kind}");
+        assert_eq!(body["kind"], kind);
+        assert_eq!(body["dsn_env"], format!("LOOM_STORE_{}", id.to_ascii_uppercase()));
+    }
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/tenants/demo/stores")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"id":"need_dsn","kind":"neo4j"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (status, body) = json_of(res).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["issues"][0]["path"], "dsn_env");
+
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/tenants/demo/stores")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"id":"other","kind":"falkordb","dsn_env":"LOOM_STORE_OTHER"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (status, body) = json_of(res).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["issues"][0]["path"], "kind");
+
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/tenants/demo/stores/neo/introspect")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (status, body) = json_of(res).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["issues"][0]["path"], "kind");
+}
+
+#[tokio::test]
 async fn memory_adapter_collects_labels() {
     use loom_backend::graph::{GraphAdapter, MemoryAdapter};
     let mut props = serde_json::Map::new();
