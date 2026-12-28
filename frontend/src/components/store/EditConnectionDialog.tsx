@@ -24,7 +24,7 @@ export function EditConnectionDialog({
   onSave: (body: StoreConnectionBody) => void
 }) {
   const current = store.connection
-  const schema = z.object(connectionShape).superRefine((values, ctx) => checkConnection(store.kind, values, ctx, current))
+  const schema = z.object(connectionShape).superRefine((values, ctx) => checkConnection(store.kind, values, ctx, current, store.embedding))
   const form = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -32,6 +32,8 @@ export function EditConnectionDialog({
       url: current?.url ?? "",
       user: current?.user ?? "",
       namespace: store.namespace ?? "",
+      embeddingUrl: store.embedding?.url ?? "",
+      embeddingModel: store.embedding?.model ?? "",
     },
   })
   return (
@@ -40,8 +42,8 @@ export function EditConnectionDialog({
         <DialogHeader>
           <DialogTitle>접속 수정</DialogTitle>
         </DialogHeader>
-        <form className="space-y-3" onSubmit={form.handleSubmit((values) => onSave(connectionBody(store.kind, values)))}>
-          <ConnectionFields spec={spec} register={form.register} errors={form.formState.errors} secretSet={current?.secret_set} />
+        <form className="space-y-3" onSubmit={form.handleSubmit((values) => onSave(connectionBody(store.kind, values, store.embedding)))}>
+          <ConnectionFields spec={spec} register={form.register} errors={form.formState.errors} secretSet={current?.secret_set} embedding={store.kind === "qdrant" ? { secretSet: store.embedding?.secret_set } : undefined} />
           <p className="text-xs text-muted-foreground">접속 대상이 바뀌면 스키마 스냅샷을 지웁니다. 매핑은 유지합니다.</p>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>

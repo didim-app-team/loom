@@ -3,7 +3,8 @@ mod validate;
 
 pub use ingest::build_ingest_spec;
 pub use validate::{
-    is_live_store_kind, is_vector_store_kind, ontology_body_changed, validate_connection, validate_coverage, validate_mapping,
+    is_live_store_kind, is_vector_store_kind, ontology_body_changed, validate_connection, validate_coverage, validate_embedding,
+    validate_mapping, validate_vector_mapping,
     validate_namespace, validate_ontology, validate_store_id, validate_store_kind, validate_tenant_id,
 };
 
@@ -83,7 +84,23 @@ pub struct Store {
     pub connection: Option<StoreConnection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding: Option<StoreEmbedding>,
     pub revision: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StoreEmbedding {
+    pub url: String,
+    pub model: String,
+    pub secret_set: bool,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct EmbeddingInput {
+    pub url: String,
+    pub model: String,
+    pub secret: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -152,6 +169,16 @@ pub struct Mapping {
     pub entities: Vec<EntityMapping>,
     #[serde(default)]
     pub relationships: Vec<RelationshipMapping>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector: Option<VectorMapping>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct VectorMapping {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub type_field: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector_name: Option<String>,
 }
 
 impl Mapping {
@@ -237,6 +264,10 @@ pub struct IngestSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub namespace: Option<String>,
     pub ontology_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector: Option<VectorMapping>,
     pub entities: Vec<IngestEntity>,
     pub relationships: Vec<IngestRelationship>,
 }

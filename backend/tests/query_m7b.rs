@@ -84,6 +84,7 @@ fn mapping(store: &str, person: bool, org: bool, works: bool, knows: bool) -> Ma
         ontology_version: "0.2.0".into(),
         entities,
         relationships,
+        vector: None,
     }
 }
 
@@ -120,6 +121,7 @@ async fn add_store(db: &SqliteStore, id: &str) {
         ontology_version: "0.2.0".into(),
         connection: None,
         namespace: None,
+        embedding: None,
         revision: 1,
     })
     .await

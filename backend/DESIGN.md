@@ -24,6 +24,13 @@ tests/fixtures/puppygraph.sh down
 tests/fixtures/hydradb.sh down
 ```
 
+Qdrant 통합 테스트는 아래 DB가 있을 때만 돈다. 임베딩 API는 테스트 안의 가짜 서버를 쓴다.
+
+```bash
+docker run -d --name loom-qdrant-test -p 127.0.0.1:16333:6333 -e QDRANT__SERVICE__API_KEY=loomtest123 qdrant/qdrant
+LOOM_TEST_QDRANT_URL=http://127.0.0.1:16333 cargo test --test qdrant_live
+```
+
 ## 역할
 
 단일 프로세스에서 HTTP API와 MCP(`/mcp`)를 연다. 메타데이터 DB와 그래프 어댑터를 두 표면이 공유한다. 인스턴스 추출과 그래프 DB 적재는 하지 않는다. `/validate`는 온톨로지·매핑 초안만 검사한다.
@@ -42,7 +49,7 @@ backend/
     domain/         타입, 검증, ingest-spec 생성
     persist/        저장소 trait + sqlite 구현
     query/          파서, 가드, 플래너, 실행기, search
-    graph/          GraphAdapter trait + memory·neo4j·memgraph·puppygraph·hydradb 구현
+    graph/          GraphAdapter trait + memory·neo4j·memgraph·puppygraph·hydradb·qdrant 구현
     events/         URI 목록 변경 broadcast
   migrations/sqlite/
   tests/
@@ -73,13 +80,13 @@ SQLite: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `busy_timeout =
 |--------|----|------|
 | `tenants` | `id` | name, ontology_version, revision |
 | `ontologies` | `tenant_id` | ontology_version, payload_json, revision |
-| `stores` | `(tenant_id, id)` | kind, ontology_version, connection_url, connection_user, connection_secret, namespace, revision |
+| `stores` | `(tenant_id, id)` | kind, ontology_version, connection_url, connection_user, connection_secret, namespace, embedding_url, embedding_model, embedding_secret, revision |
 | `store_schema_snapshots` | `(tenant_id, store_id)` | payload_json, captured_at |
 | `mappings` | `(tenant_id, store_id)` | ontology_version, payload_json, revision |
 
-`ontologies`·`stores`·`mappings`는 `tenants`를 참조한다. 스냅샷·매핑은 해당 스토어를 참조한다. 테넌트 삭제와 스토어 삭제는 cascade. 연결할 때 `stores.namespace`가 없으면 `002_store_namespace.sql`, `connection_url`이 없으면 `003_store_connection.sql`을 적용한다. 003은 `dsn_env` 컬럼을 지운다.
+`ontologies`·`stores`·`mappings`는 `tenants`를 참조한다. 스냅샷·매핑은 해당 스토어를 참조한다. 테넌트 삭제와 스토어 삭제는 cascade. 연결할 때 `stores.namespace`가 없으면 `002_store_namespace.sql`, `connection_url`이 없으면 `003_store_connection.sql`, `embedding_url`이 없으면 `004_store_embedding.sql`을 적용한다. 003은 `dsn_env` 컬럼을 지운다.
 
-`connection_secret`은 AES-256-GCM 암호문이다. nonce는 매번 새로 만들고, AAD는 `tenant_id/store_id`다. 암호화는 `persist/secret.rs`가 맡고 `Store`에는 `secret_set`만 싣는다.
+`connection_secret`은 AES-256-GCM 암호문이다. nonce는 매번 새로 만들고, AAD는 `tenant_id/store_id`다. `embedding_secret`도 같은 방식이고 AAD는 `tenant_id/store_id/embedding`이다. 암호화는 `persist/secret.rs`가 맡고 `Store`에는 `secret_set`만 싣는다.
 
 온톨로지는 문서 한 행이다. 다형 property 테이블과 버전 이력 테이블은 1차에 없다. `payload_json`은 ARCHITECTURE §4 논리 문서다. `revision`은 컬럼에만 두고 JSON 정본에는 넣지 않는다.
 
@@ -108,6 +115,8 @@ SQLite: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL`, `busy_timeout =
 | `version_not_bumped` | 본문이 바뀌었는데 `ontology_version`이 같음 |
 | `invalid_connection` | `connection` 누락, `url` scheme·형식 오류, kind별 `user`·`secret` 규칙 위반, `memory`에 지정 |
 | `invalid_namespace` | `namespace` 형식 오류, `qdrant`에서 누락, `memory`에 지정 |
+| `invalid_embedding` | `qdrant` 밖의 `embedding`, `url`·`model` 오류 |
+| `invalid_vector_mapping` | 벡터 스토어의 관계 매핑, 엔티티 중복 호스팅, `type_field` 없이 엔티티 여럿, `qdrant` 밖의 `vector` |
 | `unknown_domain_name` | 매핑 이름이 온톨로지에 없음 |
 | `unmapped_endpoint` | 관계 매핑의 양끝 엔티티가 같은 스토어에 없음 |
 | `mapping_version_mismatch` | 매핑 `ontology_version` ≠ 테넌트 버전 |
@@ -129,7 +138,7 @@ ingest-spec 생성:
 
 1. 스토어 핀 == 테넌트 버전, 매핑 존재
 2. 매핑된 각 엔티티·관계에 대해 온톨로지 속성 정의를 붙인다
-3. 도메인 `required: true` 속성이 `property_map`에 없으면 409
+3. 도메인 `required: true` 속성이 `property_map`에 없으면 409. `qdrant`는 `id_keys`만 본다
 4. 관계에는 `from`/`to`/`properties`를 온톨로지에서 복사한다
 
 ## graph
@@ -151,7 +160,7 @@ CypherCaps {
 ```
 
 - 테스트 기본: `memory` 어댑터. fixture로 노드·관계를 넣고 introspect가 라벨·타입을 모은다
-- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. `neo4j`·`memgraph`·`puppygraph`·`hydradb`는 라이브 어댑터를 쓰고, 나머지 라이브 kind는 introspect·질의가 실패한다. 테스트 실행은 `memory`를 쓴다
+- HTTP kind는 `neo4j`·`memgraph`·`puppygraph`·`hydradb`·`pgvector`·`qdrant`·`memory`다. 라이브 kind는 `connection`이 필요하다. `neo4j`·`memgraph`·`puppygraph`·`hydradb`는 라이브 어댑터를 쓰고, `qdrant`는 벡터 어댑터를 쓰고, `pgvector`는 introspect가 실패한다. 테스트 실행은 `memory`를 쓴다
 - 벡터 kind `pgvector`·`qdrant`는 `select_stores`, `mapped_props`, MCP 타입 목록, `validate_coverage`에서 뺀다
 - `capabilities`가 레벨 2다. 해당 마일스톤 절을 못 돌리면 그 필드를 false로 둔다
 - `unwind_bind_rows`를 쓸 수 없는 `hydradb`는 bind 값을 `IN` 목록으로 내리고 결과를 어댑터에서 입력 행과 맞춘다
@@ -174,6 +183,13 @@ CypherCaps {
 - `hydradb`는 Bolt 5만 받으므로 `neo4j` 0.2 드라이버를 blocking 스레드에서 쓴다. 사용자명은 `neo4j`, 비밀번호는 `secret` 토큰이고 auto-commit 읽기로 실행한다. 기본 엔진 `experimental`을 기준으로 한다
 - `hydradb` fragment는 `UNWIND` 없이 `MATCH`로 시작한다. 입력 행 bind는 속성마다 `IN` 목록으로 내리고, 돌려받은 bind 값으로 입력 행과 맞춘다. 복합 bind에서 후보가 상한을 채우면 입력 행 묶음마다 다시 조회한다. 가변 길이 관계는 관계 목록을 받아 매핑된 속성만 남긴다
 - `hydradb` introspect는 노드와 관계를 훑어 라벨·타입을 모으고, 노드 upsert 키 `id`를 `key_candidates`에 넣는다
+
+### qdrant
+
+- REST API를 `reqwest`로 호출한다. `secret`은 `api-key` 헤더로 보내고 제한 시간은 15초다. 실패는 `store_unavailable`
+- introspect는 컬렉션 정보를 확인하고 포인트 최대 100개의 payload 필드를 관측한다. 저장된 매핑에 `vector.type_field`가 있으면 그 값마다 라벨을 나누고, 없으면 컬렉션 이름 하나로 둔다
+- 임베딩은 `<embedding.url>/embeddings`에 `{ model, input }`을 보내 `data[0].embedding`을 받는다
+- 후보 검색은 `POST /collections/{namespace}/points/query`에 벡터, `using`, `type_field` 필터, `id_keys` payload만 요청한다
 
 ## query
 
@@ -241,6 +257,8 @@ List       := '[' (Value (',' Value)*)? ']'
 11. RETURN을 도메인 속성명으로 투영. `RETURN n`은 매핑된 도메인 속성 객체. 스토어 전용 속성은 넣지 않는다
 
 `search_entities`: `type` 필수. 필터 속성이 온톨로지에 없으면 `ontology_guard_rejected`. 요청 속성 수집 규칙은 `run_cypher`와 같다. 기본 limit 50, 최대 100.
+
+`query`가 있으면 그래프 쪽 가드와 coverage를 먼저 확인하고 벡터 후보를 고른다. 후보 수는 `limit`이고 `filters`가 있으면 `limit`의 10배(최대 1000)다. 후보 `id_keys`를 입력 행으로 넣어 그래프를 조회한 뒤 유사도 순으로 정렬해 `limit`만큼 돌려준다. 그래프에 없는 후보는 뺀다.
 
 `list_entity_types` / `list_relationship_types`: 핀 일치·매핑된 스토어에 한 번이라도 나온 타입만, 온톨로지 스키마를 반환한다.
 
@@ -320,4 +338,5 @@ TDD. 메모리 어댑터와 `sqlite::memory:`로 고정한다.
 - query M7a: 파일럿 `WORKS_AT`, 2 스토어 merge, 구 핀 중복 호스팅 실패, 질의와 무관한 구 핀 스토어 무시, 미매핑 속성 `coverage_miss`, `$store_id` 허용, `$__loom_x` 거부
 - query M7b: OPTIONAL MATCH null 유지, WITH·UNWIND·OR, 단일 스토어 가변 길이, 교차 스토어 OPTIONAL left outer, 교차 스토어 가변 길이·OR 거부
 - neo4j·memgraph·puppygraph·hydradb: fragment rewrite 단위 테스트. `LOOM_TEST_<KIND>_URL`이 있으면 introspect·조회·교차 스토어 join 통합 테스트
+- qdrant: 임베딩 설정·벡터 매핑 검증. `LOOM_TEST_QDRANT_URL`이 있으면 introspect와 `query` 검색 통합 테스트
 - mcp: Resource 목록이 매핑 생성 후에야 mapping URI를 포함

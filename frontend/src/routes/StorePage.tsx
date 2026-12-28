@@ -174,6 +174,20 @@ export function StorePage() {
                   <dd>{store.data.connection.secret_set ? "설정됨" : "없음"}</dd>
                   <dt className="text-muted-foreground">{spec.namespace.label}</dt>
                   <dd className="break-all">{store.data.namespace ?? "DB 기본값"}</dd>
+                  {store.data.kind === "qdrant" ? (
+                    <>
+                      <dt className="text-muted-foreground">임베딩 주소</dt>
+                      <dd className="break-all">{store.data.embedding?.url ?? "없음"}</dd>
+                      {store.data.embedding ? (
+                        <>
+                          <dt className="text-muted-foreground">임베딩 모델</dt>
+                          <dd className="break-all">{store.data.embedding.model}</dd>
+                          <dt className="text-muted-foreground">임베딩 API 키</dt>
+                          <dd>{store.data.embedding.secret_set ? "설정됨" : "없음"}</dd>
+                        </>
+                      ) : null}
+                    </>
+                  ) : null}
                 </dl>
               ) : (
                 <p className="text-muted-foreground">접속 정보가 없습니다.</p>

@@ -46,14 +46,22 @@ pub trait StoreRepo: Send + Sync {
     async fn get_store(&self, tenant_id: &str, store_id: &str) -> anyhow::Result<Option<Store>>;
     async fn insert_store(&self, store: &Store) -> anyhow::Result<()>;
     async fn insert_store_with_secret(&self, store: &Store, secret: Option<&str>) -> anyhow::Result<()>;
+    async fn insert_store_with_secrets(
+        &self,
+        store: &Store,
+        secret: Option<&str>,
+        embedding_secret: Option<&str>,
+    ) -> anyhow::Result<()>;
     async fn update_store_connection(
         &self,
         store: &Store,
         secret: SecretUpdate<'_>,
+        embedding_secret: SecretUpdate<'_>,
         expected_revision: i64,
         drop_snapshot: bool,
     ) -> anyhow::Result<PutOutcome>;
     async fn store_secret(&self, tenant_id: &str, store_id: &str) -> anyhow::Result<Option<String>>;
+    async fn embedding_secret(&self, tenant_id: &str, store_id: &str) -> anyhow::Result<Option<String>>;
     async fn update_store_pin(
         &self,
         tenant_id: &str,

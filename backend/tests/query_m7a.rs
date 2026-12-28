@@ -69,6 +69,7 @@ fn mapping(store: &str, person_name: bool, org: bool) -> Mapping {
         ontology_version: "0.2.0".into(),
         entities,
         relationships,
+        vector: None,
     }
 }
 
@@ -108,6 +109,7 @@ async fn add_store(db: &SqliteStore, id: &str, pin: &str) {
         ontology_version: pin.into(),
         connection: None,
         namespace: None,
+        embedding: None,
         revision: 1,
     })
     .await
@@ -313,6 +315,7 @@ async fn live_store_without_attached_adapter_is_unavailable() {
         ontology_version: "0.2.0".into(),
         connection: None,
         namespace: None,
+        embedding: None,
         revision: 1,
     })
     .await
@@ -344,6 +347,7 @@ async fn vector_store_is_excluded_from_cypher_and_coverage() {
         ontology_version: "0.2.0".into(),
         connection: None,
         namespace: None,
+        embedding: None,
         revision: 1,
     })
     .await

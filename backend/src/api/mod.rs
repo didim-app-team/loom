@@ -1,8 +1,8 @@
 use crate::domain::{
-    build_ingest_spec, has_errors, is_live_store_kind, ontology_body_changed, validate_connection, validate_coverage,
+    build_ingest_spec, has_errors, is_live_store_kind, ontology_body_changed, validate_connection, validate_coverage, validate_embedding, validate_vector_mapping,
     validate_mapping, validate_namespace, validate_ontology, validate_store_id, validate_store_kind,
     validate_tenant_id,
-    ConnectionInput, Issue, Mapping, MappingDoc, Ontology, OntologyDoc, Store, StoreConnection, Tenant,
+    ConnectionInput, EmbeddingInput, Issue, StoreEmbedding, Mapping, MappingDoc, Ontology, OntologyDoc, Store, StoreConnection, Tenant,
 };
 use crate::error::{AppError, AppResult};
 use crate::events::EventBus;
@@ -335,13 +335,19 @@ async fn validate_tenant(
     };
     for (sid, mapping) in &mappings {
         let snapshot = state.store.get_snapshot(&tid, sid).await?;
+        let store = stores.iter().find(|s| s.id == *sid);
+        let snapshot = match (store, snapshot) {
+            (Some(store), Some(schema)) => Some(snapshot_for(store, mapping, schema)),
+            (_, snapshot) => snapshot,
+        };
         issues.extend(validate_mapping(
             mapping,
             &ontology,
             &tenant.ontology_version,
             snapshot.as_ref(),
         ));
-        if let Some(store) = stores.iter().find(|s| s.id == *sid) {
+        if let Some(store) = store {
+            issues.extend(validate_vector_mapping(store, mapping, &stores, &mappings));
             if store.ontology_version != tenant.ontology_version {
                 issues.push(crate::domain::Issue::error(
                     "ontology_version_mismatch",
@@ -366,12 +372,41 @@ struct CreateStore {
     kind: String,
     connection: Option<ConnectionInput>,
     namespace: Option<String>,
+    embedding: Option<EmbeddingInput>,
 }
 
 #[derive(Deserialize)]
 struct UpdateConnection {
     connection: Option<ConnectionInput>,
     namespace: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    embedding: Option<Option<EmbeddingInput>>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<EmbeddingInput>>, D::Error> {
+    Option::<EmbeddingInput>::deserialize(d).map(Some)
+}
+
+fn public_embedding(input: &EmbeddingInput, secret_set: bool) -> StoreEmbedding {
+    StoreEmbedding { url: input.url.clone(), model: input.model.trim().to_string(), secret_set }
+}
+
+/// Qdrant 스냅샷에 라벨이 없으면 관측된 payload 필드를 그 라벨의 것으로 본다.
+fn snapshot_for(store: &Store, mapping: &Mapping, mut schema: crate::domain::StoreSchema) -> crate::domain::StoreSchema {
+    if store.kind != "qdrant" || schema.labels.is_empty() {
+        return schema;
+    }
+    let properties: Vec<_> = schema.labels.iter().flat_map(|l| l.properties.clone()).collect();
+    for em in &mapping.entities {
+        if !schema.labels.iter().any(|l| l.name == em.store_label) {
+            schema.labels.push(crate::domain::SchemaLabel {
+                name: em.store_label.clone(),
+                properties: properties.clone(),
+                key_candidates: vec![],
+            });
+        }
+    }
+    schema
 }
 
 fn non_empty(value: &Option<String>) -> Option<&str> {
@@ -432,13 +467,15 @@ async fn create_store(
     let secret = body.connection.as_ref().and_then(|c| non_empty(&c.secret));
     issues.extend(validate_connection(&body.kind, body.connection.as_ref(), secret.is_some()));
     issues.extend(validate_namespace(&body.kind, body.namespace.as_deref()));
+    issues.extend(validate_embedding(&body.kind, body.embedding.as_ref()));
+    let embedding_secret = body.embedding.as_ref().and_then(|e| non_empty(&e.secret));
     if has_errors(&issues) {
         return Err(AppError::validation(issues));
     }
     if state.store.get_store(&tid, &body.id).await?.is_some() {
         return Err(AppError::conflict("conflict", "store already exists"));
     }
-    require_secret_key(&state, secret)?;
+    require_secret_key(&state, secret.or(embedding_secret))?;
     let store = Store {
         id: body.id,
         tenant_id: tid,
@@ -446,9 +483,10 @@ async fn create_store(
         ontology_version: tenant.ontology_version,
         connection: body.connection.as_ref().map(|c| public_connection(c, secret.is_some())),
         namespace: body.namespace.filter(|s| !s.is_empty()),
+        embedding: body.embedding.as_ref().map(|e| public_embedding(e, embedding_secret.is_some())),
         revision: 1,
     };
-    state.store.insert_store_with_secret(&store, secret).await?;
+    state.store.insert_store_with_secrets(&store, secret, embedding_secret).await?;
     state.events.list_changed();
     Ok((StatusCode::CREATED, Json(store)))
 }
@@ -541,15 +579,44 @@ async fn update_store_connection(
         ));
     }
     issues.extend(validate_namespace(&store.kind, namespace.as_deref()));
+    let mut embedding_secret = SecretUpdate::Keep;
+    match &body.embedding {
+        None => {}
+        Some(None) => {
+            store.embedding = None;
+            embedding_secret = SecretUpdate::Clear;
+        }
+        Some(Some(next)) => {
+            issues.extend(validate_embedding(&store.kind, Some(next)));
+            let had = store.embedding.as_ref().is_some_and(|e| e.secret_set);
+            embedding_secret = match next.secret.as_deref() {
+                None => SecretUpdate::Keep,
+                Some("") => SecretUpdate::Clear,
+                Some(s) => SecretUpdate::Set(s),
+            };
+            let kept = had && matches!(embedding_secret, SecretUpdate::Keep);
+            if kept && store.embedding.as_ref().is_some_and(|e| e.url != next.url) {
+                issues.push(Issue::error(
+                    "invalid_embedding",
+                    "embedding.secret",
+                    "secret must be re-entered when url changes",
+                ));
+            }
+            store.embedding = Some(public_embedding(next, kept || matches!(embedding_secret, SecretUpdate::Set(_))));
+        }
+    }
     if has_errors(&issues) {
         return Err(AppError::validation(issues));
     }
     require_secret_key(&state, non_empty(&input.secret))?;
+    if let SecretUpdate::Set(s) = embedding_secret {
+        require_secret_key(&state, Some(s))?;
+    }
     let drop_snapshot = endpoint_changed || store.namespace != namespace;
     let had_snapshot = drop_snapshot && state.store.get_snapshot(&tid, &sid).await?.is_some();
     store.connection = Some(next);
     store.namespace = namespace;
-    match state.store.update_store_connection(&store, secret, expected, drop_snapshot).await? {
+    match state.store.update_store_connection(&store, secret, embedding_secret, expected, drop_snapshot).await? {
         PutOutcome::Updated(rev) => store.revision = rev,
         _ => return Err(AppError::precondition("revision mismatch")),
     }
@@ -587,6 +654,12 @@ async fn introspect_store(
         let unavailable = |e: crate::graph::StoreUnavailable| AppError::store_unavailable(e.to_string());
         let adapter = attach_live(&state, &store).await.map_err(unavailable)?;
         adapter.introspect().await.map_err(unavailable)?
+    } else if store.kind == "qdrant" {
+        let unavailable = |e: crate::graph::StoreUnavailable| AppError::store_unavailable(e.to_string());
+        let mapping = state.store.get_mapping(&tid, &sid).await?;
+        let type_field = mapping.as_ref().and_then(|(m, _)| m.vector.as_ref()?.type_field.as_deref());
+        let adapter = qdrant_adapter(&state, &store).await.map_err(unavailable)?;
+        adapter.introspect(type_field).await.map_err(unavailable)?
     } else {
         if is_live_store_kind(&store.kind) {
             return Err(AppError::validation(vec![crate::domain::Issue::error(
@@ -608,6 +681,20 @@ async fn introspect_store(
         state.events.list_changed();
     }
     Ok(Json(schema))
+}
+
+pub async fn qdrant_adapter(
+    state: &AppState,
+    store: &Store,
+) -> Result<crate::graph::QdrantAdapter, crate::graph::StoreUnavailable> {
+    let unavailable = |e: anyhow::Error| {
+        tracing::warn!(store = %store.id, "store secret: {e}");
+        crate::graph::StoreUnavailable(store.id.clone())
+    };
+    let secret = state.store.store_secret(&store.tenant_id, &store.id).await.map_err(unavailable)?;
+    let embedding = state.store.embedding_secret(&store.tenant_id, &store.id).await.map_err(unavailable)?;
+    crate::graph::QdrantAdapter::new(store, secret, embedding)
+        .ok_or_else(|| crate::graph::StoreUnavailable(store.id.clone()))
 }
 
 pub async fn attach_live(
@@ -671,13 +758,23 @@ async fn put_mapping(
     Json(mut mapping): Json<Mapping>,
 ) -> AppResult<Json<MappingPutResponse>> {
     let tenant = require_tenant(&state, &tid).await?;
-    if state.store.get_store(&tid, &sid).await?.is_none() {
+    let Some(store) = state.store.get_store(&tid, &sid).await? else {
         return Err(AppError::not_found("store not found"));
-    }
+    };
     mapping.store_id = sid.clone();
+    if let Some(v) = &mut mapping.vector {
+        v.type_field = v.type_field.take().filter(|s| !s.trim().is_empty());
+        v.vector_name = v.vector_name.take().filter(|s| !s.trim().is_empty());
+    }
     let (ontology, _) = require_ontology(&state, &tid).await?;
-    let snapshot = state.store.get_snapshot(&tid, &sid).await?;
-    let issues = validate_mapping(&mapping, &ontology, &tenant.ontology_version, snapshot.as_ref());
+    let snapshot = state.store.get_snapshot(&tid, &sid).await?.map(|s| snapshot_for(&store, &mapping, s));
+    let mut issues = Vec::new();
+    if mapping.vector.is_some() || crate::domain::is_vector_store_kind(&store.kind) {
+        let stores = state.store.list_stores(&tid).await?;
+        let mappings = state.store.list_mappings(&tid).await?;
+        issues = validate_vector_mapping(&store, &mapping, &stores, &mappings);
+    }
+    issues.extend(validate_mapping(&mapping, &ontology, &tenant.ontology_version, snapshot.as_ref()));
     if has_errors(&issues) {
         return Err(AppError::validation(issues));
     }

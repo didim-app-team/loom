@@ -72,6 +72,7 @@ async fn adds_namespace_to_existing_stores_table() {
         ontology_version: "0.1.0".into(),
         connection: None,
         namespace: Some("demo".into()),
+        embedding: None,
         revision: 1,
     })
     .await

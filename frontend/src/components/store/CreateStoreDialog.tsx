@@ -74,7 +74,7 @@ export function CreateStoreDialog({
                 const next = event.target.value as StoreKind
                 setKind(next)
                 form.setValue("kind", next, { shouldValidate: true })
-                form.clearErrors(["url", "user", "secret", "namespace"])
+                form.clearErrors(["url", "user", "secret", "namespace", "embeddingUrl", "embeddingModel"])
               }}
             >
               <optgroup label="그래프">
@@ -99,6 +99,7 @@ export function CreateStoreDialog({
               spec={spec}
               register={form.register as unknown as UseFormRegister<ConnectionValues>}
               errors={form.formState.errors}
+              embedding={kind === "qdrant" ? {} : undefined}
             />
           ) : (
             <p className="text-sm text-muted-foreground">memory는 테스트·로컬 fixture이며 접속 정보가 없습니다.</p>

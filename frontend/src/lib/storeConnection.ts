@@ -1,5 +1,5 @@
 import { z } from "zod"
-import type { StoreConnection, StoreConnectionBody } from "@/api/types"
+import type { StoreConnection, StoreConnectionBody, StoreEmbedding } from "@/api/types"
 import { storeConnection } from "@/lib/storeKinds"
 
 export const connectionShape = {
@@ -8,11 +8,30 @@ export const connectionShape = {
   secret: z.string(),
   namespace: z.string(),
   clearSecret: z.boolean(),
+  embeddingUrl: z.string(),
+  embeddingModel: z.string(),
+  embeddingSecret: z.string(),
+  clearEmbeddingSecret: z.boolean(),
 }
 
-export type ConnectionValues = { url: string; user: string; secret: string; namespace: string; clearSecret: boolean }
+export type ConnectionValues = {
+  url: string
+  user: string
+  secret: string
+  namespace: string
+  clearSecret: boolean
+  embeddingUrl: string
+  embeddingModel: string
+  embeddingSecret: string
+  clearEmbeddingSecret: boolean
+}
 
-export const emptyConnection: ConnectionValues = { url: "", user: "", secret: "", namespace: "", clearSecret: false }
+export const emptyConnection: ConnectionValues = { url: "", user: "", secret: "", namespace: "", clearSecret: false,
+  embeddingUrl: "",
+  embeddingModel: "",
+  embeddingSecret: "",
+  clearEmbeddingSecret: false,
+}
 
 function urlOk(raw: string, schemes: string[]) {
   try {
@@ -23,7 +42,7 @@ function urlOk(raw: string, schemes: string[]) {
   }
 }
 
-export function checkConnection(kind: string, values: ConnectionValues, ctx: z.RefinementCtx, current?: StoreConnection) {
+export function checkConnection(kind: string, values: ConnectionValues, ctx: z.RefinementCtx, current?: StoreConnection, embedding?: StoreEmbedding) {
   const spec = storeConnection(kind)
   if (!spec) return
   const fail = (path: keyof ConnectionValues, message: string) => ctx.addIssue({ code: "custom", path: [path], message })
@@ -39,9 +58,15 @@ export function checkConnection(kind: string, values: ConnectionValues, ctx: z.R
   if ((ns.required || values.namespace) && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/.test(values.namespace)) {
     fail("namespace", `${ns.label} 규칙`)
   }
+  if (kind === "qdrant" && (values.embeddingUrl || values.embeddingModel)) {
+    if (!urlOk(values.embeddingUrl, ["http", "https"])) fail("embeddingUrl", "임베딩 주소 규칙")
+    if (!values.embeddingModel.trim()) fail("embeddingModel", "임베딩 모델 필수")
+    const kept = embedding?.secret_set && !values.clearEmbeddingSecret && !values.embeddingSecret
+    if (kept && embedding.url !== values.embeddingUrl) fail("embeddingSecret", "임베딩 주소를 바꾸면 임베딩 API 키 입력이 필요합니다")
+  }
 }
 
-export function connectionBody(kind: string, values: ConnectionValues): StoreConnectionBody {
+export function connectionBody(kind: string, values: ConnectionValues, embedding?: StoreEmbedding): StoreConnectionBody {
   const spec = storeConnection(kind)
   if (!spec) return {}
   return {
@@ -51,5 +76,17 @@ export function connectionBody(kind: string, values: ConnectionValues): StoreCon
       secret: values.clearSecret ? "" : values.secret || undefined,
     },
     namespace: values.namespace || undefined,
+    embedding:
+      kind !== "qdrant"
+        ? undefined
+        : values.embeddingUrl || values.embeddingModel
+          ? {
+              url: values.embeddingUrl,
+              model: values.embeddingModel.trim(),
+              secret: values.clearEmbeddingSecret ? "" : values.embeddingSecret || undefined,
+            }
+          : embedding
+            ? null
+            : undefined,
   }
 }

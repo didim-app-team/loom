@@ -19,6 +19,7 @@ export function alignMapping(ontology: OntologyTypes, mapping: Mapping | Mapping
       const found = mapping.relationships.find((item) => item.name === relationship.name)
       return found ?? { name: relationship.name, store_type: "", property_map: {} }
     }),
+    vector: mapping.vector,
   }
 }
 
@@ -57,12 +58,15 @@ export function mergeDraftMappings(
 export function snapshotWarnings(
   mapping: Mapping | MappingDraft,
   schema?: { labels: { name: string; properties: { name: string }[] }[]; relationship_types: { name: string }[] },
+  qdrant = false,
 ) {
   if (!schema) return mapping.entities.flatMap((em, i) => (em.store_label.trim() ? [`entities[${i}].store_label`] : []))
   const warnings: string[] = []
   mapping.entities.forEach((em, i) => {
     if (!em.store_label.trim()) return
-    const label = schema.labels.find((l) => l.name === em.store_label)
+    const label =
+      schema.labels.find((l) => l.name === em.store_label) ??
+      (qdrant && schema.labels.length > 0 ? { properties: schema.labels.flatMap((l) => l.properties) } : undefined)
     if (!label) warnings.push(`entities[${i}].store_label`)
     else {
       for (const [domain, storeProp] of Object.entries(em.property_map)) {

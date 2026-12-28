@@ -103,6 +103,57 @@ pub fn validate_connection(kind: &str, conn: Option<&ConnectionInput>, has_secre
     issues
 }
 
+pub fn validate_embedding(kind: &str, input: Option<&EmbeddingInput>) -> Vec<Issue> {
+    let Some(input) = input else { return vec![] };
+    let issue = |path: &str, msg: &str| Issue::error("invalid_embedding", path, msg);
+    if kind != "qdrant" {
+        return vec![issue("embedding", "embedding is only used by qdrant stores")];
+    }
+    let mut issues = Vec::new();
+    if !connection_url_ok("qdrant", &input.url) {
+        issues.push(issue("embedding.url", "url must use http or https and contain no credentials"));
+    }
+    if input.model.trim().is_empty() {
+        issues.push(issue("embedding.model", "model is required"));
+    }
+    issues
+}
+
+/// 벡터 스토어 매핑 규칙. `mappings`는 같은 테넌트의 다른 매핑을 포함한다.
+pub fn validate_vector_mapping(store: &Store, mapping: &Mapping, stores: &[Store], mappings: &[(String, Mapping)]) -> Vec<Issue> {
+    let issue = |path: String, msg: String| Issue::error("invalid_vector_mapping", path, msg);
+    let mut issues = Vec::new();
+    if mapping.vector.is_some() && store.kind != "qdrant" {
+        issues.push(issue("vector".into(), "vector is only used by qdrant stores".into()));
+    }
+    if !is_vector_store_kind(&store.kind) {
+        return issues;
+    }
+    if !mapping.relationships.is_empty() {
+        issues.push(issue("relationships".into(), "vector stores do not map relationships".into()));
+    }
+    if store.kind == "qdrant" {
+        let type_field = mapping.vector.as_ref().and_then(|v| v.type_field.as_deref()).unwrap_or("");
+        if type_field.is_empty() && mapping.entities.len() > 1 {
+            issues.push(issue("vector.type_field".into(), "type_field is required to map several entities".into()));
+        }
+    }
+    for (i, em) in mapping.entities.iter().enumerate() {
+        let other = stores.iter().find(|s| {
+            s.id != store.id
+                && is_vector_store_kind(&s.kind)
+                && mappings.iter().any(|(sid, m)| *sid == s.id && m.entity(&em.name).is_some())
+        });
+        if let Some(other) = other {
+            issues.push(issue(
+                format!("entities[{i}].name"),
+                format!("{} is already mapped on vector store {}", em.name, other.id),
+            ));
+        }
+    }
+    issues
+}
+
 fn namespace_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$").unwrap())

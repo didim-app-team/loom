@@ -1,6 +1,6 @@
 use super::*;
 use super::secret::SecretBox;
-use crate::domain::{Mapping, Ontology, Store, StoreConnection, StoreSchema, Tenant};
+use crate::domain::{Mapping, Ontology, Store, StoreConnection, StoreEmbedding, StoreSchema, Tenant};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
 use std::str::FromStr;
@@ -8,7 +8,8 @@ use std::str::FromStr;
 const INIT_SQL: &str = include_str!("../../migrations/sqlite/001_init.sql");
 const STORE_NAMESPACE_SQL: &str = include_str!("../../migrations/sqlite/002_store_namespace.sql");
 const STORE_CONNECTION_SQL: &str = include_str!("../../migrations/sqlite/003_store_connection.sql");
-const STORE_COLUMNS: &str = "tenant_id, id, kind, ontology_version, connection_url, connection_user, connection_secret IS NOT NULL AS secret_set, namespace, revision";
+const STORE_EMBEDDING_SQL: &str = include_str!("../../migrations/sqlite/004_store_embedding.sql");
+const STORE_COLUMNS: &str = "tenant_id, id, kind, ontology_version, connection_url, connection_user, connection_secret IS NOT NULL AS secret_set, namespace, embedding_url, embedding_model, embedding_secret IS NOT NULL AS embedding_secret_set, revision";
 
 #[derive(Clone)]
 pub struct SqliteStore {
@@ -18,6 +19,10 @@ pub struct SqliteStore {
 
 fn secret_aad(tenant_id: &str, store_id: &str) -> String {
     format!("{tenant_id}/{store_id}")
+}
+
+fn embedding_aad(tenant_id: &str, store_id: &str) -> String {
+    format!("{tenant_id}/{store_id}/embedding")
 }
 
 impl SqliteStore {
@@ -44,7 +49,7 @@ impl SqliteStore {
             }
             sqlx::query(stmt).execute(&pool).await?;
         }
-        for (column, sql) in [("namespace", STORE_NAMESPACE_SQL), ("connection_url", STORE_CONNECTION_SQL)] {
+        for (column, sql) in [("namespace", STORE_NAMESPACE_SQL), ("connection_url", STORE_CONNECTION_SQL), ("embedding_url", STORE_EMBEDDING_SQL)] {
             let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('stores') WHERE name = ?")
                 .bind(column)
                 .fetch_one(&pool)
@@ -93,6 +98,11 @@ fn store_from_row(row: sqlx::sqlite::SqliteRow) -> Store {
             secret_set: row.get("secret_set"),
         }),
         namespace: row.get("namespace"),
+        embedding: row.get::<Option<String>, _>("embedding_url").map(|url| StoreEmbedding {
+            url,
+            model: row.get::<Option<String>, _>("embedding_model").unwrap_or_default(),
+            secret_set: row.get("embedding_secret_set"),
+        }),
         revision: row.get("revision"),
     }
 }
@@ -240,13 +250,27 @@ impl StoreRepo for SqliteStore {
     }
 
     async fn insert_store_with_secret(&self, store: &Store, secret: Option<&str>) -> anyhow::Result<()> {
+        self.insert_store_with_secrets(store, secret, None).await
+    }
+
+    async fn insert_store_with_secrets(
+        &self,
+        store: &Store,
+        secret: Option<&str>,
+        embedding_secret: Option<&str>,
+    ) -> anyhow::Result<()> {
+        let embedding_sealed = match embedding_secret {
+            Some(s) => Some(self.secret_box()?.seal(&embedding_aad(&store.tenant_id, &store.id), s)?),
+            None => None,
+        };
+        let emb = store.embedding.as_ref();
         let sealed = match secret {
             Some(s) => Some(self.secret_box()?.seal(&secret_aad(&store.tenant_id, &store.id), s)?),
             None => None,
         };
         let conn = store.connection.as_ref();
         sqlx::query(
-            "INSERT INTO stores (tenant_id, id, kind, ontology_version, connection_url, connection_user, connection_secret, namespace, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO stores (tenant_id, id, kind, ontology_version, connection_url, connection_user, connection_secret, namespace, embedding_url, embedding_model, embedding_secret, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&store.tenant_id)
         .bind(&store.id)
@@ -256,6 +280,9 @@ impl StoreRepo for SqliteStore {
         .bind(conn.and_then(|c| c.user.as_ref()))
         .bind(sealed)
         .bind(&store.namespace)
+        .bind(emb.map(|e| &e.url))
+        .bind(emb.map(|e| &e.model))
+        .bind(embedding_sealed)
         .bind(store.revision)
         .execute(&self.pool)
         .await?;
@@ -266,6 +293,7 @@ impl StoreRepo for SqliteStore {
         &self,
         store: &Store,
         secret: SecretUpdate<'_>,
+        embedding_secret: SecretUpdate<'_>,
         expected_revision: i64,
         drop_snapshot: bool,
     ) -> anyhow::Result<PutOutcome> {
@@ -274,11 +302,19 @@ impl StoreRepo for SqliteStore {
             SecretUpdate::Clear => (true, None),
             SecretUpdate::Set(s) => (true, Some(self.secret_box()?.seal(&secret_aad(&store.tenant_id, &store.id), s)?)),
         };
+        let (emb_replace, emb_sealed) = match embedding_secret {
+            SecretUpdate::Keep => (false, None),
+            SecretUpdate::Clear => (true, None),
+            SecretUpdate::Set(s) => (true, Some(self.secret_box()?.seal(&embedding_aad(&store.tenant_id, &store.id), s)?)),
+        };
+        let emb = store.embedding.as_ref();
         let conn = store.connection.as_ref();
         let mut tx = self.pool.begin().await?;
         let res = sqlx::query(
             "UPDATE stores SET connection_url = ?, connection_user = ?, namespace = ?,
-             connection_secret = CASE WHEN ? THEN ? ELSE connection_secret END, revision = revision + 1
+             connection_secret = CASE WHEN ? THEN ? ELSE connection_secret END,
+             embedding_url = ?, embedding_model = ?,
+             embedding_secret = CASE WHEN ? THEN ? ELSE embedding_secret END, revision = revision + 1
              WHERE tenant_id = ? AND id = ? AND revision = ?",
         )
         .bind(conn.map(|c| &c.url))
@@ -286,6 +322,10 @@ impl StoreRepo for SqliteStore {
         .bind(&store.namespace)
         .bind(replace)
         .bind(sealed)
+        .bind(emb.map(|e| &e.url))
+        .bind(emb.map(|e| &e.model))
+        .bind(emb_replace)
+        .bind(emb_sealed)
         .bind(&store.tenant_id)
         .bind(&store.id)
         .bind(expected_revision)
@@ -314,6 +354,19 @@ impl StoreRepo for SqliteStore {
                 .await?;
         match sealed.flatten() {
             Some(sealed) => Ok(Some(self.secret_box()?.open(&secret_aad(tenant_id, store_id), &sealed)?)),
+            None => Ok(None),
+        }
+    }
+
+    async fn embedding_secret(&self, tenant_id: &str, store_id: &str) -> anyhow::Result<Option<String>> {
+        let sealed: Option<Option<Vec<u8>>> =
+            sqlx::query_scalar("SELECT embedding_secret FROM stores WHERE tenant_id = ? AND id = ?")
+                .bind(tenant_id)
+                .bind(store_id)
+                .fetch_optional(&self.pool)
+                .await?;
+        match sealed.flatten() {
+            Some(sealed) => Ok(Some(self.secret_box()?.open(&embedding_aad(tenant_id, store_id), &sealed)?)),
             None => Ok(None),
         }
     }

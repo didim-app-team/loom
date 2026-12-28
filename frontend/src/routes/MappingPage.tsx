@@ -24,11 +24,19 @@ import { RelationshipMappingCard } from "@/components/mapping/RelationshipMappin
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
 const STORE_CODES = new Set(["coverage_miss", "ontology_version_mismatch"])
 
 function emptyMapping(storeId: string, version: string): Mapping {
   return { store_id: storeId, ontology_version: version, entities: [], relationships: [] }
+}
+
+function sanitizeVector(vector: Mapping["vector"]): Mapping["vector"] {
+  const type_field = vector?.type_field?.trim() || undefined
+  const vector_name = vector?.vector_name?.trim() || undefined
+  return type_field || vector_name ? { type_field, vector_name } : undefined
 }
 
 function strip(doc: MappingDoc): Mapping {
@@ -37,6 +45,7 @@ function strip(doc: MappingDoc): Mapping {
     ontology_version: doc.ontology_version,
     entities: doc.entities,
     relationships: doc.relationships,
+    vector: doc.vector,
   }
 }
 
@@ -68,6 +77,7 @@ export function MappingPage() {
           revision={mapping.data?.revision}
           pin={store.data.ontology_version}
           vector={isVectorStoreKind(store.data.kind)}
+          qdrant={store.data.kind === "qdrant"}
           schema={schema.data}
           storeIds={(stores.data?.items ?? []).map((s) => s.id)}
         />
@@ -84,6 +94,7 @@ function MappingEditor({
   revision,
   pin,
   vector,
+  qdrant,
   schema,
   storeIds,
 }: {
@@ -94,6 +105,7 @@ function MappingEditor({
   revision?: number
   pin: string
   vector: boolean
+  qdrant: boolean
   schema?: { labels: { name: string; properties: { name: string }[] }[]; relationship_types: { name: string; from_labels: string[]; to_labels: string[]; properties: { name: string }[] }[]; store_id: string; captured_at: string }
   storeIds: string[]
 }) {
@@ -113,7 +125,7 @@ function MappingEditor({
   const [conflictOpen, setConflictOpen] = useState(false)
   const [bannerRevision, setBannerRevision] = useState<number | null>(null)
   const dirty = form.formState.isDirty
-  const warnings = snapshotWarnings(values, schema)
+  const warnings = snapshotWarnings(values, schema, qdrant)
   const [selection, setSelection] = useState<{ kind: "entity" | "relationship"; index: number } | null>(
     ontology.entities.length > 0
       ? { kind: "entity", index: 0 }
@@ -140,8 +152,14 @@ function MappingEditor({
     return {
       ...stripped,
       ontology_version: ontology.ontology_version,
-      entities: stripped.entities.map((e) => ({ ...e, property_map: sanitizePropertyMap(e.property_map) })),
+      entities: stripped.entities.map((e) => {
+        const props = sanitizePropertyMap(e.property_map)
+        if (!qdrant) return { ...e, property_map: props }
+        const keys = ontology.entities.find((o) => o.name === e.name)?.id_keys ?? []
+        return { ...e, property_map: Object.fromEntries(Object.entries(props).filter(([k]) => keys.includes(k))) }
+      }),
       relationships: vector ? [] : stripped.relationships.map((r) => ({ ...r, property_map: sanitizePropertyMap(r.property_map) })),
+      vector: qdrant ? sanitizeVector(stripped.vector) : undefined,
     }
   }
 
@@ -272,6 +290,26 @@ function MappingEditor({
           </Alert>
         </div>
       ) : null}
+      {qdrant ? (
+        <div className="grid gap-4 rounded-lg border p-4 md:grid-cols-2">
+          {(
+            [
+              ["type_field", "타입 구분 필드", "store_label 값을 담은 payload 필드입니다. 비우면 컬렉션 전체를 씁니다."],
+              ["vector_name", "벡터 이름", "비우면 컬렉션의 기본 벡터를 씁니다."],
+            ] as const
+          ).map(([key, label, help]) => (
+            <div key={key} className="space-y-1">
+              <Label htmlFor={`vector-${key}`}>{label}</Label>
+              <Input
+                id={`vector-${key}`}
+                value={values.vector?.[key] ?? ""}
+                onChange={(e) => form.setValue("vector", { ...values.vector, [key]: e.target.value }, { shouldDirty: true })}
+              />
+              <p className="text-xs text-muted-foreground">{help}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div className="grid gap-4 md:grid-cols-[minmax(12rem,16rem)_minmax(0,1fr)]">
         <nav aria-label="매핑 대상" className="space-y-4 rounded-lg border p-3">
           <section className="space-y-1">
@@ -332,6 +370,7 @@ function MappingEditor({
               schema={schema as never}
               warnings={warnings}
               issues={issues}
+              keysOnly={qdrant}
               onLabel={(store_label) => {
                 const i = selection.index
                 const em = values.entities[i] ?? { name: ontology.entities[i].name, store_label: "", property_map: {} }

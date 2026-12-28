@@ -1,7 +1,7 @@
 use crate::api::AppState;
 use crate::domain::build_ingest_spec;
 use crate::persist::{MappingRepo, OntologyRepo, StoreRepo, TenantRepo};
-use crate::query::{run_cypher, search_entities, QueryContext};
+use crate::query::{run_cypher, search_entities, search_similar, vector_store, QueryContext};
 use rmcp::model::*;
 use rmcp::service::{RequestContext, SubscriptionContext};
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler};
@@ -122,6 +122,7 @@ impl LoomMcp {
                 let mut stores = self.state.store.list_stores(tid).await.map_err(internal)?;
                 for store in &mut stores {
                     store.connection = None;
+                    store.embedding = None;
                 }
                 Ok((
                     serde_json::to_string(&json!({ "items": stores })).unwrap(),
@@ -288,8 +289,8 @@ impl ServerHandler for LoomMcp {
             ),
             Tool::new(
                 "search_entities",
-                "Exact search of a mapped entity type",
-                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"},"type":{"type":"string"},"filters":{"type":"object"},"limit":{"type":"integer"}},"required":["tenant_id","type"]})),
+                "Search a mapped entity type by exact filters or by a similarity query",
+                schema(json!({"type":"object","properties":{"tenant_id":{"type":"string"},"type":{"type":"string"},"query":{"type":"string"},"filters":{"type":"object"},"limit":{"type":"integer"}},"required":["tenant_id","type"]})),
             ),
             Tool::new(
                 "run_cypher",
@@ -324,7 +325,8 @@ impl ServerHandler for LoomMcp {
                     .cloned()
                     .unwrap_or_default();
                 let limit = args.get("limit").and_then(|v| v.as_i64());
-                self.tool_search(&tenant_id, ty, filters, limit).await
+                let query = args.get("query").and_then(|v| v.as_str()).map(str::trim).filter(|q| !q.is_empty());
+                self.tool_search(&tenant_id, ty, query, filters, limit).await
             }
             "run_cypher" => {
                 let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
@@ -395,6 +397,7 @@ impl LoomMcp {
         &self,
         tenant_id: &str,
         ty: &str,
+        query: Option<&str>,
         filters: JsonObject,
         limit: Option<i64>,
     ) -> Result<CallToolResponse, McpError> {
@@ -407,7 +410,17 @@ impl LoomMcp {
             mappings: &mappings,
             graphs: &self.state.graphs,
         };
-        match search_entities(&ctx, ty, &filters, limit).await {
+        let result = match query {
+            Some(text) => match vector_store(&ctx, ty, &filters) {
+                Ok(store) => match crate::api::qdrant_adapter(&self.state, store).await {
+                    Ok(adapter) => search_similar(&ctx, store, &adapter, ty, text, &filters, limit).await,
+                    Err(err) => Err(err.into()),
+                },
+                Err(err) => Err(err),
+            },
+            None => search_entities(&ctx, ty, &filters, limit).await,
+        };
+        match result {
             Ok(result) => Ok(tool_ok(json!({"columns": result.columns, "rows": result.rows}))),
             Err(err) => Ok(tool_err(&err.code, &err.message)),
         }

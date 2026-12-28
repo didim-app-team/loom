@@ -7,6 +7,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 #[path = "live.rs"]
 mod live;
 use live::Push;
+#[path = "vector.rs"]
+mod vector;
+pub use vector::{search_similar, vector_store};
 
 #[derive(Debug, Clone)]
 pub struct QueryError {
@@ -96,6 +99,16 @@ pub async fn search_entities(
     filters: &Map<String, Value>,
     limit: Option<i64>,
 ) -> Result<QueryResult, QueryError> {
+    check_search(ctx, type_name, filters)?;
+    let lim = limit.unwrap_or(50).clamp(1, 100);
+    run_cypher(ctx, &search_query(type_name, filters, lim), filters).await
+}
+
+fn check_search<'a>(
+    ctx: &QueryContext<'a>,
+    type_name: &str,
+    filters: &Map<String, Value>,
+) -> Result<&'a crate::domain::EntityType, QueryError> {
     let Some(ent) = ctx.ontology.entity(type_name) else {
         return Err(qerr("ontology_guard_rejected", "unknown entity type"));
     };
@@ -104,16 +117,18 @@ pub async fn search_entities(
             return Err(qerr("ontology_guard_rejected", "unknown filter property"));
         }
     }
+    Ok(ent)
+}
+
+fn search_query(type_name: &str, filters: &Map<String, Value>, lim: i64) -> String {
     let mut query = format!("MATCH (n:{type_name})");
     if !filters.is_empty() {
         let parts: Vec<String> = filters.keys().map(|k| format!("n.{k} = ${k}")).collect();
         query.push_str(" WHERE ");
         query.push_str(&parts.join(" AND "));
     }
-    query.push_str(" RETURN n");
-    let lim = limit.unwrap_or(50).clamp(1, 100);
-    query.push_str(&format!(" LIMIT {lim}"));
-    run_cypher(ctx, &query, filters).await
+    query.push_str(&format!(" RETURN n LIMIT {lim}"));
+    query
 }
 
 fn qerr(code: &str, message: impl Into<String>) -> QueryError {

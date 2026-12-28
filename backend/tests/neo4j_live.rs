@@ -79,6 +79,7 @@ async fn setup_kind(kind: &str, url: &str, secret: &str) -> (axum::Router, Sqlit
             ontology_version: "0.2.0".into(),
             connection: Some(StoreConnection { url: url.into(), user: (kind != "hydradb").then(|| kind.into()), secret_set: true }),
             namespace: None,
+            embedding: None,
             revision: 1,
         },
         Some(secret),
@@ -383,6 +384,7 @@ async fn live_case(kind: &str) {
         ontology_version: "0.2.0".into(),
         connection: None,
         namespace: None,
+        embedding: None,
         revision: 1,
     })
     .await

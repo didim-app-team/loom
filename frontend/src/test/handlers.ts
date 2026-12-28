@@ -151,6 +151,9 @@ export const handlers = [
         ? { url: body.connection.url, user: body.connection.user, secret_set: Boolean(body.connection.secret) }
         : undefined,
       namespace: body.namespace,
+      embedding: body.embedding
+        ? { url: body.embedding.url, model: body.embedding.model, secret_set: Boolean(body.embedding.secret) }
+        : undefined,
       revision: 1,
     }
     db.stores.push(store)
@@ -187,6 +190,11 @@ export const handlers = [
       secret_set: next.secret === undefined ? Boolean(prev?.secret_set) : next.secret !== "",
     }
     store.namespace = body.namespace
+    if (body.embedding === null) store.embedding = undefined
+    else if (body.embedding) {
+      const { url, model, secret } = body.embedding
+      store.embedding = { url, model, secret_set: secret === undefined ? Boolean(store.embedding?.secret_set) : secret !== "" }
+    }
     store.revision += 1
     return HttpResponse.json(store)
   }),

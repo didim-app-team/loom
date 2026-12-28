@@ -16,14 +16,18 @@ export type Store = {
   ontology_version: string
   connection?: StoreConnection
   namespace?: string
+  embedding?: StoreEmbedding
   revision: number
 }
 
 export type StoreConnection = { url: string; user?: string; secret_set: boolean }
 
+export type StoreEmbedding = { url: string; model: string; secret_set: boolean }
+
 export type StoreConnectionBody = {
   connection?: { url: string; user?: string; secret?: string }
   namespace?: string
+  embedding?: { url: string; model: string; secret?: string } | null
 }
 
 export type CreateStoreBody = StoreConnectionBody & { id: string; kind: string }

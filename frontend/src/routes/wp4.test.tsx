@@ -51,6 +51,37 @@ describe("MappingPage", () => {
     expect(screen.queryByRole("button", { name: "WORKS_AT 미매핑" })).not.toBeInTheDocument()
   })
 
+  it("saves Qdrant vector fields with only id_keys", async () => {
+    const user = userEvent.setup()
+    seedTenant({ ontology: personOntology() })
+    seedStore("acme", { id: "vec" }).kind = "qdrant"
+    db.schemas[schemaKey("acme", "vec")] = {
+      store_id: "vec",
+      captured_at: "2026-12-27T00:00:00Z",
+      labels: [{ name: "acme", properties: [{ name: "id", types: ["STRING"] }], key_candidates: [] }],
+      relationship_types: [],
+    }
+    seedMapping("acme", "vec", {
+      store_id: "vec",
+      ontology_version: "0.1.0",
+      entities: [{ name: "Person", store_label: "person", property_map: { ext_id: "id" } }],
+      relationships: [],
+      vector: { type_field: "kind" },
+    })
+    renderApp("/t/acme/stores/vec/mapping")
+    expect(await screen.findByLabelText("타입 구분 필드")).toHaveValue("kind")
+    expect(screen.getByLabelText("Person ext_id")).toHaveValue("id")
+    expect(screen.queryByLabelText("Person name")).not.toBeInTheDocument()
+    expect(screen.queryByText("snapshot_name_missing")).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText("벡터 이름"), "text")
+    await user.click(screen.getByRole("button", { name: "저장" }))
+    await waitFor(() =>
+      expect(db.mappings[schemaKey("acme", "vec")].vector).toEqual({ type_field: "kind", vector_name: "text" }),
+    )
+    expect(await screen.findByText(/저장했습니다\. 핀/)).toBeInTheDocument()
+    expect(screen.getByLabelText("벡터 이름")).toHaveValue("text")
+  })
+
   it("maps relationship properties and keeps snapshot warnings after save", async () => {
     const user = userEvent.setup()
     seedMapped()

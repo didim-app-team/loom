@@ -1,7 +1,9 @@
 pub mod fragment;
 mod neo4j;
+mod qdrant;
 
 pub use neo4j::{Neo4jAdapter, StoreUnavailable};
+pub use qdrant::QdrantAdapter;
 
 use crate::domain::{SchemaLabel, SchemaProp, SchemaRel, Store, StoreSchema};
 use serde_json::{Map, Value};

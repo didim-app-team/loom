@@ -16,6 +16,7 @@ export function EntityMappingCard({
   schema,
   warnings,
   issues = [],
+  keysOnly,
   onLabel,
   onProp,
   onRemove,
@@ -28,6 +29,7 @@ export function EntityMappingCard({
   schema?: StoreSchema
   warnings: string[]
   issues?: Issue[]
+  keysOnly?: boolean
   onLabel: (value: string) => void
   onProp: (prop: string, value: string) => void
   onRemove: () => void
@@ -58,7 +60,7 @@ export function EntityMappingCard({
         ))}
       </datalist>
       {warnings.includes(`entities[${index}].store_label`) ? <Badge variant="secondary">snapshot_name_missing</Badge> : null}
-      {(entity?.properties ?? []).map((prop) => {
+      {(entity?.properties ?? []).filter((prop) => !keysOnly || entity?.id_keys.includes(prop.name)).map((prop) => {
         const kind = entity?.id_keys.includes(prop.name) ? "id_keys" : prop.required ? "required" : "optional"
         return (
           <div key={prop.name} className="flex items-center gap-2">
