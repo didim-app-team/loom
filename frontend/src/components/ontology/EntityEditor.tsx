@@ -7,7 +7,6 @@ import { fieldInvalid } from "@/lib/fieldInvalid"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 
 const emptyEntity = {
   name: "Person",
@@ -31,13 +30,16 @@ export function EntityEditor({
   const relationships = form.watch("relationships")
   const visible = entityIndex === undefined ? entities.map((entity, ei) => ({ entity, ei })) : entities[entityIndex] ? [{ entity: entities[entityIndex], ei: entityIndex }] : []
   const lastNames = useRef<string[]>([])
+  const lastPropNames = useRef<Record<string, string>>({})
 
-  function setIdKey(ei: number, key: string, checked: boolean) {
+  function setIdKey(ei: number, pi: number, checked: boolean) {
     const entity = form.getValues(`entities.${ei}`)
+    const key = entity.properties[pi]?.name
+    if (!key) return
     const id_keys = checked ? [...new Set([...entity.id_keys, key])] : entity.id_keys.filter((k) => k !== key)
-    const properties = entity.properties.map((p) => (p.name === key && checked ? { ...p, required: true } : p))
-    form.setValue(`entities.${ei}.id_keys`, id_keys, { shouldDirty: true, shouldValidate: true })
+    const properties = entity.properties.map((p, i) => (i === pi && checked ? { ...p, required: true } : p))
     form.setValue(`entities.${ei}.properties`, properties, { shouldDirty: true })
+    form.setValue(`entities.${ei}.id_keys`, id_keys, { shouldDirty: true, shouldValidate: true })
   }
 
   return (
@@ -56,6 +58,9 @@ export function EntityEditor({
       ) : null}
       {visible.map(({ entity, ei }) => {
         const referenced = relationships.some((rel) => rel.from === entity.name || rel.to === entity.name)
+        const idKeysError =
+          form.formState.errors.entities?.[ei]?.id_keys?.message ??
+          issues.find((issue) => issue.path === `entities[${ei}].id_keys`)?.message
         return (
           <div key={ei} className="space-y-2 rounded-lg border p-4">
             <div className="flex gap-2">
@@ -110,28 +115,13 @@ export function EntityEditor({
                   issues.find((issue) => issue.path === `entities[${ei}].name`)?.message}
               </p>
             ) : null}
-            <Label>id_keys</Label>
-            <div className="flex flex-wrap gap-3">
-              {entity.properties.map((prop) => (
-                <label key={prop.name} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={entity.id_keys.includes(prop.name)}
-                    onCheckedChange={(checked) => setIdKey(ei, prop.name, Boolean(checked))}
-                    aria-label={`${entity.name} id_keys ${prop.name}`}
-                  />
-                  {prop.name}
-                </label>
-              ))}
-            </div>
-            {form.formState.errors.entities?.[ei]?.id_keys ? (
-              <p className="text-sm text-destructive">{String(form.formState.errors.entities[ei]?.id_keys?.message ?? "")}</p>
-            ) : null}
-            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_max-content_max-content] gap-x-2 gap-y-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_max-content_max-content_max-content] gap-x-2 gap-y-2">
             {entity.properties.length > 0 ? (
-              <div className="col-span-4 grid grid-cols-subgrid items-center text-xs text-muted-foreground">
+              <div className="col-span-5 grid grid-cols-subgrid items-center text-xs text-muted-foreground">
                 <span>이름</span>
                 <span>타입</span>
                 <span>필수</span>
+                <span>키</span>
                 <span className="sr-only">삭제</span>
               </div>
             ) : null}
@@ -140,7 +130,7 @@ export function EntityEditor({
                 key={pi}
                 role="group"
                 aria-label={`${entity.name} 속성 ${pi}`}
-                className="col-span-4 grid grid-cols-subgrid items-center"
+                className="col-span-5 grid grid-cols-subgrid items-center"
               >
                 <Input
                   id={fieldId(`entities[${ei}].properties[${pi}].name`)}
@@ -152,6 +142,24 @@ export function EntityEditor({
                       : undefined
                   }
                   {...form.register(`entities.${ei}.properties.${pi}.name`)}
+                  onFocus={(event) => {
+                    lastPropNames.current[`${ei}:${pi}`] = event.target.value
+                  }}
+                  onChange={(event) => {
+                    const slot = `${ei}:${pi}`
+                    const prev = lastPropNames.current[slot] ?? form.getValues(`entities.${ei}.properties.${pi}.name`)
+                    void form.register(`entities.${ei}.properties.${pi}.name`).onChange(event)
+                    const next = event.target.value
+                    lastPropNames.current[slot] = next
+                    if (prev === next) return
+                    const id_keys = form.getValues(`entities.${ei}.id_keys`)
+                    if (!id_keys.includes(prev)) return
+                    form.setValue(
+                      `entities.${ei}.id_keys`,
+                      id_keys.map((key) => (key === prev ? next : key)),
+                      { shouldDirty: true, shouldValidate: true },
+                    )
+                  }}
                 />
                 <select
                   aria-label={`${entity.name} 속성 ${pi} 타입`}
@@ -179,24 +187,45 @@ export function EntityEditor({
                   }
                   aria-label={`${entity.name} 속성 ${pi} required`}
                 />
+                <Checkbox
+                  id={pi === 0 ? fieldId(`entities[${ei}].id_keys`) : undefined}
+                  checked={entity.id_keys.includes(prop.name)}
+                  onCheckedChange={(checked) => setIdKey(ei, pi, Boolean(checked))}
+                  aria-label={`${entity.name} 속성 ${pi} 키`}
+                  aria-invalid={pi === 0 && idKeysError ? true : undefined}
+                  aria-describedby={pi === 0 && idKeysError ? fieldErrorId(`entities[${ei}].id_keys`) : undefined}
+                />
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   aria-label={`속성 삭제 ${entity.name} ${pi}`}
-                  onClick={() =>
+                  onClick={() => {
+                    const removed = entity.properties[pi]?.name
                     form.setValue(
                       `entities.${ei}.properties`,
                       entity.properties.filter((_, i) => i !== pi),
-                      { shouldDirty: true },
+                      { shouldDirty: true, shouldValidate: true },
                     )
-                  }
+                    if (removed && entity.id_keys.includes(removed)) {
+                      form.setValue(
+                        `entities.${ei}.id_keys`,
+                        entity.id_keys.filter((key) => key !== removed),
+                        { shouldDirty: true, shouldValidate: true },
+                      )
+                    }
+                  }}
                 >
                   삭제
                 </Button>
               </div>
             ))}
             </div>
+            {idKeysError ? (
+              <p id={fieldErrorId(`entities[${ei}].id_keys`)} className="text-sm text-destructive">
+                {String(idKeysError)}
+              </p>
+            ) : null}
             <Button
               type="button"
               variant="outline"
