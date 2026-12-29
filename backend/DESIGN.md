@@ -10,7 +10,7 @@ cargo test
 cargo run
 ```
 
-기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. 스토어 비밀을 저장하려면 `LOOM_SECRET_KEY`에 64자리 hex(32바이트)를 준다. MCP는 `/mcp`. `LOOM_STATIC_DIR`을 주면 그 디렉터리의 SPA 빌드를 서빙한다.
+기본 listen은 `127.0.0.1:8080`. `LOOM_LISTEN`, `LOOM_METADATA_URL`(기본 `sqlite:loom.db`), `LOOM_SKILLS_DIR`(기본 `../skills`)로 바꾼다. 스토어 비밀을 저장하려면 `LOOM_SECRET_KEY`에 64자리 hex(32바이트)를 준다. MCP는 `/mcp`. `LOOM_STATIC_DIR`을 주면 그 디렉터리의 SPA 빌드를 서빙한다. `/mcp`는 기본으로 `Host`가 `localhost`·`127.0.0.1`·`::1`인 요청만 받고, `LOOM_MCP_ALLOWED_HOSTS`에 쉼표로 구분한 호스트를 더 허용한다.
 
 Neo4j·Memgraph·PuppyGraph·HydraDB 통합 테스트는 아래처럼 띄운 DB가 있을 때만 돈다. Neo4j·Memgraph·HydraDB 테스트는 그 DB의 데이터를 지운다.
 

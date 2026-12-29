@@ -46,6 +46,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 | 2026-12-28 | pgvector는 엔티티마다 테이블 하나. 벡터 컬럼은 매핑의 `vector_name` 하나이고, 거리 방식은 인덱스를 따른다 | 사용자 |
 | 2026-12-28 | DART 인물 키와 보고자 구분은 `backup/pre-reboot`의 문서 매핑 규칙을 따른다 | 사용자 |
 | 2026-12-28 | 컨테이너 이미지는 하나이고 axum이 SPA 정적 파일을 서빙한다. linux/amd64·linux/arm64로 GHCR에 올린다. `instance-extract`는 이미지로 만들지 않는다 | 사용자 |
+| 2026-12-29 | OrbStack k8s `loom` 네임스페이스에 단일 이미지로 배포한다. 메타데이터는 PVC의 SQLite이고, `/mcp` 허용 호스트는 `LOOM_MCP_ALLOWED_HOSTS`로 연다 | 사용자 |
 
 순서(구현): **M0 → M1 → M2 → M3 → M4 → M5 → M7a → M6 → M7b**.
 
@@ -145,6 +146,7 @@ loom 수행 계획. 계약 정본은 [ARCHITECTURE.md](ARCHITECTURE.md).
 - [x] DART 파일럿 점검에서 나온 중간 행 잘림 수정, 조건·정렬 pushdown, 집계 함수, DART 규칙 추출 보강
 - [x] 대용량 질의 pushdown 보강 — date 비교, `<>`·`NOT`·`OR`, 집계 함수, `count(DISTINCT)`
 - [x] CI Python 테스트 추가와 멀티 아키텍처 컨테이너 이미지
+- [x] OrbStack k8s `loom` 네임스페이스 배포
 
 ---
 

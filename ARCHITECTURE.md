@@ -88,6 +88,7 @@ loom/
   deploy/
     Dockerfile           backend + SPA 단일 이미지
     SETUP.md
+    k8s/base/            OrbStack loom 네임스페이스
 ```
 
 ## 4. 메타데이터 형태
@@ -316,7 +317,7 @@ MCP 질의는 HTTP API에 두지 않는다. `/mcp`를 쓴다.
 
 ## 6. MCP
 
-전송: Streamable HTTP, 경로 `/mcp`. 프로세스·메타데이터는 HTTP API와 같다. 프로토콜은 MCP `2026-07-28` (세션 없는 POST, `subscriptions/listen`).
+전송: Streamable HTTP, 경로 `/mcp`. `Host`는 `localhost`·`127.0.0.1`·`::1`과 `LOOM_MCP_ALLOWED_HOSTS`만 받는다. 프로세스·메타데이터는 HTTP API와 같다. 프로토콜은 MCP `2026-07-28` (세션 없는 POST, `subscriptions/listen`).
 
 capability: `tools`, `resources.listChanged`. `notifications/resources/list_changed`는 Resource URI 목록이 바뀔 때만 낸다. 대상은 테넌트·스토어·스냅샷·매핑·스킬의 생성/삭제다. 온톨로지·매핑 본문만 바뀌면 목록이 그대로이므로 `list_changed`를 내지 않는다. 클라이언트는 본문을 다시 `resources/read`한다. 리소스 본문 구독(`subscribe`)은 1차에 두지 않는다.
 

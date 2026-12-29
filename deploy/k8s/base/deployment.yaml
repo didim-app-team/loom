@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loom
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: loom
+  template:
+    metadata:
+      labels:
+        app: loom
+    spec:
+      securityContext:
+        fsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: loom
+          image: ghcr.io/didim-app-team/loom
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          env:
+            - name: LOOM_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: loom
+                  key: LOOM_SECRET_KEY
+            - name: LOOM_MCP_ALLOWED_HOSTS
+              value: loom,loom.loom,loom.loom.svc,loom.loom.svc.cluster.local
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /api/tenants
+              port: 8080
+          livenessProbe:
+            httpGet:
+              path: /api/tenants
+              port: 8080
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: loom-data

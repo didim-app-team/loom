@@ -94,10 +94,22 @@ pub fn with_static_dir(app: Router, dir: PathBuf) -> Router {
 }
 
 fn mcp_service(state: AppState) -> StreamableHttpService<LoomMcp, LocalSessionManager> {
+    let mut hosts = vec!["localhost".into(), "127.0.0.1".into(), "::1".into()];
+    if let Ok(extra) = std::env::var("LOOM_MCP_ALLOWED_HOSTS") {
+        hosts.extend(
+            extra
+                .split(',')
+                .map(str::trim)
+                .filter(|host| !host.is_empty())
+                .map(str::to_string),
+        );
+    }
     StreamableHttpService::new(
         move || Ok(LoomMcp::new(state.clone())),
         Arc::new(LocalSessionManager::default()),
-        StreamableHttpServerConfig::default().with_json_response(true),
+        StreamableHttpServerConfig::default()
+            .with_json_response(true)
+            .with_allowed_hosts(hosts),
     )
 }
 
